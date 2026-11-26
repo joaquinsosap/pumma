@@ -70,9 +70,11 @@ import {
   setLifeTags,
 } from "@/lib/life-area-sync";
 import {
+  lifeSideOfProject,
   projectIdFromTags,
   projectTagSlug,
   uniqueTagName,
+  withProjectTags,
   withSingleProjectTag,
 } from "@/lib/project-tags";
 
@@ -128,7 +130,9 @@ export async function applyCreate(
       return { id: g.id, title: g.title };
     }
     case "project": {
-      const tagIds = setLifeTags([], area, tags);
+      // Personal and Work are their side and get no tag of their own, as when made by hand.
+      const side = lifeSideOfProject(val(f.title) ?? "");
+      const tagIds = setLifeTags([], side ?? area, tags);
       const projects = await listProjects(userId);
       const p = await insertProject({
         userId,
@@ -142,15 +146,17 @@ export async function applyCreate(
         lifeArea: deriveLifeAreaFromTags(tagIds, tags),
         createdAt: td,
       });
-      // Same rule as creating by hand: every project gets a flagship tag.
-      await insertTag(
-        userId,
-        uniqueTagName(
-          projectTagSlug(p.title),
-          tags.map((t) => t.name),
-        ),
-        { projectId: p.id, isProjectPrimary: true, color: p.color },
-      );
+      // Same rule as creating by hand: every other project gets a flagship tag.
+      if (!side) {
+        await insertTag(
+          userId,
+          uniqueTagName(
+            projectTagSlug(p.title),
+            tags.map((t) => t.name),
+          ),
+          { projectId: p.id, isProjectPrimary: true, color: p.color },
+        );
+      }
       ctx.touchedProjects.add(p.id);
       return { id: p.id, title: p.title };
     }
@@ -187,12 +193,11 @@ export async function applyCreate(
       }
       let tagIds = setLifeTags(named, area, fresh);
       if (projectId) {
-        tagIds = withSingleProjectTag(tagIds, projectId, fresh);
-        const flagship = fresh.find(
-          (t) => t.projectId === projectId && t.isProjectPrimary,
+        tagIds = withProjectTags(
+          withSingleProjectTag(tagIds, projectId, fresh),
+          await getProject(userId, projectId),
+          fresh,
         );
-        if (flagship && !tagIds.includes(flagship.id))
-          tagIds = [...tagIds, flagship.id];
         ctx.touchedProjects.add(projectId);
       }
       const t = await insertTask({
@@ -390,14 +395,14 @@ export async function applyUpdate(
         patch.due = f.date;
         before.due = current.due;
       }
-      if (val(f.projectId)) {
+      // Restating the project it is already in moves nothing, so tags taken off stay off.
+      if (val(f.projectId) && resolve("project", f.projectId) !== current.projectId) {
         const projectId = resolve("project", f.projectId);
-        let tagIds = withSingleProjectTag(current.tagIds, projectId, tags);
-        const flagship = projectId
-          ? tags.find((t) => t.projectId === projectId && t.isProjectPrimary)
-          : null;
-        if (flagship && !tagIds.includes(flagship.id))
-          tagIds = [...tagIds, flagship.id];
+        const tagIds = withProjectTags(
+          withSingleProjectTag(current.tagIds, projectId, tags),
+          projectId ? await getProject(userId, projectId) : null,
+          tags,
+        );
         patch.projectId = projectId;
         patch.tagIds = tagIds;
         before.projectId = current.projectId;

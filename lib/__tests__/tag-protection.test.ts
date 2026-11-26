@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import {
   isBuiltInTag,
+  isLifeTagTwin,
   releaseOrphans,
   tagDeleteBlock,
 } from "@/lib/tag-protection";
@@ -83,5 +84,27 @@ describe("a tag whose project is gone", () => {
     const out = releaseOrphans(tags, new Set());
     expect(tagDeleteBlock(out[0])).toMatch(/life tag/);
     expect(out[1]).toBe(tags[1]);
+  });
+});
+
+describe("isLifeTagTwin", () => {
+  it("knows a numbered copy of a life tag", () => {
+    expect(isLifeTagTwin("personal2")).toBe(true);
+    expect(isLifeTagTwin("Work3")).toBe(true);
+  });
+
+  it("leaves the life tags and other names alone", () => {
+    expect(isLifeTagTwin("personal")).toBe(false);
+    expect(isLifeTagTwin("personal-finance")).toBe(false);
+    expect(isLifeTagTwin("finance2")).toBe(false);
+  });
+
+  it("lets a project's own tag go when it is only a numbered life tag", () => {
+    expect(
+      tagDeleteBlock({ name: "personal2", isProjectPrimary: true }),
+    ).toBeNull();
+    expect(
+      tagDeleteBlock({ name: "finance2", isProjectPrimary: true }),
+    ).toMatch(/delete the project/);
   });
 });

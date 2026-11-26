@@ -71,7 +71,11 @@ describe("a new account with sample data", () => {
     const res = await clearStarterContent();
     expect(res.ok).toBe(true);
     const store = getStore();
-    expect(mine(store.projects)).toEqual([]);
+    // Personal and Work are the account's own, not examples, so they stay.
+    expect(mine(store.projects).map((p) => p.title).sort()).toEqual([
+      "Personal",
+      "Work",
+    ]);
     expect(mine(store.tags).filter((t) => t.projectId)).toEqual([]);
     expect(mine(store.tags).map((t) => t.name)).toContain("personal");
   });

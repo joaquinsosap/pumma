@@ -19,7 +19,7 @@ import type {
 import { taskSchema } from "@/lib/schemas";
 import { LIFE_SPAN_DEFAULT } from "@/lib/life-constants";
 import { addDays, iso, oid } from "@/lib/date";
-import { projectTagSlug, withProjectPrimaryTag } from "@/lib/project-tags";
+import { projectTagSlug, withProjectTags } from "@/lib/project-tags";
 
 export type SeedData = {
   users: UserDoc[];
@@ -768,9 +768,9 @@ export function createSeedData(userId: string): SeedData {
     tasks: withLife(tasks).map((t) =>
       taskSchema.parse({
         ...t,
-        tagIds: withProjectPrimaryTag(
+        tagIds: withProjectTags(
           t.tagIds,
-          t.projectId,
+          t.projectId ? { id: t.projectId } : null,
           tags.map((tag) => ({ ...tag, id: tag._id })),
         ),
       }),

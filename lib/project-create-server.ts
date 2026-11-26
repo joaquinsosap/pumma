@@ -9,7 +9,11 @@ import {
 } from "@/lib/life-area-sync";
 import { pickProjectColor } from "@/lib/project-colors";
 import { fileTaggedTasksIntoProject } from "@/lib/project-filing-server";
-import { projectTagSlug, uniqueTagName } from "@/lib/project-tags";
+import {
+  lifeSideOfProject,
+  projectTagSlug,
+  uniqueTagName,
+} from "@/lib/project-tags";
 import type { Project, Tag } from "@/lib/schemas";
 import { userToday } from "@/lib/timezone-server";
 
@@ -21,7 +25,7 @@ export type CreatedProject = {
   project: Project;
   /** Set when the project's own tag was an existing tag rather than a new one. */
   adopted: { tagName: string; filed: number } | null;
-  /** The project's own tag, which every task in it wears, as it stands now. Null only if the tag could not be made. */
+  /** The project's own tag, which every task in it wears, as it stands now. Null for Personal and Work, which have none, or if the tag could not be made. */
   ownTag: Tag | null;
 };
 
@@ -53,7 +57,13 @@ export async function createProjectWithTag(
   // The project carries its own life tags: the side of life it is on is read
   // from them, never from a separate field.
   const allTags = known?.tags ?? (await listTags(userId));
-  const projectTagIds = setLifeTags([], input.lifeArea ?? "personal", allTags);
+  // Personal and Work are their side and get no own tag: "#personal" typed files into them.
+  const side = lifeSideOfProject(input.title);
+  const projectTagIds = setLifeTags(
+    [],
+    side ?? input.lifeArea ?? "personal",
+    allTags,
+  );
   const project = await insertProject({
     userId,
     title: input.title,
@@ -68,8 +78,10 @@ export async function createProjectWithTag(
     ticketUrl: input.ticketUrl ?? null,
   });
 
-  // Every project gets a tag named after it, so "#wr" on a task is enough to
-  // file it here. It is the hint that this works at all.
+  if (side) return { project, adopted: null, ownTag: null };
+
+  // Every other project gets a tag named after it, so "#wr" on a task is
+  // enough to file it here. It is the hint that this works at all.
   const slug = projectTagSlug(input.title);
   const match = allTags.find((t) => t.name.toLowerCase() === slug);
   // A tag by that name already meaning this work is the whole point: adopt it

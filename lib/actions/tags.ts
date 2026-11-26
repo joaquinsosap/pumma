@@ -28,7 +28,7 @@ import { listGoals, nextGoalOrder, updateGoal } from "@/lib/db/goals";
 import { setProjectLifeArea } from "@/lib/project-life-server";
 import {
   projectAfterRetag,
-  withProjectPrimaryTag,
+  withProjectTags,
   withSingleProjectTag,
 } from "@/lib/project-tags";
 import { syncGoalsForProject } from "@/lib/goal-sync-server";
@@ -98,7 +98,7 @@ async function toggleOneEntityTag(
     if (nextProjectId && nextProjectId !== task.projectId) {
       const target = await getProject(userId, nextProjectId);
       tagIds = withProjectLifeTags(
-        withProjectPrimaryTag(tagIds, nextProjectId, tags),
+        withProjectTags(tagIds, target, tags),
         target?.lifeArea,
         tags,
       );
@@ -486,7 +486,7 @@ export async function renameProjectTagAction(
   for (const task of holders) {
     if (!task.projectId) {
       const tagIds = withProjectLifeTags(
-        swap(task.tagIds),
+        withProjectTags(swap(task.tagIds), project, tags),
         project.lifeArea,
         tags,
       );
@@ -583,7 +583,10 @@ async function findUnusedTags(userId: string) {
   const used = new Set<string>();
   for (const t of tasks) for (const id of t.tagIds) used.add(id);
   for (const n of notes) for (const id of n.tagIds) used.add(id);
-  return tags.filter((t) => !tagDeleteBlock(t) && !used.has(t.id));
+  // A project's own tag is never swept, even a deletable twin: the undo would bring it back unattached.
+  return tags.filter(
+    (t) => !tagDeleteBlock(t) && !t.isProjectPrimary && !used.has(t.id),
+  );
 }
 
 /** Rebuild the storable doc from a DTO so an undo can restore it verbatim. */

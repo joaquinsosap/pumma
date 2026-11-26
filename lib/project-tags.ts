@@ -52,6 +52,29 @@ export function uniqueTagName(base: string, taken: string[]): string {
   return `${base}-${Date.now()}`;
 }
 
+/** The side of life a project is named after: "Personal" is personal, "Work" is work, any other name null. */
+export function lifeSideOfProject(title: string): "personal" | "work" | null {
+  const slug = projectTagSlug(title);
+  return isLifeTag(slug) ? (slug as "personal" | "work") : null;
+}
+
+/** The Personal or Work project a capture files into: only #personal or #work typed, one of them, never the view's own life tag. */
+export function lifeProjectFromTyped<P extends { id: string; title: string }>(
+  typedTagIds: string[],
+  tags: ProjectTagLike[],
+  projects: P[],
+): P | null {
+  const byId = new Map(tags.map((t) => [t.id, t]));
+  const sides = new Set<string>();
+  for (const id of typedTagIds) {
+    const name = byId.get(id)?.name.trim().toLowerCase();
+    if (name && isLifeTag(name)) sides.add(name);
+  }
+  if (sides.size !== 1) return null;
+  const [side] = sides;
+  return projects.find((p) => lifeSideOfProject(p.title) === side) ?? null;
+}
+
 /**
  * Which project a set of tags files something under.
  *
@@ -109,29 +132,17 @@ export function withSingleProjectTag(
   });
 }
 
-/**
- * Make sure a task filed under a project also *says* so.
- *
- * `withSingleProjectTag` only removes other projects' tags; it never adds
- * the one the task is being filed under, so every path that files a task
- * calls this too. A task filed by one of the project's other tags, or from
- * the view you were looking at, used to miss the project's own tag, which
- * left that tag counting 0 and hid the task from its filter.
- *
- * Flagship tag only: a project can own several tags, and inheriting all of
- * them would put words on the task nobody typed.
- */
-export function withProjectPrimaryTag(
+/** Tags a task gets on moving into a project: all of a hand-made one's (its names), only the own tag of a Jira one (the rest are epics). */
+export function withProjectTags(
   tagIds: string[],
-  projectId: string | null,
+  project: { id: string; ticketUrl?: string | null } | null,
   tags: ProjectTagLike[],
 ): string[] {
-  if (!projectId) return tagIds;
-  const primary =
-    tags.find((t) => t.projectId === projectId && t.isProjectPrimary) ??
-    tags.find((t) => t.projectId === projectId);
-  if (!primary || tagIds.includes(primary.id)) return tagIds;
-  return [...tagIds, primary.id];
+  if (!project) return tagIds;
+  const own = tagsForProject(tags, project.id);
+  const adds = project.ticketUrl ? own.slice(0, 1) : own;
+  const missing = adds.map((t) => t.id).filter((id) => !tagIds.includes(id));
+  return missing.length ? [...tagIds, ...missing] : tagIds;
 }
 
 /** Every tag currently attached to a project, flagship first. */

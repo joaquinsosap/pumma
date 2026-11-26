@@ -16,7 +16,7 @@ import {
   updateTask,
   deleteTask as removeTask,
 } from "@/lib/db/tasks";
-import { getProject } from "@/lib/db/projects";
+import { getProject, listProjects } from "@/lib/db/projects";
 import { insertNote } from "@/lib/db/notes";
 import { insertHabit } from "@/lib/db/habits";
 import { insertGoal, listGoals, nextGoalOrder } from "@/lib/db/goals";
@@ -33,10 +33,13 @@ import {
   withProjectLifeTags,
   setLifeTags,
   hasLifeTag,
+  isLifeTag,
   goalCategoryForLifeArea,
 } from "@/lib/life-area-sync";
 import {
-  withProjectPrimaryTag,
+  lifeProjectFromTyped,
+  lifeSideOfProject,
+  withProjectTags,
   withSingleProjectTag,
   splitTagsByProject,
   projectAfterRetag,
@@ -125,23 +128,33 @@ export async function createFromOmni(
     // that project's tags — see docs/tags-and-projects.md.
     const buckets = splitTagsByProject(tagIds, tags);
     const scoped = projectId ? await getProject(userId, projectId) : null;
+    // "#personal" or "#work" typed files into the Personal or Work project,
+    // like a project tag; the life tag the view adds on its own never does.
+    const typedLife = p.tagIds.some((id) =>
+      isLifeTag(tags.find((t) => t.id === id)?.name ?? ""),
+    );
+    const lifeProject =
+      typedLife && buckets.length === 1 && !buckets[0].projectId
+        ? lifeProjectFromTyped(p.tagIds, tags, await listProjects(userId))
+        : null;
 
     const created = [];
     for (const bucket of buckets) {
       // An untagged capture still files into the project you're looking at.
       const target = bucket.projectId
         ? await getProject(userId, bucket.projectId)
-        : scoped;
+        : (lifeProject ?? scoped);
       // A task in a project wears the project's own tag, whichever of its tags was typed.
       const bucketTags = withProjectLifeTags(
-        withProjectPrimaryTag(
+        withProjectTags(
           bucket.projectId
             ? bucket.tagIds
             : withSingleProjectTag(bucket.tagIds, target?.id ?? null, tags),
-          target?.id ?? null,
+          target,
           tags,
         ),
-        target?.lifeArea,
+        // A project named Personal or Work is that side, whatever its stored side says.
+        (target && lifeSideOfProject(target.title)) ?? target?.lifeArea,
         tags,
       );
       created.push(
@@ -167,9 +180,11 @@ export async function createFromOmni(
       );
     }
 
-    for (const bucket of buckets) {
-      if (bucket.projectId) await syncGoalsForProject(userId, bucket.projectId);
-    }
+    // Every project that took a task, however it was filed, so its progress and goal move.
+    const filed = new Set(
+      created.map((t) => t.projectId).filter((id): id is string => Boolean(id)),
+    );
+    for (const id of filed) await syncGoalsForProject(userId, id);
 
     revalidatePath("/", "layout");
     const label =
@@ -320,7 +335,7 @@ export async function addTask(
       : null;
   // Same rule as quick capture: a task filed under a project carries that
   // project's tag, whether the project came from the text or from the view.
-  const finalTagIds = withProjectPrimaryTag(tagIds, project?.id ?? null, tags);
+  const finalTagIds = withProjectTags(tagIds, project, tags);
   const named = autoTaskTitle(p.title, p.description);
   const task = await insertTask({
     userId,
@@ -672,11 +687,11 @@ export async function bulkUpdateTasks(
             : await getProject(userId, nextProjectId);
         // The project decides the side of life now — a task in a work project
         // is work, whatever it used to carry.
-        tagIds = withProjectLifeTags(tagIds, dest?.lifeArea, tags);
-        const flagship = tags.find(
-          (t) => t.projectId === nextProjectId && t.isProjectPrimary,
+        tagIds = withProjectTags(
+          withProjectLifeTags(tagIds, dest?.lifeArea, tags),
+          dest,
+          tags,
         );
-        if (flagship && !tagIds.includes(flagship.id)) tagIds.push(flagship.id);
       }
 
       patch.tagIds = tagIds;
@@ -860,12 +875,11 @@ export async function setTaskProject(
   // Tags and projectId are two views of one fact, so moving by drag or by the
   // picker has to rewrite the tags the same way tagging would.
   const tags = await listTags(userId);
-  const flagship = nextProjectId
-    ? tags.find((t) => t.projectId === nextProjectId && t.isProjectPrimary)
-    : null;
-  let tagIds = withSingleProjectTag(existing.tagIds, nextProjectId, tags);
-  if (flagship && !tagIds.includes(flagship.id))
-    tagIds = [...tagIds, flagship.id];
+  let tagIds = withProjectTags(
+    withSingleProjectTag(existing.tagIds, nextProjectId, tags),
+    project,
+    tags,
+  );
   // The project decides the side of life now, replacing whatever the task had.
   tagIds = withProjectLifeTags(tagIds, project?.lifeArea, tags);
 

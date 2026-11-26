@@ -5,7 +5,7 @@ import {
   withProjectLifeTags,
 } from "@/lib/life-area-sync";
 import {
-  withProjectPrimaryTag,
+  withProjectTags,
   withSingleProjectTag,
 } from "@/lib/project-tags";
 import { syncGoalsForProject } from "@/lib/goal-sync-server";
@@ -38,9 +38,9 @@ export async function fileTaggedTasksIntoProject(
     // The tag is the project's now, so it survives the single-project rule;
     // the task takes the project's own tag and side of life along with its filing.
     const tagIds = withProjectLifeTags(
-      withProjectPrimaryTag(
+      withProjectTags(
         withSingleProjectTag(task.tagIds, project.id, tags),
-        project.id,
+        project,
         tags,
       ),
       project.lifeArea,

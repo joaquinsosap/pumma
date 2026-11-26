@@ -23,10 +23,15 @@ export function tagDeleteBlock(tag: {
   if (isLifeTag(tag.name)) {
     return `"${tag.name}" is a life tag and can't be deleted`;
   }
-  if (tag.isProjectPrimary) {
+  if (tag.isProjectPrimary && !isLifeTagTwin(tag.name)) {
     return "That's the project's own tag, so rename it or delete the project";
   }
   return null;
+}
+
+/** A numbered copy of a life tag ("personal2"), the own tag old Personal and Work projects got; it may be deleted. */
+export function isLifeTagTwin(name: string): boolean {
+  return /^(personal|work)\d+$/i.test(name.trim());
 }
 
 /**

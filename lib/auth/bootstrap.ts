@@ -16,6 +16,7 @@ import { insertAgendaItem } from "@/lib/db/agenda";
 import { upsertNotification } from "@/lib/db/notifications";
 import { LIFE_SPAN_DEFAULT } from "@/lib/life-constants";
 import { iso } from "@/lib/date";
+import { LIFE_TAG_COLORS } from "@/lib/life-area-sync";
 
 /**
  * Load the big demo dataset instead of the thin starter set.
@@ -112,6 +113,7 @@ export async function bootstrapNewUser(user: {
     tagSort: "custom",
   });
   await ensureLifeTags(user.id);
+  await plantLifeProjects(user.id, today);
 
   const manifest = wantsSampleData()
     ? await plantSampleData(user.id)
@@ -119,6 +121,27 @@ export async function bootstrapNewUser(user: {
 
   if (manifest.length) {
     await updateSettings(user.id, { starterManifest: manifest });
+  }
+}
+
+/** Personal and Work, which "#personal" and "#work" file into; deletable, and outside the starter manifest so clearing examples keeps them. */
+async function plantLifeProjects(userId: string, today: string) {
+  const tags = await listTags(userId);
+  for (const side of ["personal", "work"] as const) {
+    const lifeTag = tags.find((t) => t.name === side);
+    await insertProject({
+      userId,
+      title: side === "personal" ? "Personal" : "Work",
+      description: "",
+      color: LIFE_TAG_COLORS[side],
+      progress: 0,
+      label: "0/0",
+      goalId: null,
+      tagIds: lifeTag ? [lifeTag.id] : [],
+      lifeArea: side,
+      createdAt: today,
+      ticketUrl: null,
+    });
   }
 }
 

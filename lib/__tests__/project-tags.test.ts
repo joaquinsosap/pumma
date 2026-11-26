@@ -5,7 +5,9 @@ import {
   projectIdFromTags,
   withSingleProjectTag,
   projectAfterRetag,
-  withProjectPrimaryTag,
+  withProjectTags,
+  lifeSideOfProject,
+  lifeProjectFromTyped,
   tagsForProject,
   isProjectTag,
   splitTagsByProject,
@@ -196,35 +198,42 @@ describe("projectAfterRetag", () => {
   });
 });
 
-describe("withProjectPrimaryTag", () => {
-  it("adds the flagship tag when a task is filed under a project", () => {
-    expect(withProjectPrimaryTag(["t-work"], "p-ai", tags)).toEqual([
+describe("withProjectTags", () => {
+  it("adds every tag the project owns when a task is filed under it", () => {
+    expect(withProjectTags(["t-work"], { id: "p-ai" }, tags)).toEqual([
       "t-work",
       "t-ai",
+      "t-ml",
     ]);
   });
 
-  it("adds nothing when the tag is already there", () => {
-    expect(withProjectPrimaryTag(["t-ai"], "p-ai", tags)).toEqual(["t-ai"]);
+  it("a task tagged with one of the project's names gets the others", () => {
+    expect(withProjectTags(["t-ml"], { id: "p-ai" }, tags)).toEqual(["t-ml", "t-ai"]);
   });
 
-  it("adds only the flagship, never the project's other tags", () => {
-    expect(withProjectPrimaryTag([], "p-ai", tags)).toEqual(["t-ai"]);
+  it("adds nothing when the task already wears them all", () => {
+    expect(withProjectTags(["t-ai", "t-ml"], { id: "p-ai" }, tags)).toEqual([
+      "t-ai",
+      "t-ml",
+    ]);
+  });
+
+  it("never adds another project's tags", () => {
+    expect(withProjectTags([], { id: "p-web" }, tags)).toEqual(["t-web"]);
   });
 
   it("leaves an unfiled task alone", () => {
-    expect(withProjectPrimaryTag(["t-work"], null, tags)).toEqual(["t-work"]);
+    expect(withProjectTags(["t-work"], null, tags)).toEqual(["t-work"]);
   });
 
-  it("falls back to any tag of the project when none is flagged primary", () => {
-    const noPrimary = [{ id: "t-x", name: "x", projectId: "p-z" }];
-    expect(withProjectPrimaryTag([], "p-z", noPrimary)).toEqual(["t-x"]);
+  it("adds only the own tag for a project brought in from Jira, whose other tags are epics", () => {
+    const jira = { id: "p-ai", ticketUrl: "https://jira.example.com/browse/AI-1" };
+    expect(withProjectTags(["t-work"], jira, tags)).toEqual(["t-work", "t-ai"]);
+    expect(withProjectTags(["t-ml"], jira, tags)).toEqual(["t-ml", "t-ai"]);
   });
 
   it("adds nothing when the project owns no tags at all", () => {
-    expect(withProjectPrimaryTag(["t-work"], "p-none", tags)).toEqual([
-      "t-work",
-    ]);
+    expect(withProjectTags(["t-work"], { id: "p-none" }, tags)).toEqual(["t-work"]);
   });
 });
 
@@ -302,5 +311,56 @@ describe("tagsUsedInProject", () => {
     expect(tagsUsedInProject(labels, [task("p-ai", "t-ai")], "p-ai")).toEqual(
       [],
     );
+  });
+});
+
+describe("lifeSideOfProject", () => {
+  it("reads Personal and Work as their side, in any case", () => {
+    expect(lifeSideOfProject("Personal")).toBe("personal");
+    expect(lifeSideOfProject("  WORK ")).toBe("work");
+  });
+
+  it("gives any other name no side", () => {
+    expect(lifeSideOfProject("Personal finance")).toBeNull();
+    expect(lifeSideOfProject("Workshop")).toBeNull();
+  });
+});
+
+describe("lifeProjectFromTyped", () => {
+  const lifeTags = [
+    { id: "t-personal", name: "personal" },
+    { id: "t-work", name: "work" },
+    { id: "t-idea", name: "idea" },
+  ];
+  const projects = [
+    { id: "p-personal", title: "Personal" },
+    { id: "p-work", title: "Work" },
+    { id: "p-web", title: "Website" },
+  ];
+
+  it("files #personal typed into the Personal project", () => {
+    expect(
+      lifeProjectFromTyped(["t-personal", "t-idea"], lifeTags, projects)?.id,
+    ).toBe("p-personal");
+    expect(lifeProjectFromTyped(["t-work"], lifeTags, projects)?.id).toBe(
+      "p-work",
+    );
+  });
+
+  it("files nothing when no life tag was typed", () => {
+    expect(lifeProjectFromTyped(["t-idea"], lifeTags, projects)).toBeNull();
+    expect(lifeProjectFromTyped([], lifeTags, projects)).toBeNull();
+  });
+
+  it("files nothing when both were typed, which means both sides", () => {
+    expect(
+      lifeProjectFromTyped(["t-personal", "t-work"], lifeTags, projects),
+    ).toBeNull();
+  });
+
+  it("files nothing when there is no project by that name", () => {
+    expect(
+      lifeProjectFromTyped(["t-work"], lifeTags, [projects[0]]),
+    ).toBeNull();
   });
 });
