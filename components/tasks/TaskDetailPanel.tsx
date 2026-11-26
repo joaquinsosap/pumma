@@ -20,7 +20,7 @@ import {
   setTaskProject,
 } from "@/lib/actions/tasks";
 import { toggleEntityTag } from "@/lib/actions/tags";
-import { TagGridPicker } from "@/components/tags/TagGridPicker";
+import { TagPicker } from "@/components/tags/TagPicker";
 import { TaskTimer } from "@/components/tasks/TaskTimer";
 import { TicketBlock } from "@/components/tasks/TicketBlock";
 import { useSendToJira, useStatusLock } from "@/components/tasks/JiraLinkProvider";
@@ -687,7 +687,7 @@ export function TaskDetailPanel({
           <h4 className="mb-2 font-mono text-[10px] font-semibold uppercase tracking-widest text-faint2">
             Tags
           </h4>
-          <TagGridPicker
+          <TagPicker
             tags={tags}
             selectedTagIds={tagIds}
             onToggle={toggleTag}
