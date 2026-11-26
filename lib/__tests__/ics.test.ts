@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { parseIcs } from "@/lib/ics";
+import { isCancelledTitle, parseIcs } from "@/lib/ics";
 
 /** Feeds are CRLF-delimited by spec; building them by hand keeps that honest. */
 function ics(...lines: string[]): string {
@@ -207,6 +207,24 @@ describe("parseIcs", () => {
     expect(occurrences[0].cancelled).toBe(true);
   });
 
+  it("flags a meeting Outlook only marked by its title as cancelled", () => {
+    const { occurrences } = parseIcs(
+      ics(
+        "BEGIN:VEVENT",
+        "UID:h2@test",
+        "SUMMARY:Canceled: Weekly sync",
+        "STATUS:CONFIRMED",
+        "DTSTART:20260302T130000Z",
+        "DTEND:20260302T133000Z",
+        "END:VEVENT",
+      ),
+      TZ,
+      "2026-03-01",
+      "2026-03-31",
+    );
+    expect(occurrences[0].cancelled).toBe(true);
+  });
+
   it("gives every occurrence of a series its own key", () => {
     const { occurrences } = parseIcs(
       ics(
@@ -257,5 +275,20 @@ describe("parseIcs", () => {
       "2026-03-31",
     );
     expect(occurrences[0].durationMins).toBe(30);
+  });
+});
+
+describe("isCancelledTitle", () => {
+  it("knows the prefixes calendars put on a called-off meeting", () => {
+    expect(isCancelledTitle("Canceled: Standup")).toBe(true);
+    expect(isCancelledTitle("Cancelled: Standup")).toBe(true);
+    expect(isCancelledTitle("CANCELED EVENT: Standup")).toBe(true);
+    expect(isCancelledTitle("Cancelado: Reunion")).toBe(true);
+  });
+
+  it("leaves a meeting that only talks about cancelling alone", () => {
+    expect(isCancelledTitle("Standup")).toBe(false);
+    expect(isCancelledTitle("Cancellation policy review")).toBe(false);
+    expect(isCancelledTitle("Why the launch was cancelled: retro")).toBe(false);
   });
 });

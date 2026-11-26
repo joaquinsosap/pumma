@@ -92,7 +92,8 @@ export async function syncFeed(
       cache: "no-store",
     });
 
-    if (res.status >= 300 && res.status < 400) {
+    // 304 is "nothing changed", not a redirect.
+    if (res.status >= 300 && res.status < 400 && res.status !== 304) {
       const reason = "That link redirects somewhere else. Use the direct URL.";
       await updateFeed(userId, feedId, { lastError: reason });
       return { ok: false, error: reason };

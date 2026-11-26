@@ -101,6 +101,11 @@ function occurrenceKey(uid: string, start: ICAL.Time): string {
   return `${uid}::${start.toICALString()}`;
 }
 
+/** Outlook keeps a called-off meeting as CONFIRMED with "Canceled:" in front of its title. */
+export function isCancelledTitle(title: string): boolean {
+  return /^\s*(cancell?ed|cancelad[oa])(\s+event)?\s*:/i.test(title);
+}
+
 /**
  * Every occurrence a feed puts inside [rangeStart, rangeEnd].
  *
@@ -175,7 +180,7 @@ export function parseIcs(
       description: ev.description?.trim() ?? "",
       cancelled:
         (ev.component.getFirstPropertyValue("status") as string | null) ===
-        "CANCELLED",
+          "CANCELLED" || isCancelledTitle(ev.summary ?? ""),
     });
   };
 
