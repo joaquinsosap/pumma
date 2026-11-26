@@ -190,7 +190,12 @@ export function CarryoverSection({
             open ? "grid-rows-[1fr]" : "grid-rows-[0fr]",
           )}
         >
-          <div className="overflow-hidden">{agendaList}</div>
+          <div className="overflow-hidden">
+            {/* Four rows and half a fifth, so it reads as scrollable: a long pile pushed today's own tasks out of the card. */}
+            <div className="max-h-[6.75rem] overflow-y-auto overscroll-contain">
+              {agendaList}
+            </div>
+          </div>
         </div>
       ) : (
         <div className="mt-2 overflow-hidden rounded-lg border border-tasks/20 bg-surface">
