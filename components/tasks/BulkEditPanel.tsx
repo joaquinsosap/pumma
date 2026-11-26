@@ -10,6 +10,7 @@ import {
   undoDeleteTasks,
 } from "@/lib/actions/tasks";
 import { DueQuickPick } from "@/components/shell/DueQuickPick";
+import { AddTagButton, useTagSearch } from "@/components/tags/TagSearchBox";
 import { tagBg } from "@/lib/parse";
 import { isLifeTag } from "@/lib/life-area-sync";
 import { toast } from "sonner";
@@ -71,6 +72,7 @@ export function BulkEditPanel({
   const router = useRouter();
   const [pending, startTransition] = useTransition();
   const [confirmDelete, setConfirmDelete] = useState(false);
+  const [adding, setAdding] = useState(false);
   const ids = tasks.map((t) => t.id);
 
   /** A field's value when every selected task agrees, else null. */
@@ -126,6 +128,23 @@ export function BulkEditPanel({
       router.refresh();
     });
   };
+
+  // Tags on any of them show as chips; the rest are typed into the box.
+  const shownTags = listedTags.filter((t) => tagState(t.id) !== "none");
+  const box = useTagSearch({
+    open: adding,
+    tags,
+    candidates: listedTags.filter((t) => tagState(t.id) !== "all"),
+    onPick: (tag) => apply({ addTagIds: [tag.id] }, `tagged ${tag.name}`),
+    onCreated: (tag) => apply({ addTagIds: [tag.id] }, `tagged ${tag.name}`),
+    onClose: () => setAdding(false),
+    explainTaken: (tag) =>
+      isLifeTag(tag.name)
+        ? `#${tag.name} is set under Life area`
+        : tag.projectId
+          ? `#${tag.name} files into a project: use Project above`
+          : `All of them have #${tag.name}`,
+  });
 
   const toggleTag = (tag: Tag) => {
     const state = tagState(tag.id);
@@ -312,23 +331,27 @@ export function BulkEditPanel({
         )}
 
         <Section label="Tags">
-          {listedTags.length ? (
-            <div className="flex flex-wrap gap-1.5">
-              {listedTags.map((tag) => (
-                <TagToggle
-                  key={tag.id}
-                  tag={tag}
-                  state={tagState(tag.id)}
-                  disabled={pending}
-                  onClick={() => toggleTag(tag)}
-                />
-              ))}
-            </div>
-          ) : (
-            <p className="m-0 font-mono text-[10px] text-faint2">
-              No tags yet. Add one from the sidebar.
-            </p>
-          )}
+          <div className="flex flex-wrap items-center gap-1.5">
+            {shownTags.map((tag) => (
+              <TagToggle
+                key={tag.id}
+                tag={tag}
+                state={tagState(tag.id)}
+                disabled={pending}
+                onClick={() => toggleTag(tag)}
+              />
+            ))}
+            {adding ? (
+              box.input
+            ) : (
+              <AddTagButton
+                disabled={pending}
+                onClick={() => setAdding(true)}
+                title="Give all of them a tag, or type a new one"
+              />
+            )}
+          </div>
+          {adding && box.list}
           <p className="m-0 mt-2 font-mono text-[10px] leading-relaxed text-faint2">
             A half-filled tag is on some of them. Clicking gives it to all;
             clicking a full one takes it off all.

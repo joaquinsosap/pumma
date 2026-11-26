@@ -1,5 +1,6 @@
 "use client";
 
+import { useState } from "react";
 import { SlidersHorizontal, Check, X } from "@/components/icons";
 import type { Tag } from "@/lib/schemas";
 import type { TaskStatus, TaskPriority } from "@/lib/types";
@@ -22,6 +23,7 @@ import {
   PopoverTrigger,
 } from "@/components/ui/popover";
 import { paint } from "@/lib/themes";
+import { filterTagsByName } from "@/lib/tag-suggest";
 
 const STATUS_DOTS: Record<TaskStatus, string> = {
   todo: "var(--faint2)",
@@ -45,9 +47,20 @@ export function TaskFilterMenu({
   tags: Tag[];
 }) {
   const active = countActiveFilters(filters);
+  const [tagText, setTagText] = useState("");
+  // While typing, ticked tags stay in view so one can be unticked; otherwise rows keep their place.
+  const shownTags = tagText.trim()
+    ? [
+        ...tags.filter((t) => filters.tagIds.includes(t.id)),
+        ...filterTagsByName(
+          tags.filter((t) => !filters.tagIds.includes(t.id)),
+          tagText,
+        ),
+      ]
+    : tags;
 
   return (
-    <Popover>
+    <Popover onOpenChange={(open) => !open && setTagText("")}>
       <PopoverTrigger asChild>
         <button
           type="button"
@@ -152,7 +165,16 @@ export function TaskFilterMenu({
 
         {tags.length > 0 && (
           <Section label="Tags" last>
-            {tags.map((tag) => (
+            {tags.length > 8 && (
+              <input
+                value={tagText}
+                onChange={(e) => setTagText(e.target.value)}
+                placeholder="type a tag"
+                aria-label="Find a tag to filter by"
+                className="mb-1.5 w-full rounded-md border border-border bg-surface2 px-2 py-1 font-mono text-[11px] outline-none focus:border-faint"
+              />
+            )}
+            {shownTags.map((tag) => (
               <Row
                 key={tag.id}
                 label={tag.name}

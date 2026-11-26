@@ -48,6 +48,8 @@ import {
   tagsUsedInProject,
 } from "@/lib/project-tags";
 import { paint } from "@/lib/themes";
+import { canCreateTag, filterTagsByName, tagQuery } from "@/lib/tag-suggest";
+import { isReservedTagName } from "@/lib/omni-reserved";
 
 /**
  * Multi-select, offered by whoever opened the menu. On a phone this menu IS
@@ -139,7 +141,6 @@ export function TagMenuProvider({
   const [menuTags, setMenuTags] = useState<Tag[]>([]);
   const [projectTags, setProjectTags] = useState<Tag[]>([]);
   const [tagIds, setTagIds] = useState<string[]>([]);
-  const [adding, setAdding] = useState(false);
   const [newTag, setNewTag] = useState("");
   const [pending, setPending] = useState(false);
 
@@ -155,7 +156,6 @@ export function TagMenuProvider({
     setMenu(null);
     setMenuTags([]);
     setProjectTags([]);
-    setAdding(false);
     setNewTag("");
     if (dirtyRef.current) {
       dirtyRef.current = false;
@@ -218,7 +218,6 @@ export function TagMenuProvider({
           ? tagsUsedInProject(tags, tasks, target.projectId)
           : [],
       );
-      setAdding(false);
       setNewTag("");
     },
     [tags, tasks, notes],
@@ -352,39 +351,24 @@ export function TagMenuProvider({
     router.refresh();
   };
 
+  // Typed names go through toggle, like a click, so a selection gets the tag too.
   const handleAddTag = async () => {
-    const name = newTag.trim().toLowerCase();
+    const name = tagQuery(newTag);
     if (!name || !menu || pending) return;
-    setPending(true);
-    const existing = tags.find((t) => t.name === name);
+    const existing = menuTags.find((t) => t.name.toLowerCase() === name);
     if (existing) {
-      if (!tagIds.includes(existing.id)) {
-        const tagged = await trySave(() =>
-          toggleEntityTag(menu.entity, menu.id, existing.id, true),
-        );
-        if (tagged) setTagIds([...tagIds, existing.id]);
-      }
-      setPending(false);
-      setAdding(false);
       setNewTag("");
-      dirtyRef.current = true;
+      if (selectionTagState(existing.id) !== "all") await toggle(existing.id);
       return;
     }
+    setPending(true);
     const res = await trySave(() => addTagAction(name));
-    if (!res?.ok) {
-      setPending(false);
-      return;
-    }
-    const tagged = await trySave(() =>
-      toggleEntityTag(menu.entity, menu.id, res.data!.id, true),
-    );
-    if (tagged) setTagIds([...tagIds, res.data!.id]);
-    setMenuTags((prev) => [...prev, res.data!]);
     setPending(false);
-    setAdding(false);
+    if (!res?.ok || !res.data) return;
+    const made = res.data;
+    setMenuTags((prev) => [...prev, made]);
     setNewTag("");
-    if (tagged) toast.success(`Tagged with ${name}`);
-    dirtyRef.current = true;
+    await toggle(made.id);
   };
 
   // Life tags are the personal/work split, not labels — they get their own
@@ -401,6 +385,26 @@ export function TagMenuProvider({
         (t) => !isLifeTag(t.name) && !projectTags.some((p) => p.id === t.id),
       )
     : [];
+  const shownProject = filterTagsByName(projectTags, newTag);
+  const shownRanked = filterTagsByName(ranked, newTag);
+  const offerCreate = canCreateTag(menuTags, newTag);
+  // Enter: the tag of that exact name, else the first one listed, else a new one.
+  const pickTyped = () => {
+    const q = tagQuery(newTag);
+    if (!q) return;
+    if (menuTags.some((t) => t.name.toLowerCase() === q)) {
+      void handleAddTag();
+      return;
+    }
+    const first = shownProject[0] ?? shownRanked[0];
+    if (first) {
+      void toggle(first.id);
+      setNewTag("");
+      return;
+    }
+    if (offerCreate) void handleAddTag();
+  };
+
   const tagRow = (tag: Tag) => {
     const state = selectionTagState(tag.id);
     return (
@@ -433,12 +437,13 @@ export function TagMenuProvider({
     // menu having nothing to do with what you pressed.
     const top = menu.y + h + 8 <= window.innerHeight ? menu.y : menu.y - h - 8;
     el.style.top = `${Math.max(8, top)}px`;
-  });
+    // On open only: typing shrinks the list, and moving then slid the box out from under the caret.
+  }, [menu]);
 
   const pos = menu
     ? {
         left: Math.max(8, Math.min(menu.x, window.innerWidth - 200 - 8)),
-        // A menu taller than the screen scrolls instead of hiding New tag and Delete.
+        // A menu taller than the screen scrolls instead of hiding Create and Delete.
         maxHeight: window.innerHeight - 16,
       }
     : null;
@@ -619,59 +624,63 @@ export function TagMenuProvider({
                 })}
               </div>
             )}
-            {projectTags.length > 0 && (
+            <div className="px-1 pb-1 pt-0.5">
+              <input
+                value={newTag}
+                onChange={(e) => setNewTag(e.target.value)}
+                onKeyDown={(e) => {
+                  if (e.key === "Enter") {
+                    e.preventDefault();
+                    pickTyped();
+                  } else if (e.key === "Escape" && newTag) {
+                    // The first Escape clears the box, the next one closes the menu.
+                    e.stopPropagation();
+                    setNewTag("");
+                  }
+                }}
+                placeholder="type a tag"
+                aria-label="Find or make a tag"
+                className="w-full select-text rounded-md border border-border bg-surface2 px-2 py-1 font-mono text-[11px] outline-none focus:border-faint"
+              />
+            </div>
+            {shownProject.length > 0 && (
               <>
                 <div className="px-2 py-1.5 font-mono text-[9px] font-medium tracking-widest text-faint2">
                   USED IN THIS PROJECT
                 </div>
-                {projectTags.map(tagRow)}
+                {shownProject.map(tagRow)}
               </>
             )}
-            <div className="px-2 py-1.5 font-mono text-[9px] font-medium tracking-widest text-faint2">
-              TAG
-            </div>
+            {shownProject.length > 0 && shownRanked.length > 0 && (
+              <div className="px-2 py-1.5 font-mono text-[9px] font-medium tracking-widest text-faint2">
+                TAG
+              </div>
+            )}
             <div className="max-h-[220px] overflow-y-auto [-ms-overflow-style:none] [scrollbar-width:none]">
-              {ranked.length === 0 && projectTags.length === 0 && !adding && (
-                <p className="px-2 py-1.5 text-[11px] text-faint">
-                  No tags yet
-                </p>
-              )}
-              {ranked.map(tagRow)}
-            </div>
-            <div className="mt-1 border-t border-border2 pt-1">
-              {adding ? (
-                <div className="flex gap-1 px-1">
-                  <input
-                    autoFocus
-                    value={newTag}
-                    onChange={(e) => setNewTag(e.target.value)}
-                    onKeyDown={(e) => {
-                      if (e.key === "Enter") void handleAddTag();
-                      if (e.key === "Escape") {
-                        setAdding(false);
-                        setNewTag("");
-                      }
-                    }}
-                    placeholder="new tag"
-                    className="min-w-0 flex-1 rounded-md border border-border bg-surface2 px-2 py-1 font-mono text-[11px] outline-none focus:border-faint"
-                  />
-                  <button
-                    type="button"
-                    onClick={() => void handleAddTag()}
-                    disabled={pending || !newTag.trim()}
-                    className="rounded-md bg-ink px-2 py-1 text-[10px] font-semibold text-background disabled:opacity-40"
-                  >
-                    Add
-                  </button>
-                </div>
-              ) : (
+              {shownRanked.length === 0 &&
+                shownProject.length === 0 &&
+                !offerCreate &&
+                !menuTags.some((t) => t.name.toLowerCase() === tagQuery(newTag)) && (
+                  <p className="px-2 py-1.5 text-[11px] text-faint">
+                    {!tagQuery(newTag)
+                      ? "No tags yet"
+                      : isReservedTagName(tagQuery(newTag))
+                        ? "That word is kept for dates and priorities"
+                        : "No tag by that name"}
+                  </p>
+                )}
+              {shownRanked.map(tagRow)}
+              {offerCreate && (
                 <button
                   type="button"
-                  onClick={() => setAdding(true)}
-                  className="flex w-full items-center gap-1.5 rounded-md px-2 py-1.5 text-[11px] text-muted hover:bg-hover"
+                  disabled={pending}
+                  onClick={() => void handleAddTag()}
+                  className="flex w-full items-center gap-2 rounded-md px-2 py-1.5 text-left text-[12px] text-muted hover:bg-hover disabled:opacity-50"
                 >
-                  <Plus className="h-3.5 w-3.5" />
-                  New tag
+                  <Plus className="h-3.5 w-3.5 shrink-0" />
+                  <span className="min-w-0 truncate">
+                    Create &ldquo;{tagQuery(newTag)}&rdquo;
+                  </span>
                 </button>
               )}
             </div>

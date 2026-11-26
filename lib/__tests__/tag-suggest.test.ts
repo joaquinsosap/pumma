@@ -1,5 +1,10 @@
 import { describe, expect, it } from "vitest";
-import { canCreateTag, suggestTags, tagQuery } from "@/lib/tag-suggest";
+import {
+  canCreateTag,
+  filterTagsByName,
+  suggestTags,
+  tagQuery,
+} from "@/lib/tag-suggest";
 
 const tags = [
   { id: "t-work", name: "work" },
@@ -87,5 +92,21 @@ describe("typing # in the box", () => {
   it("does not offer a word the capture bar reads, like a day", () => {
     expect(canCreateTag(tags, "friday")).toBe(false);
     expect(canCreateTag(tags, "high")).toBe(false);
+  });
+});
+
+describe("filterTagsByName", () => {
+  it("keeps life and project tags too, names that start with it first", () => {
+    expect(ids(filterTagsByName(tags, "r"))).toEqual([
+      "t-roblox",
+      "t-work",
+      "t-personal",
+      "t-warlord",
+      "t-web",
+    ]);
+  });
+
+  it("gives the whole list back when nothing is typed", () => {
+    expect(filterTagsByName(tags, " # ")).toHaveLength(tags.length);
   });
 });

@@ -15,6 +15,20 @@ export type SuggestableTag = {
   projectId?: string | null;
 };
 
+/** Tags whose name holds what was typed, names that start with it first; everything when nothing is typed. */
+export function filterTagsByName<T extends { name: string }>(
+  tags: T[],
+  query: string,
+): T[] {
+  const q = tagQuery(query);
+  if (!q) return tags;
+  const name = (t: T) => t.name.toLowerCase();
+  return [
+    ...tags.filter((t) => name(t).startsWith(q)),
+    ...tags.filter((t) => !name(t).startsWith(q) && name(t).includes(q)),
+  ];
+}
+
 /** Tags to offer, minus what it wears and the life tags: typed, starts-with before contains; nothing typed, own project's tags, then labels, then other projects'. */
 export function suggestTags<T extends SuggestableTag>(
   tags: T[],
@@ -26,15 +40,7 @@ export function suggestTags<T extends SuggestableTag>(
   const q = tagQuery(query);
   const open = tags.filter((t) => !on.has(t.id) && !isLifeTag(t.name));
 
-  if (q) {
-    const starts = open.filter((t) => t.name.toLowerCase().startsWith(q));
-    const contains = open.filter(
-      (t) =>
-        !t.name.toLowerCase().startsWith(q) &&
-        t.name.toLowerCase().includes(q),
-    );
-    return [...starts, ...contains];
-  }
+  if (q) return filterTagsByName(open, q);
 
   const rank = (t: T) =>
     projectId && t.projectId === projectId ? 0 : t.projectId ? 2 : 1;

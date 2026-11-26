@@ -2,7 +2,8 @@
 
 import { useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
-import { Plus, X, Star } from "@/components/icons";
+import { X, Star } from "@/components/icons";
+import { AddTagButton, useTagSearch } from "@/components/tags/TagSearchBox";
 import { toast } from "sonner";
 import type { Project, Tag } from "@/lib/schemas";
 import {
@@ -12,7 +13,6 @@ import {
 import { renameProjectTagAction } from "@/lib/actions/tags";
 import { tagsForProject } from "@/lib/project-tags";
 import { isLifeTag } from "@/lib/life-area-sync";
-import { cn } from "@/lib/utils";
 import { trySave } from "@/lib/try-save";
 import { useConfirm } from "@/components/ui/confirm-dialog";
 import { paint } from "@/lib/themes";
@@ -20,7 +20,7 @@ import { paint } from "@/lib/themes";
 /**
  * The tags that file things into this project.
  *
- * The flagship is starred and can't be removed — a project always keeps one —
+ * The flagship is starred and can't be removed (a project always keeps one),
  * but it can be renamed, which is the whole point of a tag you'll be typing
  * for the rest of the project's life.
  */
@@ -39,8 +39,38 @@ export function ProjectTagsField({
   const [adding, setAdding] = useState(false);
 
   const mine = tagsForProject(tags, project.id);
-  // Only unclaimed, non-life tags can join — a tag files into one project.
+  // Only unclaimed, non-life tags can join: a tag files into one project.
   const available = tags.filter((t) => !t.projectId && !isLifeTag(t.name));
+
+  const attach = (tagId: string) =>
+    startTransition(async () => {
+      const res = await trySave(() =>
+        attachTagToProjectAction({ projectId: project.id, tagId }),
+      );
+      if (!res?.ok) return;
+      const filed = res.data?.filed ?? 0;
+      if (filed) {
+        toast.success(
+          `${filed} unfiled task${filed === 1 ? "" : "s"} moved into ${project.title}`,
+        );
+      }
+      router.refresh();
+    });
+
+  const box = useTagSearch({
+    open: adding,
+    tags,
+    candidates: available,
+    onPick: (tag) => attach(tag.id),
+    onCreated: (tag) => attach(tag.id),
+    onClose: () => setAdding(false),
+    explainTaken: (tag) =>
+      tag.projectId === project.id
+        ? `#${tag.name} is already here`
+        : tag.projectId
+          ? `#${tag.name} files into another project`
+          : `#${tag.name} is a life tag`,
+  });
 
   const run = (fn: () => Promise<{ ok: boolean; error?: string }>) =>
     startTransition(async () => {
@@ -161,61 +191,16 @@ export function ProjectTagsField({
         )}
 
         {adding ? (
-          <select
-            autoFocus
-            disabled={pending}
-            defaultValue=""
-            onBlur={() => setAdding(false)}
-            onChange={(e) => {
-              const tagId = e.target.value;
-              setAdding(false);
-              if (!tagId) return;
-              startTransition(async () => {
-                const res = await trySave(() =>
-                  attachTagToProjectAction({
-                    projectId: project.id,
-                    tagId,
-                  }),
-                );
-                if (!res?.ok) return;
-                const filed = res.data?.filed ?? 0;
-                if (filed) {
-                  toast.success(
-                    `${filed} unfiled task${filed === 1 ? "" : "s"} moved into ${project.title}`,
-                  );
-                }
-                router.refresh();
-              });
-            }}
-            className="rounded-lg border border-border bg-surface px-2 py-1 font-mono text-[11px] text-ink outline-none focus:border-faint"
-          >
-            <option value="">Pick a tag…</option>
-            {available.map((t) => (
-              <option key={t.id} value={t.id}>
-                {t.name}
-              </option>
-            ))}
-          </select>
+          box.input
         ) : (
-          <button
-            type="button"
-            disabled={pending || !available.length}
+          <AddTagButton
+            disabled={pending}
             onClick={() => setAdding(true)}
-            title={
-              available.length
-                ? "Add an existing tag to this project"
-                : "Every tag already belongs to a project"
-            }
-            className={cn(
-              "flex items-center gap-1 rounded-lg border border-dashed border-border px-2 py-1 font-mono text-[11px] text-muted transition-colors hover:border-faint hover:text-ink",
-              "disabled:opacity-40",
-            )}
-          >
-            <Plus className="h-3 w-3" />
-            Tag
-          </button>
+            title="Add a tag to this project, or type a new one"
+          />
         )}
       </div>
+      {adding && box.list}
       <p className="m-0 text-[11px] leading-relaxed text-faint">
         Tagging a task with one of these files it here. Click a tag to rename
         it; the starred one is the project&apos;s own and stays.
