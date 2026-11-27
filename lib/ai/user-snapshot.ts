@@ -6,6 +6,7 @@ import { listTasks } from "@/lib/db/tasks";
 import { listHabits } from "@/lib/db/habits";
 import { listHabitEntries } from "@/lib/db/habitEntries";
 import { listGoals } from "@/lib/db/goals";
+import { withLiveProgress } from "@/lib/goal-sync";
 import { listProjects } from "@/lib/db/projects";
 import { listNotes } from "@/lib/db/notes";
 import { listTags } from "@/lib/db/tags";
@@ -106,7 +107,7 @@ export async function buildUserSnapshot(
     tasks,
     habits,
     entries,
-    goals,
+    storedGoals,
     projects,
     notes,
     tags,
@@ -125,6 +126,9 @@ export async function buildUserSnapshot(
     getUser(userId),
     getSettings(userId),
   ]);
+
+  // The number the app shows: the stored one lags for goals that follow tags.
+  const goals = withLiveProgress(storedGoals, projects, habits, entries, tasks);
 
   const fromCookie = await readTimezoneCookie();
   const timezone = pickTimezone(settings, fromCookie);

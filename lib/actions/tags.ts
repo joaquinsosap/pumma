@@ -519,8 +519,12 @@ export async function renameProjectTagAction(
     }
   }
   for (const goal of await listGoals(userId)) {
-    if (goal.tagIds.includes(clash.id)) {
-      await updateGoal(userId, goal.id, { tagIds: swap(goal.tagIds) });
+    const follows = goal.trackTagIds.includes(clash.id);
+    if (goal.tagIds.includes(clash.id) || follows) {
+      await updateGoal(userId, goal.id, {
+        tagIds: swap(goal.tagIds),
+        ...(follows ? { trackTagIds: swap(goal.trackTagIds) } : {}),
+      });
     }
   }
   for (const other of await listProjects(userId)) {
@@ -575,14 +579,17 @@ export async function deleteTagAction(id: string): Promise<ActionResult> {
  * could delete the one tag a project is required to keep.
  */
 async function findUnusedTags(userId: string) {
-  const [tags, tasks, notes] = await Promise.all([
+  const [tags, tasks, notes, goals] = await Promise.all([
     listDeletableTags(userId),
     listTasks(userId),
     listNotes(userId),
+    listGoals(userId),
   ]);
   const used = new Set<string>();
   for (const t of tasks) for (const id of t.tagIds) used.add(id);
   for (const n of notes) for (const id of n.tagIds) used.add(id);
+  // A tag a goal follows is in use before any task carries it.
+  for (const g of goals) for (const id of g.trackTagIds) used.add(id);
   // A project's own tag is never swept, even a deletable twin: the undo would bring it back unattached.
   return tags.filter(
     (t) => !tagDeleteBlock(t) && !t.isProjectPrimary && !used.has(t.id),

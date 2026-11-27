@@ -16,7 +16,11 @@ import {
   updateGoalDetailAction,
   setGoalProgress,
   deleteGoalAction,
+  setGoalTrackTagsAction,
 } from "@/lib/actions/goals";
+import { AddTagButton, useTagSearch } from "@/components/tags/TagSearchBox";
+import { isLifeTag } from "@/lib/life-area-sync";
+import { tagBg } from "@/lib/parse";
 import { useConfirm } from "@/components/ui/confirm-dialog";
 import { ScrollHint } from "@/components/ui/scroll-hint";
 import {
@@ -29,6 +33,7 @@ import {
   DEFAULT_HABIT_GOAL_STREAK,
   goalHasLinks,
   goalProgressBreakdown,
+  tagGoalProgress,
 } from "@/lib/goal-sync";
 import { GoalMultiLinkField } from "@/components/links/GoalLinkField";
 import { HabitHeatStrip } from "@/components/habits/HabitHeatStrip";
@@ -105,14 +110,31 @@ export function GoalDetailPanel({
     goal.id,
   );
 
-  const autoProgress = goalHasLinks(goal.id, projects, habits);
+  const [trackTagIds, setTrackTagIds] = useSyncedDraft(
+    goal.trackTagIds,
+    goal.id,
+  );
+  const autoProgress = goalHasLinks(goal.id, projects, habits, trackTagIds);
   const breakdown = goalProgressBreakdown(
     goal.id,
     projects,
     habits,
     habitEntries,
     tasks,
+    trackTagIds,
   );
+
+  const saveTrackTags = (next: string[]) => {
+    const before = trackTagIds;
+    setTrackTagIds(next);
+    startTransition(async () => {
+      const res = await trySave(
+        () => setGoalTrackTagsAction(goal.id, next),
+        () => setTrackTagIds(before),
+      );
+      if (res) router.refresh();
+    });
+  };
 
   const linkedHabits = breakdown.habitParts;
   const linkedProjects = breakdown.projectParts;
@@ -324,7 +346,7 @@ export function GoalDetailPanel({
           </div>
           {autoProgress ? (
             <p className="m-0 font-mono text-[10px] text-faint">
-              Auto-calculated from linked habits and projects below.
+              Auto-calculated from the tags, habits and projects below.
             </p>
           ) : (
             <div className="flex items-center gap-2">
@@ -347,6 +369,21 @@ export function GoalDetailPanel({
               </span>
             </div>
           )}
+        </section>
+
+        <section className="mb-5">
+          <h4 className="mb-2 font-mono text-[10px] font-semibold uppercase tracking-widest text-faint2">
+            Follows tags
+          </h4>
+          <p className="mb-3 text-[12px] leading-relaxed text-faint">
+            Every task with one of these tags counts toward this goal.
+          </p>
+          <GoalTrackTags
+            tags={tags}
+            tasks={tasks}
+            followed={trackTagIds}
+            onChange={saveTrackTags}
+          />
         </section>
 
         <section className="mb-5">
@@ -615,6 +652,96 @@ function HabitGoalLinkRow({
         />
         <span className="font-mono text-[11px] text-faint">day target</span>
       </div>
+    </div>
+  );
+}
+
+// Matches the limit setGoalTrackTagsAction accepts.
+const MAX_FOLLOWED_TAGS = 20;
+
+/** The tags a goal follows, as chips with "+ Tag", and how many of each one's tasks are done. */
+function GoalTrackTags({
+  tags,
+  tasks,
+  followed,
+  onChange,
+}: {
+  tags: Tag[];
+  tasks: Task[];
+  followed: string[];
+  onChange: (next: string[]) => void;
+}) {
+  const [open, setOpen] = useState(false);
+  const [made, setMade] = useState<Tag[]>([]);
+  const all = [...tags, ...made.filter((m) => !tags.some((t) => t.id === m.id))];
+  const shown = followed
+    .map((id) => all.find((t) => t.id === id))
+    .filter((t): t is Tag => Boolean(t));
+  const add = (id: string) => {
+    if (!followed.includes(id)) onChange([...followed, id]);
+  };
+  const box = useTagSearch({
+    open,
+    tags: all,
+    candidates: all.filter((t) => !isLifeTag(t.name) && !followed.includes(t.id)),
+    onPick: (tag) => add(tag.id),
+    onCreated: (tag) => {
+      setMade((prev) => [...prev, tag]);
+      add(tag.id);
+    },
+    onClose: () => setOpen(false),
+    explainTaken: (tag) =>
+      isLifeTag(tag.name)
+        ? `#${tag.name} is a side of life, not a tag to follow`
+        : `#${tag.name} is already followed`,
+  });
+
+  return (
+    <div className="flex flex-col">
+      <div className="flex flex-wrap items-center gap-1.5">
+        {shown.map((tag) => (
+          <button
+            key={tag.id}
+            type="button"
+            title={`Stop following ${tag.name}`}
+            onClick={() => onChange(followed.filter((id) => id !== tag.id))}
+            className="flex items-center gap-1.5 rounded-lg border-2 px-2 py-1 font-mono text-[11px] font-bold shadow-[1px_1px_0_var(--shadow)]"
+            style={{
+              color: paint(tag.color),
+              background: tagBg(tag.color),
+              borderColor: paint(tag.color),
+            }}
+          >
+            <span
+              className="h-2 w-2 shrink-0 rounded-full"
+              style={{ background: paint(tag.color) }}
+            />
+            {tag.name}
+            <X className="h-2.5 w-2.5 opacity-60" />
+          </button>
+        ))}
+        {open
+          ? box.input
+          : followed.length < MAX_FOLLOWED_TAGS && (
+              <AddTagButton onClick={() => setOpen(true)} />
+            )}
+      </div>
+      {open && box.list}
+      {shown.length > 0 && (
+        <div className="mt-2 flex flex-col gap-0.5">
+          {shown.map((tag) => {
+            const part = tagGoalProgress([tag.id], tasks);
+            return (
+              <p key={tag.id} className="m-0 font-mono text-[10px] text-faint">
+                #{tag.name},{" "}
+                {part.total
+                  ? `${part.done} of ${part.total} done`
+                  : "no task carries it yet"}
+              </p>
+            );
+          })}
+        </div>
+      )}
     </div>
   );
 }

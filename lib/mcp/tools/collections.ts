@@ -21,6 +21,7 @@ import { listTags } from "@/lib/db/tags";
 import { getSettings } from "@/lib/db/settings";
 import { isoDateInTz } from "@/lib/timezone";
 import { projectProgress } from "@/lib/metrics";
+import { withLiveProgress } from "@/lib/goal-sync";
 import { ticketFromUrl } from "@/lib/ticket-link";
 import { filterByLifeView, filterGoalsByLifeView } from "@/lib/life-area";
 import { habitStreak, normalizeHabitFrequency } from "@/lib/habit-visibility";
@@ -168,14 +169,22 @@ export const listGoalsTool = defineTool({
   name: "list_goals",
   title: "List goals",
   description:
-    "The user's goals with progress. Progress is derived from the projects, tasks and habits underneath a goal, so it is not set directly.",
+    "The user's goals with progress. Progress is derived from the projects, habits and followed tags underneath a goal, so it is not set directly.",
   opClass: "read",
   inputSchema: z.object({
     category: z.enum(["personal", "work"]).optional(),
     limit: limitField,
   }),
   handler: async (input, caller) => {
-    let rows = await listGoals(caller.userId);
+    const [goals, projects, habits, habitEntries, tasks] = await Promise.all([
+      listGoals(caller.userId),
+      listProjects(caller.userId),
+      listHabits(caller.userId),
+      listHabitEntries(caller.userId),
+      listTasks(caller.userId),
+    ]);
+    // Live, as the app shows it: a goal following tags moves with every task, and the stored number would lag.
+    let rows = withLiveProgress(goals, projects, habits, habitEntries, tasks);
     // By lifeArea, like the app's Work and Personal views: a goal tagged both
     // stores category "personal" but belongs in either view.
     if (input.category) rows = filterGoalsByLifeView(rows, input.category);

@@ -281,6 +281,7 @@ export async function createFromOmni(
     metricLabel: "",
     progress: 0,
     targetDate: p.due,
+    trackTagIds: [],
     tagIds: goalTagIds,
     lifeArea: goalLife,
     order: nextGoalOrder(existingGoals, category),

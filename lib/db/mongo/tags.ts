@@ -8,7 +8,7 @@ import {
 import { SPECIAL_LIFE_TAGS, LIFE_TAG_COLORS } from "@/lib/life-area-sync";
 import { newId } from "@/lib/store/memory";
 import { toDto, type Tag, tagSchema } from "@/lib/schemas";
-import type { NoteDoc, TagDoc, TaskDoc } from "@/lib/schemas";
+import type { GoalDoc, NoteDoc, TagDoc, TaskDoc } from "@/lib/schemas";
 import { TAG_PALETTE } from "@/lib/types";
 import { iso } from "@/lib/date";
 
@@ -192,6 +192,10 @@ export async function deleteTag(userId: string, id: string): Promise<boolean> {
     db
       .collection<NoteDoc>("notes")
       .updateMany({ userId, tagIds: id }, { $pull: { tagIds: id } }),
+    // A goal following a gone tag would count it as a 0% part forever.
+    db
+      .collection<GoalDoc>("goals")
+      .updateMany({ userId, trackTagIds: id }, { $pull: { trackTagIds: id } }),
   ]);
   const res = await (await col()).deleteOne({ _id: id, userId });
   return res.deletedCount > 0;

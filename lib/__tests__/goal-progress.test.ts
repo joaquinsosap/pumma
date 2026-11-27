@@ -3,7 +3,12 @@
 // These pin the arithmetic — averages of averages, the archived exclusion,
 // and the streak-to-target conversion with its cap and floor.
 import { describe, expect, it } from "vitest";
-import { computeGoalProgress, habitStreakProgress } from "@/lib/goal-sync";
+import {
+  computeGoalProgress,
+  goalHasLinks,
+  habitStreakProgress,
+  tagGoalProgress,
+} from "@/lib/goal-sync";
 import type { Habit, HabitEntry, Project, Task } from "@/lib/schemas";
 import { addDays, iso } from "@/lib/date";
 
@@ -140,5 +145,56 @@ describe("habitStreakProgress", () => {
     // 0 falls back to the default target rather than dividing by zero.
     expect(target).toBeGreaterThan(0);
     expect(Number.isFinite(progress)).toBe(true);
+  });
+});
+
+describe("a goal that follows tags", () => {
+  const tagged = (tagIds: string[], status: "todo" | "done") => ({
+    ...task("", status),
+    projectId: null,
+    tagIds,
+  });
+
+  it("is the share of tasks with one of its tags that are done", () => {
+    const tasks = [
+      tagged(["war"], "done"),
+      tagged(["war"], "todo"),
+      tagged(["war", "rob"], "done"),
+      tagged(["rob"], "todo"),
+      tagged(["other"], "done"),
+    ];
+    expect(tagGoalProgress(["war"], tasks)).toEqual({
+      done: 2,
+      total: 3,
+      progress: 67,
+    });
+    // A task carrying two followed tags counts once.
+    expect(tagGoalProgress(["war", "rob"], tasks)).toEqual({
+      done: 2,
+      total: 4,
+      progress: 50,
+    });
+  });
+
+  it("is 0% while nothing carries the tag, not empty", () => {
+    expect(tagGoalProgress(["war"], [])).toEqual({ done: 0, total: 0, progress: 0 });
+    expect(computeGoalProgress("g", [], [], [], [], ["war"])).toBe(0);
+  });
+
+  it("averages with the goal's projects like any other part", () => {
+    const p = project("p1", "g");
+    const tasks = [
+      task("p1", "done"),
+      task("p1", "done"),
+      tagged(["war"], "done"),
+      tagged(["war"], "todo"),
+    ];
+    // Project 100%, tag 50%.
+    expect(computeGoalProgress("g", [p], [], [], tasks, ["war"])).toBe(75);
+  });
+
+  it("counts as a link, so the goal's progress is computed, not typed", () => {
+    expect(goalHasLinks("g", [], [], ["war"])).toBe(true);
+    expect(goalHasLinks("g", [], [])).toBe(false);
   });
 });

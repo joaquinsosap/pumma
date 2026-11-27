@@ -16,6 +16,8 @@ import { normalizeOps, type CurrentFields } from "@/lib/ai/normalize-changeset";
 import { listTasks } from "@/lib/db/tasks";
 import { listProjects } from "@/lib/db/projects";
 import { listGoals } from "@/lib/db/goals";
+import { listHabitEntries } from "@/lib/db/habitEntries";
+import { withLiveProgress } from "@/lib/goal-sync";
 import { listHabits } from "@/lib/db/habits";
 import { listNotes } from "@/lib/db/notes";
 import { listTags } from "@/lib/db/tags";
@@ -106,21 +108,24 @@ export async function resolveScopeFor(
   userId: string,
   scope: Scope,
 ): Promise<ResolvedScope> {
-  const [tasks, habits, goals, projects, notes, settings] = await Promise.all([
-    listTasks(userId),
-    listHabits(userId),
-    listGoals(userId),
-    listProjects(userId),
-    listNotes(userId),
-    getSettings(userId),
-  ]);
+  const [tasks, habits, storedGoals, projects, notes, settings, entries] =
+    await Promise.all([
+      listTasks(userId),
+      listHabits(userId),
+      listGoals(userId),
+      listProjects(userId),
+      listNotes(userId),
+      getSettings(userId),
+      listHabitEntries(userId),
+    ]);
   const timeZone = normalizeTimezone(settings?.timezone);
   return resolveScope(scope, {
     today: isoDateInTz(new Date(), timeZone),
     timeZone,
     tasks,
     habits,
-    goals,
+    // "Goals under 50%" means the number on screen, which the stored one lags for goals following tags.
+    goals: withLiveProgress(storedGoals, projects, habits, entries, tasks),
     projects,
     notes,
   });

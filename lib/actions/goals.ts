@@ -1,7 +1,12 @@
 "use server";
 
 import { revalidatePath } from "next/cache";
-import { deriveLifeAreaFromTags, setLifeTags } from "@/lib/life-area-sync";
+import {
+  deriveLifeAreaFromTags,
+  isLifeTag,
+  setLifeTags,
+} from "@/lib/life-area-sync";
+import { syncGoalProgress } from "@/lib/goal-sync-server";
 import { listTags } from "@/lib/db/tags";
 import { z } from "zod";
 import type { ActionResult } from "@/lib/types";
@@ -40,6 +45,7 @@ export async function addGoalAction(
     metricLabel: "",
     progress: 0,
     targetDate: null,
+    trackTagIds: [],
     // The column a goal is added under says which side of life it's on, and
     // the tags are where that lives — the column mirrors them from here on.
     tagIds,
@@ -112,6 +118,34 @@ export async function updateGoalDetailAction(input: {
   const updated = await updateGoal(userId, id, patch);
   if (!updated) return { ok: false, error: "Not found" };
 
+  revalidatePath("/", "layout");
+  return { ok: true };
+}
+
+const trackTagsSchema = z.object({
+  id: entityId,
+  tagIds: z.array(entityId).max(20),
+});
+
+/** The tags a goal follows. Ids that are not this user's ordinary tags are dropped, so a stale screen cannot store a dangling one. */
+export async function setGoalTrackTagsAction(
+  id: string,
+  tagIds: string[],
+): Promise<ActionResult> {
+  const parsed = trackTagsSchema.safeParse({ id, tagIds });
+  if (!parsed.success) return { ok: false, error: "Invalid input" };
+  const userId = await requireUserId();
+  const tags = await listTags(userId);
+  const known = new Set(
+    tags.filter((t) => !isLifeTag(t.name)).map((t) => t.id),
+  );
+  const kept = [...new Set(parsed.data.tagIds)].filter((t) => known.has(t));
+  const updated = await updateGoal(userId, parsed.data.id, {
+    trackTagIds: kept,
+  });
+  if (!updated) return { ok: false, error: "Not found" };
+  // The stored number is what the assistant and older readers see.
+  await syncGoalProgress(userId, parsed.data.id);
   revalidatePath("/", "layout");
   return { ok: true };
 }

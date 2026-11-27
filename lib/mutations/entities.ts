@@ -122,6 +122,7 @@ export async function applyCreate(
         metricLabel: "",
         progress: 0,
         targetDate: val(f.date),
+        trackTagIds: [],
         tagIds,
         lifeArea: deriveLifeAreaFromTags(tagIds, tags),
         order: nextGoalOrder(goals, category),

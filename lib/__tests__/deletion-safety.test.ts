@@ -55,6 +55,7 @@ async function buildLinkedGraph() {
     metricLabel: "",
     progress: 0,
     targetDate: null,
+    trackTagIds: [],
     tagIds: [],
     lifeArea: "personal",
     order: 0,

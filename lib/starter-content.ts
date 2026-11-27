@@ -175,6 +175,7 @@ export function buildStarterContent(
       metricLabel: "",
       progress: 0,
       targetDate: null,
+      trackTagIds: [],
       tagIds: [...personal],
       lifeArea: "personal",
       order: 0,

@@ -24,7 +24,7 @@ import {
 import { iso } from "@/lib/date";
 import { habitStreak, normalizeHabitFrequency } from "@/lib/habit-visibility";
 import { resolveTimezoneFromSettings } from "@/lib/timezone-server";
-import { computeGoalProgress } from "@/lib/goal-sync";
+import { withLiveProgress } from "@/lib/goal-sync";
 import { sortProjects } from "@/lib/collection-sort";
 import {
   DEFAULT_LIFE_VIEW,
@@ -202,17 +202,18 @@ const loadAppDataForView = cache(async (lifeView: LifeView) => {
   // Only the goals in view get shown, but their progress still rolls up from
   // every linked project, habit and task — a work project feeding a personal
   // goal still counts while you're looking at Personal.
-  const goalsWithProgress = goals.map((g) => ({
-    ...g,
-    progress:
-      computeGoalProgress(
-        g.id,
-        core.allProjects,
-        core.allHabits,
-        allHabitEntries,
-        core.allTasks,
-      ) ?? g.progress,
-  }));
+  // A followed tag deleted in another tab must not count as a 0% part.
+  const tagIds = new Set(core.tags.map((t) => t.id));
+  const goalsWithProgress = withLiveProgress(
+    goals.map((g) => ({
+      ...g,
+      trackTagIds: g.trackTagIds.filter((id) => tagIds.has(id)),
+    })),
+    core.allProjects,
+    core.allHabits,
+    allHabitEntries,
+    core.allTasks,
+  );
 
   const habitIds = new Set(habits.map((h) => h.id));
   const habitEntries = allHabitEntries.filter((e) => habitIds.has(e.habitId));

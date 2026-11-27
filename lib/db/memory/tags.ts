@@ -129,6 +129,12 @@ export async function deleteTag(userId: string, id: string): Promise<boolean> {
       n.tagIds = n.tagIds.filter((x) => x !== id);
     }
   }
+  // A goal following a gone tag would count it as a 0% part forever.
+  for (const g of store.goals) {
+    if (g.userId === userId && g.trackTagIds?.includes(id)) {
+      g.trackTagIds = g.trackTagIds.filter((x) => x !== id);
+    }
+  }
   store.tags.splice(idx, 1);
   return true;
 }

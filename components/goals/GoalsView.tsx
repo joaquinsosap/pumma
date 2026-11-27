@@ -649,7 +649,7 @@ function GoalCard({
   selected: boolean;
   overlay?: boolean;
 }) {
-  const auto = goalHasLinks(goal.id, projects, habits);
+  const auto = goalHasLinks(goal.id, projects, habits, goal.trackTagIds);
 
   return (
     <div
@@ -682,7 +682,7 @@ function GoalCard({
         />
       </div>
       <p className="mt-2 font-mono text-[9px] text-faint">
-        {auto ? "Linked habits & projects" : "Manual progress"}
+        {auto ? "Linked tags, habits & projects" : "Manual progress"}
       </p>
     </div>
   );

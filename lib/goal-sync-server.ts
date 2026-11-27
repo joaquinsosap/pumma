@@ -8,10 +8,11 @@ import { listHabits } from "@/lib/db/habits";
 import { listHabitEntries } from "@/lib/db/habitEntries";
 import { listTasks } from "@/lib/db/tasks";
 import { computeGoalProgress } from "@/lib/goal-sync";
-import type { Project, Habit, HabitEntry, Task } from "@/lib/schemas";
+import type { Goal, Project, Habit, HabitEntry, Task } from "@/lib/schemas";
 
-/** The four collections computeGoalProgress reads from, fetched together. */
+/** The collections computeGoalProgress reads from, fetched together; goals for the tags each one follows. */
 export type GoalSyncData = {
+  goals: Goal[];
   projects: Project[];
   habits: Habit[];
   habitEntries: HabitEntry[];
@@ -19,13 +20,14 @@ export type GoalSyncData = {
 };
 
 async function loadGoalSyncData(userId: string): Promise<GoalSyncData> {
-  const [projects, habits, habitEntries, tasks] = await Promise.all([
+  const [goals, projects, habits, habitEntries, tasks] = await Promise.all([
+    listGoals(userId),
     listProjects(userId),
     listHabits(userId),
     listHabitEntries(userId),
     listTasks(userId),
   ]);
-  return { projects, habits, habitEntries, tasks };
+  return { goals, projects, habits, habitEntries, tasks };
 }
 
 export async function syncGoalProgress(
@@ -35,14 +37,16 @@ export async function syncGoalProgress(
   // it in avoids refetching all four collections per goal.
   data?: GoalSyncData,
 ): Promise<void> {
-  const { projects, habits, habitEntries, tasks } =
+  const { goals, projects, habits, habitEntries, tasks } =
     data ?? (await loadGoalSyncData(userId));
+  const goal = goals.find((g) => g.id === goalId);
   const progress = computeGoalProgress(
     goalId,
     projects,
     habits,
     habitEntries,
     tasks,
+    goal?.trackTagIds ?? [],
   );
   if (progress === null) return;
   await updateGoal(userId, goalId, { progress });

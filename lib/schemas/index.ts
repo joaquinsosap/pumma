@@ -71,6 +71,8 @@ export const settingsSchema = z.object({
   calendarLinkOffered: z.boolean().default(false),
   /** Has the one-time "add PUMMA to your home screen" nudge been shown? */
   installOffered: z.boolean().default(false),
+  /** The one-time reminder ask was answered, either way. */
+  notifyOffered: z.boolean().default(false),
   habitVisibleDays: z.number().min(1).default(30),
   habitVisibleWeeks: z.number().min(1).default(8),
   habitVisibleMonths: z.number().min(1).default(3),
@@ -372,6 +374,8 @@ export const goalSchema = z.object({
   progress: z.number().min(0).max(100),
   targetDate: z.string().nullable(),
   tagIds: z.array(z.string()).default([]),
+  /** Tags the goal follows: every task carrying one counts toward it. Rows from before it read none. */
+  trackTagIds: z.array(z.string()).default([]),
   // Derived from the life tags — see lib/life-area-sync.ts. `category` above
   // is the column it sits in and mirrors this.
   lifeArea: z.enum(["personal", "work", "both"]),
