@@ -64,6 +64,7 @@ export async function bootstrapNewUser(user: {
     showMeetingCodes: false,
     calendarLinkOffered: false,
     installOffered: false,
+    notifyOffered: false,
     sortReversed: [],
     mcp: {
       enabled: false,

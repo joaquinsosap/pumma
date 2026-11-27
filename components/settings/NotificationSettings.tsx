@@ -14,6 +14,7 @@ import { updateSettingsAction } from "@/lib/actions/settings";
 import { isIos, isStandalone } from "@/lib/pwa";
 import { cn } from "@/lib/utils";
 import { trySave } from "@/lib/try-save";
+import { labelForDevice, subscribePush } from "@/lib/push-subscribe";
 
 type Prefs = {
   meetingsEnabled: boolean;
@@ -26,53 +27,12 @@ type Prefs = {
 
 type Permission = "default" | "granted" | "denied" | "unsupported";
 
-function labelForDevice(): string {
-  const ua = navigator.userAgent;
-  const browser = /Edg\//.test(ua)
-    ? "Edge"
-    : /Chrome\//.test(ua)
-      ? "Chrome"
-      : /Firefox\//.test(ua)
-        ? "Firefox"
-        : /Safari\//.test(ua)
-          ? "Safari"
-          : "Browser";
-  const os = /iPhone|iPad/.test(ua)
-    ? "iOS"
-    : /Android/.test(ua)
-      ? "Android"
-      : /Mac OS X/.test(ua)
-        ? "macOS"
-        : /Windows/.test(ua)
-          ? "Windows"
-          : "this device";
-  return `${browser} on ${os}`;
-}
-
 /**
- * VAPID keys arrive base64url; PushManager wants raw bytes.
+ * Reminders, and the switch that asks for permission.
  *
- * Typed as ArrayBuffer rather than Uint8Array because the DOM types insist on
- * a buffer backed by ArrayBuffer specifically, and a plain Uint8Array is
- * declared over ArrayBufferLike (which includes SharedArrayBuffer).
- */
-function urlBase64ToBuffer(base64: string): ArrayBuffer {
-  const padded = base64.padEnd(
-    base64.length + ((4 - (base64.length % 4)) % 4),
-    "=",
-  );
-  const raw = atob(padded.replace(/-/g, "+").replace(/_/g, "/"));
-  const bytes = new Uint8Array(raw.length);
-  for (let i = 0; i < raw.length; i++) bytes[i] = raw.charCodeAt(i);
-  return bytes.buffer;
-}
-
-/**
- * Reminders, and the one button in the app that asks for permission.
- *
- * Deliberately the only one. A permission prompt fired on page load is
- * answered "no" by reflex and can never be asked again, so it waits here,
- * behind a press, next to the explanation of what it is for.
+ * A permission prompt fired on page load is answered "no" by reflex and can
+ * never be asked again, so it waits behind a press: here, or on the one-time
+ * card (NotifyNudge) once there is something a reminder would be for.
  */
 export function NotificationSettings({
   prefs,
@@ -138,22 +98,8 @@ export function NotificationSettings({
    * precondition for the thing that needs none of it.
    */
   const subscribeHere = async () => {
-    if (!pushPublicKey) return false;
-    const reg = await navigator.serviceWorker.register("/sw.js");
-    await navigator.serviceWorker.ready;
-    const sub = await reg.pushManager.subscribe({
-      // Required by every browser: a push must always be visible to the user.
-      // Silent background pushes are not on offer, which is fine — everything
-      // here is meant to be seen.
-      userVisibleOnly: true,
-      applicationServerKey: urlBase64ToBuffer(pushPublicKey),
-    });
-    const res = await fetch("/api/notifications/subscribe", {
-      method: "POST",
-      headers: { "content-type": "application/json" },
-      body: JSON.stringify({ ...sub.toJSON(), label: labelForDevice() }),
-    });
-    if (!res.ok) throw new Error("register failed");
+    const pushed = await subscribePush(pushPublicKey);
+    if (!pushed) return false;
     setSubscribedHere(true);
     loadDevices();
     return true;

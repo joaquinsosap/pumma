@@ -55,6 +55,7 @@ const settingsPatchSchema = z
     showMeetingCodes: z.boolean().optional(),
     calendarLinkOffered: z.boolean().optional(),
     installOffered: z.boolean().optional(),
+    notifyOffered: z.boolean().optional(),
     habitVisibleDays: z.number().int().min(1).max(365).optional(),
     habitVisibleWeeks: z.number().int().min(1).max(52).optional(),
     habitVisibleMonths: z.number().int().min(1).max(24).optional(),
@@ -141,6 +142,7 @@ export async function updateSettingsAction(patch: {
   showMeetingCodes?: boolean;
   calendarLinkOffered?: boolean;
   installOffered?: boolean;
+  notifyOffered?: boolean;
   habitVisibleDays?: number;
   habitVisibleWeeks?: number;
   habitVisibleMonths?: number;

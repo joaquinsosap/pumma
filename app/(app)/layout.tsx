@@ -16,6 +16,8 @@ import { TagAutoCleanRunner } from "@/components/tags/TagAutoCleanRunner";
 import { CalendarAutoSync } from "@/components/agenda/CalendarAutoSync";
 import { ServiceWorkerBridge } from "@/components/notifications/ServiceWorkerBridge";
 import { InstallNudge } from "@/components/pwa/InstallNudge";
+import { NotifyNudge } from "@/components/pwa/NotifyNudge";
+import { vapidPublicKey } from "@/lib/push";
 import { loadShellData } from "@/lib/data";
 import { tutorialDisabled } from "@/lib/tutorial";
 import { displayName } from "@/lib/user-display";
@@ -106,6 +108,17 @@ async function AppShell({ children }: { children: React.ReactNode }) {
                 <TagAutoCleanRunner enabled={s?.tagAutoClean ?? false} />
                 <ServiceWorkerBridge />
                 <InstallNudge offered={s?.installOffered ?? false} />
+                <NotifyNudge
+                  offered={s?.notifyOffered ?? false}
+                  installOffered={s?.installOffered ?? false}
+                  // Reminders fire for timed tasks and meetings; own meetings are not in the shell's batch, feeds are.
+                  hasReason={
+                    data.allTasks.some(
+                      (t) => t.status !== "done" && t.due?.includes("T"),
+                    ) || data.calendarFeeds.some((f) => f.enabled)
+                  }
+                  pushPublicKey={vapidPublicKey()}
+                />
                 {/* Renders nothing. Refreshes subscribed calendars only
                     while somebody is looking at the app — see the component
                     for why that is not a cron. */}
