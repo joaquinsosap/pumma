@@ -44,6 +44,9 @@ export default async function HomePage({ searchParams }: Props) {
           tags={data.tags}
           lifeView={lifeView}
           today={data.today}
+          allProjectIds={data.allProjectIds}
+          habits={data.habits}
+          habitEntries={data.habitEntries}
         />
         <HomeHabitsGoals
           habits={data.habits}

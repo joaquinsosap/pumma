@@ -3,6 +3,8 @@ import { getSessionUser } from "@/lib/auth/session";
 import { getNotification, markNotification } from "@/lib/db/notifications";
 import { getTask, updateTask } from "@/lib/db/tasks";
 import { statusLockOf } from "@/lib/jira/status-lock-server";
+import { getSettings } from "@/lib/db/settings";
+import { isoDateInTz, normalizeTimezone } from "@/lib/timezone";
 
 export const dynamic = "force-dynamic";
 
@@ -65,9 +67,12 @@ export async function POST(
     // Somebody else's Jira ticket: its status follows Jira, so Done changes nothing.
     const lock = await statusLockOf(user.id, task);
     if (lock) return NextResponse.json({ error: lock }, { status: 409 });
+    // The account's day, as every other way of finishing a task stamps it, so
+    // a task done from a reminder late in the evening counts on that evening.
+    const settings = await getSettings(user.id);
     await updateTask(user.id, notification.entityId, {
       status: "done",
-      completedAt: new Date().toISOString(),
+      completedAt: isoDateInTz(new Date(), normalizeTimezone(settings?.timezone)),
     });
     await markNotification(user.id, id, {
       status: "read",

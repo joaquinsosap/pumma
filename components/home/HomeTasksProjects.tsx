@@ -1,4 +1,4 @@
-import type { Project, Task } from "@/lib/schemas";
+import type { Habit, HabitEntry, Project, Task } from "@/lib/schemas";
 import { projectProgress } from "@/lib/metrics";
 import type { Tag } from "@/lib/schemas";
 import {
@@ -10,6 +10,8 @@ import { CaptureButton } from "@/components/shell/CaptureButton";
 import { TodayTasksCard } from "@/components/home/TodayTasksCard";
 import { hrefWithLife, type LifeView } from "@/lib/life-area";
 import { paint } from "@/lib/themes";
+import { dayHabitSummary } from "@/lib/home-lists";
+import { addDaysToIsoDate } from "@/lib/timezone";
 
 type Props = {
   projects: Project[];
@@ -18,6 +20,9 @@ type Props = {
   tags: Tag[];
   lifeView: LifeView;
   today: string;
+  allProjectIds: string[];
+  habits: Habit[];
+  habitEntries: HabitEntry[];
 };
 
 export function HomeTasksProjects({
@@ -27,7 +32,12 @@ export function HomeTasksProjects({
   tags,
   lifeView,
   today: td,
+  allProjectIds,
+  habits,
+  habitEntries,
 }: Props) {
+  // Plain calendar arithmetic on a date that is already the account's own day.
+  const yesterday = addDaysToIsoDate(td, -1, "UTC");
   return (
     <div className="flex flex-col gap-4 max-xl:shrink-0 xl:min-h-0">
       <TodayTasksCard
@@ -36,6 +46,10 @@ export function HomeTasksProjects({
         tags={tags}
         lifeView={lifeView}
         today={td}
+        projects={projects}
+        allProjectIds={allProjectIds}
+        yesterday={yesterday}
+        yesterdayHabits={dayHabitSummary(habits, habitEntries, yesterday)}
       />
 
       <section className="flex min-h-0 flex-col rounded-[13px] border border-border bg-surface px-[18px] py-[15px] max-xl:flex-none xl:flex-1 xl:overflow-hidden">

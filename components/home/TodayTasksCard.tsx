@@ -1,26 +1,41 @@
 "use client";
 
 import { useState } from "react";
+import Link from "next/link";
 import { ChevronLeft, ChevronRight } from "@/components/icons";
-import type { Task, Tag } from "@/lib/schemas";
+import type { Project, Task, Tag } from "@/lib/schemas";
 import { TaskList } from "@/components/tasks/TaskList";
 import { CarryoverSection } from "@/components/tasks/CarryoverSection";
-import { WidgetHeader, WidgetHeaderLink } from "@/components/home/WidgetLink";
+import { WidgetHeader } from "@/components/home/WidgetLink";
 import { CaptureButton } from "@/components/shell/CaptureButton";
 import { addDays, iso } from "@/lib/date";
 import { type LifeView } from "@/lib/life-area";
 import { taskDetailHref, tasksListHref } from "@/lib/task-links";
 import { sortTasksByPriority } from "@/lib/task-order";
+import {
+  dayTaskSummary,
+  pendingTasks,
+  type DayHabitSummary,
+} from "@/lib/home-lists";
 import { useTimezone } from "@/components/shell/TimeZoneProvider";
 import { cn } from "@/lib/utils";
 
 /** Carryover window: overdue tasks older than this stop nagging here. */
 const CARRYOVER_DAYS = 7;
 
+type View = "today" | "pending" | "yesterday";
+
 /**
- * The home "Today's tasks" widget: day pager (‹ › + Today) to peek at other
- * days, and last week's unfinished carryover — shown only on the real today.
- * The browsed day is plain state on purpose: refreshes land back on today.
+ * The Home tasks card, in three views picked from its title.
+ *
+ * Today: what is due, with a day pager (‹ › + Today) to peek at other days,
+ * and last week's unfinished carryover on the real today. Pending: what you
+ * are on, then what you jotted down with no date (see lib/home-lists). It is
+ * where Home opens when nothing is due, since an empty Today told you nothing.
+ * Yesterday: what got done the day before, habits kept, and what is left.
+ *
+ * View and browsed day are plain state on purpose: a refresh lands back on
+ * the view the day calls for.
  */
 export function TodayTasksCard({
   allTasks,
@@ -28,12 +43,22 @@ export function TodayTasksCard({
   tags,
   lifeView,
   today: td,
+  projects,
+  allProjectIds,
+  yesterday,
+  yesterdayHabits,
 }: {
   allTasks: Task[];
   carryover: Task[];
   tags: Tag[];
   lifeView: LifeView;
   today: string;
+  projects: Project[];
+  allProjectIds: string[];
+  /** The day before `today`, in the account's time zone. */
+  yesterday: string;
+  /** Worked out on the server, so the habit entries never travel here. */
+  yesterdayHabits: DayHabitSummary;
 }) {
   const timeZone = useTimezone();
   const [day, setDay] = useState(td);
@@ -44,8 +69,8 @@ export function TodayTasksCard({
       iso(addDays(delta, new Date(d + "T00:00"), timeZone), timeZone),
     );
 
-  // Highest priority first — this widget is the "what should I do next" glance,
-  // so the answer belongs at the top rather than wherever capture order put it.
+  // Highest priority first: this is the "what should I do next" glance, so
+  // the answer belongs at the top rather than wherever capture order put it.
   const dayTasks = sortTasksByPriority(
     allTasks.filter((t) => (t.due ?? "").slice(0, 10) === day),
   );
@@ -60,39 +85,93 @@ export function TodayTasksCard({
     carryover.filter((t) => (t.due ?? "").slice(0, 10) >= carryoverCutoff),
   );
 
-  const dayLabel = new Date(day + "T00:00").toLocaleDateString("en-US", {
-    weekday: "short",
-    month: "short",
-    day: "numeric",
-  });
+  const pending = pendingTasks(allTasks, projects, allProjectIds);
+  const summary = dayTaskSummary(allTasks, yesterday);
+
+  const todayHasAnything =
+    allTasks.some((t) => (t.due ?? "").slice(0, 10) === td) ||
+    recentCarryover.length > 0;
+  const [view, setView] = useState<View>(
+    todayHasAnything ? "today" : "pending",
+  );
+
+  const dayLabel = (d: string) =>
+    new Date(d + "T00:00").toLocaleDateString("en-US", {
+      weekday: "short",
+      month: "short",
+      day: "numeric",
+    });
+
+  const tabs: { id: View; label: string }[] = [
+    { id: "today", label: onToday ? "Today" : dayLabel(day) },
+    { id: "pending", label: "Pending" },
+    { id: "yesterday", label: "Yesterday" },
+  ];
+
+  const pagerButton =
+    "flex h-6 w-6 items-center justify-center rounded-md border border-border text-muted transition-colors hover:border-faint2 hover:text-ink";
 
   return (
-    <section className="flex min-h-0 flex-col rounded-[13px] border border-border bg-surface px-[18px] py-[15px] max-xl:flex-none xl:flex-[1.15]">
+    <section className="@container/tasks flex min-h-0 flex-col rounded-[13px] border border-border bg-surface px-[18px] py-[15px] max-xl:flex-none xl:flex-[1.15]">
       <WidgetHeader accent="tasks">
-        <div className="min-w-0 flex-1">
-          <WidgetHeaderLink href={tasksListHref(lifeView, "today")}>
-            <span className="h-2.5 w-2.5 rounded-[3px] bg-tasks" />
-            <h3 className="m-0 truncate text-sm font-bold">
-              {onToday ? "Today's tasks" : dayLabel}
-            </h3>
-            {/* Never wraps: two lines here make the titlebar taller than
-                every other panel's and squeeze the title into an ellipsis. */}
-            <span className="shrink-0 whitespace-nowrap font-mono text-[11px] text-faint">
+        <div className="flex min-w-0 flex-1 items-center gap-2">
+          <span className="h-2.5 w-2.5 shrink-0 rounded-[3px] bg-tasks" />
+          <div
+            role="tablist"
+            aria-label="Tasks on Home"
+            className="flex shrink-0 items-center gap-2.5"
+          >
+            {tabs.map((t) => (
+              <button
+                key={t.id}
+                type="button"
+                role="tab"
+                aria-selected={view === t.id}
+                onClick={() => setView(t.id)}
+                className={cn(
+                  "shrink-0 whitespace-nowrap rounded-md text-sm transition-colors",
+                  view === t.id
+                    ? "font-bold text-ink"
+                    : "font-semibold text-faint hover:text-muted",
+                )}
+              >
+                {t.label}
+              </button>
+            ))}
+          </div>
+          {/* Never wraps: two lines here make the titlebar taller than
+              every other panel's. On a narrow card the three words take the
+              room, so the count and the bar wait until it is wide enough. */}
+          {view === "today" && (
+            <Link
+              href={tasksListHref(lifeView, "today")}
+              className="hidden shrink-0 whitespace-nowrap rounded px-0.5 font-mono text-[11px] text-faint transition-colors hover:text-ink @[440px]/tasks:inline"
+            >
               {done} of {dayTasks.length} done
+            </Link>
+          )}
+          {view === "pending" && (
+            <span className="hidden shrink-0 whitespace-nowrap font-mono text-[11px] text-faint @[440px]/tasks:inline">
+              {pending.length} open
             </span>
-            {onToday && (
-              <div className="ml-auto h-1.5 max-w-[90px] flex-1 overflow-hidden rounded-full bg-border2">
-                <div
-                  className="h-full bg-tasks transition-all duration-300"
-                  style={{ width: `${pct}%` }}
-                />
-              </div>
-            )}
-          </WidgetHeaderLink>
+          )}
+          {view === "yesterday" && (
+            <span className="hidden truncate font-mono text-[11px] text-faint @[440px]/tasks:inline">
+              {dayLabel(yesterday)}
+            </span>
+          )}
+          {view === "today" && onToday && (
+            <div className="ml-auto hidden h-1.5 max-w-[90px] flex-1 overflow-hidden rounded-full bg-border2 @[520px]/tasks:block">
+              <div
+                className="h-full bg-tasks transition-all duration-300"
+                style={{ width: `${pct}%` }}
+              />
+            </div>
+          )}
         </div>
         <div className="flex shrink-0 items-center gap-1">
           <CaptureButton type="task" compact />
-          {!onToday && (
+          {view === "today" && !onToday && (
             <button
               type="button"
               onClick={() => setDay(td)}
@@ -101,22 +180,26 @@ export function TodayTasksCard({
               Today
             </button>
           )}
-          <button
-            type="button"
-            onClick={() => stepDay(-1)}
-            aria-label="Previous day"
-            className="flex h-6 w-6 items-center justify-center rounded-md border border-border text-muted transition-colors hover:border-faint2 hover:text-ink"
-          >
-            <ChevronLeft className="h-3 w-3" />
-          </button>
-          <button
-            type="button"
-            onClick={() => stepDay(1)}
-            aria-label="Next day"
-            className="flex h-6 w-6 items-center justify-center rounded-md border border-border text-muted transition-colors hover:border-faint2 hover:text-ink"
-          >
-            <ChevronRight className="h-3 w-3" />
-          </button>
+          {view === "today" && (
+            <>
+              <button
+                type="button"
+                onClick={() => stepDay(-1)}
+                aria-label="Previous day"
+                className={pagerButton}
+              >
+                <ChevronLeft className="h-3 w-3" />
+              </button>
+              <button
+                type="button"
+                onClick={() => stepDay(1)}
+                aria-label="Next day"
+                className={pagerButton}
+              >
+                <ChevronRight className="h-3 w-3" />
+              </button>
+            </>
+          )}
         </div>
       </WidgetHeader>
       {/* Outside the scroller, on purpose. It hangs off the titlebar, so it
@@ -124,7 +207,7 @@ export function TodayTasksCard({
           scrolled away like a first row, and it was also held back from the
           right edge by the scrollbar gutter, which left the "straight sides
           continuing down from the bar" straight on one side only. */}
-      {onToday && recentCarryover.length > 0 && (
+      {view === "today" && onToday && recentCarryover.length > 0 && (
         <CarryoverSection
           tasks={recentCarryover}
           variant="agenda"
@@ -133,20 +216,98 @@ export function TodayTasksCard({
           className="mb-2 shrink-0"
         />
       )}
-      <div className="min-h-0 flex-1 max-lg:overflow-visible @container @max-[470px]:[&_.task-tag-full]:hidden @max-[470px]:[&_.task-tag-mini]:inline @max-[360px]:[&_.task-tag-mini]:!hidden @max-[470px]:[&_.task-subcount-inline]:hidden @max-[470px]:[&_.task-subcount-side]:inline @max-[470px]:[&_.task-time-chip]:hidden @max-[470px]:[&_.task-prio-text]:!hidden @max-[470px]:[&_.task-prio-icon]:!inline-flex @max-[470px]:[&_.task-row]:!grid-cols-[18px_18px_minmax(0,1fr)_28px_44px] @[470px]:[&_.task-timer-cell]:justify-start xl:overflow-y-auto">
-        {dayTasks.length ? (
-          <TaskList
-            tasks={dayTasks}
-            tags={tags}
-            linkTaskDetail
-            lifeView={lifeView}
+      {view === "yesterday" && (
+        <div className="mb-2 grid shrink-0 grid-cols-3 gap-2">
+          <Stat value={String(summary.done.length)} label="tasks done" />
+          <Stat
+            value={
+              yesterdayHabits.due
+                ? `${yesterdayHabits.kept} of ${yesterdayHabits.due}`
+                : "None"
+            }
+            label="habits kept"
           />
-        ) : (
-          <p className={cn("py-2 font-mono text-[11px] text-faint2")}>
-            {onToday ? "Nothing due today" : "Nothing was due this day"}
-          </p>
+          <Stat value={String(summary.leftOpen.length)} label="left open" />
+        </div>
+      )}
+      <div className="min-h-0 flex-1 max-lg:overflow-visible @container @max-[470px]:[&_.task-tag-full]:hidden @max-[470px]:[&_.task-tag-mini]:inline @max-[360px]:[&_.task-tag-mini]:!hidden @max-[470px]:[&_.task-subcount-inline]:hidden @max-[470px]:[&_.task-subcount-side]:inline @max-[470px]:[&_.task-time-chip]:hidden @max-[470px]:[&_.task-prio-text]:!hidden @max-[470px]:[&_.task-prio-icon]:!inline-flex @max-[470px]:[&_.task-row]:!grid-cols-[18px_18px_minmax(0,1fr)_28px_44px] @[470px]:[&_.task-timer-cell]:justify-start xl:overflow-y-auto">
+        {view === "today" &&
+          (dayTasks.length ? (
+            <TaskList
+              tasks={dayTasks}
+              tags={tags}
+              linkTaskDetail
+              lifeView={lifeView}
+            />
+          ) : (
+            <Empty>
+              {onToday ? "Nothing due today" : "Nothing was due this day"}
+            </Empty>
+          ))}
+        {view === "pending" &&
+          (pending.length ? (
+            <TaskList
+              tasks={pending}
+              tags={tags}
+              linkTaskDetail
+              lifeView={lifeView}
+            />
+          ) : (
+            <Empty>
+              Nothing pending. A task you add with no date and no project
+              lands here.
+            </Empty>
+          ))}
+        {view === "yesterday" && (
+          <>
+            <SubHead>Done</SubHead>
+            {summary.done.length ? (
+              <TaskList
+                tasks={summary.done}
+                tags={tags}
+                linkTaskDetail
+                lifeView={lifeView}
+              />
+            ) : (
+              <Empty>Nothing was finished yesterday</Empty>
+            )}
+            {summary.leftOpen.length > 0 && (
+              <>
+                <SubHead>Left open</SubHead>
+                <TaskList
+                  tasks={summary.leftOpen}
+                  tags={tags}
+                  linkTaskDetail
+                  lifeView={lifeView}
+                />
+              </>
+            )}
+          </>
         )}
       </div>
     </section>
   );
+}
+
+function Stat({ value, label }: { value: string; label: string }) {
+  return (
+    <div className="min-w-0 rounded-[9px] border border-border2 px-2.5 py-1.5">
+      <div className="truncate text-[17px] font-bold leading-tight">
+        {value}
+      </div>
+      <div className="truncate font-mono text-[10px] text-faint">{label}</div>
+    </div>
+  );
+}
+
+function SubHead({ children }: { children: React.ReactNode }) {
+  return (
+    <p className="mb-1 mt-2 font-mono text-[10px] font-semibold uppercase tracking-widest text-faint2 first:mt-0">
+      {children}
+    </p>
+  );
+}
+
+function Empty({ children }: { children: React.ReactNode }) {
+  return <p className="py-2 font-mono text-[11px] text-faint2">{children}</p>;
 }
