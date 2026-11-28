@@ -90,7 +90,11 @@ export const getAgenda = defineTool({
     const withBodies = events.map((e) =>
       bodies[e.id] === undefined ? e : { ...e, notes: bodies[e.id] },
     );
-    const mirrored = externalToAgenda(withBodies, feeds);
+    const mirrored = externalToAgenda(
+      withBodies,
+      feeds,
+      caller.settings.hiddenMeetingWords,
+    );
     const all: AgendaEntry[] = [...own, ...mirrored];
     const occurrences = expandMeetings(all, from, to);
 

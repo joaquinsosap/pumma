@@ -1,6 +1,12 @@
 import { getStore, newId } from "@/lib/store/memory";
-import { settingsToDto, type Settings, settingsSchema } from "@/lib/schemas";
+import { settingsToDto as toDtoSealed, type Settings, settingsSchema } from "@/lib/schemas";
+import { openMeetingWords } from "@/lib/meeting-words-server";
 import type { SettingsDoc } from "@/lib/schemas";
+
+/** The DTO with the meeting words opened, which only the server can do. */
+function settingsToDto(doc: SettingsDoc): Settings {
+  return toDtoSealed(doc, openMeetingWords(doc.hiddenMeetingWordsEnc));
+}
 
 export async function getSettings(userId: string): Promise<Settings | null> {
   const store = getStore();

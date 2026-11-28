@@ -73,6 +73,7 @@ import type { DeleteAccountBlock } from "@/lib/actions/account";
 import type { StarterStatus } from "@/lib/actions/starter";
 import { DueQuickPick } from "@/components/shell/DueQuickPick";
 import { CalendarFeeds } from "@/components/settings/CalendarFeeds";
+import { MeetingWordsField } from "@/components/settings/MeetingWordsField";
 import { McpSettings, type McpPrefs } from "@/components/settings/McpSettings";
 import { JiraConnection } from "@/components/settings/JiraConnection";
 import { JiraStatusMap } from "@/components/settings/JiraStatusMap";
@@ -744,6 +745,9 @@ export function SettingsView({
                       onCheckedChange={(v) => update({ showMeetingCodes: v })}
                     />
                   </SettingRow>
+                  <MeetingWordsField
+                    initial={settings?.hiddenMeetingWords ?? []}
+                  />
                 </div>
               </SettingsSection>
             </div>

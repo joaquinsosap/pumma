@@ -10,6 +10,7 @@
 // a chain: the item is a reflection of something owned elsewhere, and the only
 // honest way to remove it is to unsubscribe.
 import type { AgendaItem, CalendarFeed, ExternalEvent } from "@/lib/schemas";
+import { meetingHidden } from "@/lib/meeting-words";
 
 /** An agenda item that may have come from somewhere else. */
 export type AgendaEntry = AgendaItem & {
@@ -25,17 +26,21 @@ export const ALL_DAY_LABEL = "all day";
  *
  * Feeds that are switched off contribute nothing: disabling one should empty
  * the calendar of its events without throwing away the subscription or its
- * cached rows, so this filters at read time rather than at sync time.
+ * cached rows, so this filters at read time rather than at sync time. The
+ * words from Settings that hide a meeting work the same way, so taking a word
+ * off brings its meetings straight back.
  */
 export function externalToAgenda(
   events: ExternalEvent[],
   feeds: CalendarFeed[],
+  hiddenWords: string[] = [],
 ): AgendaEntry[] {
   const byId = new Map(feeds.filter((f) => f.enabled).map((f) => [f.id, f]));
   const out: AgendaEntry[] = [];
   for (const e of events) {
     const feed = byId.get(e.feedId);
     if (!feed) continue;
+    if (meetingHidden(e.title, hiddenWords)) continue;
     out.push({
       id: e.id,
       userId: e.userId,

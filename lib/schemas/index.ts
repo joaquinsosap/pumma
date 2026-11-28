@@ -92,6 +92,10 @@ export const settingsSchema = z.object({
   // Which Jira status is which column and what each column sends back
   // (lib/jira/status-map.ts), sealed the same way: the names are that company's wording.
   jiraStatusMapEnc: z.string().nullable().default(null),
+  // Words that hide a subscribed meeting whose title has one (lib/meeting-words.ts),
+  // sealed the same way: a word picked to hide a meeting names it. The DTO
+  // carries them opened, as `hiddenMeetingWords`.
+  hiddenMeetingWordsEnc: z.string().nullable().default(null),
   // Which provider that key belongs to, and which model to ask for. Both
   // default, so a row written before providers existed reads as Anthropic on
   // its default model — exactly what it did before.
@@ -614,11 +618,18 @@ export type SubscriptionDoc = z.infer<typeof subscriptionSchema>;
 
 export type User = Omit<UserDoc, "_id"> & { id: string };
 // The encrypted key never crosses the server/client boundary — the DTO drops it.
+// The meeting words are the user's own list, so they cross opened.
 export type Settings = Omit<
   SettingsDoc,
-  "_id" | "aiApiKeyEnc" | "jiraBaseUrlEnc" | "jiraTokenEnc" | "jiraStatusMapEnc"
+  | "_id"
+  | "aiApiKeyEnc"
+  | "jiraBaseUrlEnc"
+  | "jiraTokenEnc"
+  | "jiraStatusMapEnc"
+  | "hiddenMeetingWordsEnc"
 > & {
   id: string;
+  hiddenMeetingWords: string[];
 };
 export type Tag = Omit<TagDoc, "_id"> & { id: string };
 export type Task = Omit<TaskDoc, "_id"> & { id: string };
@@ -639,15 +650,23 @@ export function toDto<T extends { _id: string }>(
   return { ...rest, id: _id } as Omit<T, "_id"> & { id: string };
 }
 
-/** Settings DTO with the encrypted API key stripped — safe to send to the client. */
-export function settingsToDto(doc: SettingsDoc): Settings {
+/**
+ * Settings DTO with the encrypted API key stripped, safe to send to the client.
+ * `hiddenMeetingWords` is the opened `hiddenMeetingWordsEnc`, which only the
+ * server can open (lib/meeting-words-server.ts), so the repository passes it in.
+ */
+export function settingsToDto(
+  doc: SettingsDoc,
+  hiddenMeetingWords: string[] = [],
+): Settings {
   const {
     _id,
     aiApiKeyEnc: _enc,
     jiraBaseUrlEnc: _jiraBase,
     jiraTokenEnc: _jiraToken,
     jiraStatusMapEnc: _jiraMap,
+    hiddenMeetingWordsEnc: _meetingWords,
     ...rest
   } = doc;
-  return { ...rest, id: _id };
+  return { ...rest, id: _id, hiddenMeetingWords };
 }

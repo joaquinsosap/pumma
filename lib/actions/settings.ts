@@ -26,6 +26,9 @@ import {
   type NudgeVerdict,
 } from "@/lib/nudge";
 import { LIFE_SPAN_MAX } from "@/lib/life-constants";
+import { normalizeMeetingWords } from "@/lib/meeting-words";
+import { sealMeetingWords } from "@/lib/meeting-words-server";
+import { refreshNotifications } from "@/lib/notifications-server";
 
 const lookSchema = z.enum(LOOK_IDS);
 
@@ -316,6 +319,28 @@ export async function clearAiApiKeyAction(): Promise<ActionResult> {
   await updateSettings(userId, { aiApiKeyEnc: null, aiApiKeyLast4: null });
   revalidatePath("/", "layout");
   return { ok: true };
+}
+
+const meetingWordsSchema = z.array(z.string().max(200)).max(100);
+
+/**
+ * Save the words that hide a subscribed meeting, as the whole list.
+ *
+ * The list is cleaned the same way the screen cleans it, sealed, and handed
+ * back as stored, so the chips show exactly what will be matched.
+ */
+export async function setHiddenMeetingWordsAction(
+  words: string[],
+): Promise<ActionResult<string[]>> {
+  const parsed = meetingWordsSchema.safeParse(words);
+  if (!parsed.success) return { ok: false, error: "Invalid input" };
+  const clean = normalizeMeetingWords(parsed.data);
+  const userId = await requireUserId();
+  await updateSettings(userId, { hiddenMeetingWordsEnc: sealMeetingWords(clean) });
+  // A reminder already planned for a meeting that is now hidden goes too.
+  await refreshNotifications(userId);
+  revalidatePath("/", "layout");
+  return { ok: true, data: clean };
 }
 
 const userNameSchema = z.string().trim().min(1).max(64);

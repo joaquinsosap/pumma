@@ -91,6 +91,7 @@ export async function bootstrapNewUser(user: {
     jiraTokenEnc: null,
     jiraTokenLast4: null,
     jiraStatusMapEnc: null,
+    hiddenMeetingWordsEnc: null,
     aiProvider: "anthropic",
     aiModel: null,
     lifeAutoSwitch: false,

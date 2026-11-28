@@ -20,6 +20,9 @@
  * `jiraTokenEnc` / `jiraBaseUrlEnc` are their employer's Jira token and where
  * it works: the same reasoning, with somebody else's system on the other end.
  * `jiraStatusMapEnc` goes with them: it is that Jira's workflow, and no use without it.
+ *
+ * `hiddenMeetingWordsEnc` is sealed by the server's secret, so a copy in a file
+ * is a blob nobody can open, the person downloading it included.
  */
 export const NEVER_EXPORT = [
   "dekWrapped",
@@ -28,6 +31,7 @@ export const NEVER_EXPORT = [
   "jiraTokenEnc",
   "jiraBaseUrlEnc",
   "jiraStatusMapEnc",
+  "hiddenMeetingWordsEnc",
 ] as const;
 
 /** Fields secret only in one collection: a calendar feed's address reads the whole calendar to anyone holding it. */

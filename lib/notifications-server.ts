@@ -99,7 +99,11 @@ export async function materializeFor(
     today,
     horizonEnd,
     settings: prefs,
-    agenda: [...ownAgenda, ...externalToAgenda(withBodies, feeds)],
+    agenda: [
+      ...ownAgenda,
+      // A meeting hidden by a word in Settings gets no reminder either.
+      ...externalToAgenda(withBodies, feeds, settings?.hiddenMeetingWords ?? []),
+    ],
     tasks,
   });
 

@@ -128,7 +128,11 @@ const fetchAgenda = cache(async (userId: string): Promise<AgendaEntry[]> => {
   ]);
   return [
     ...ownAgenda,
-    ...externalToAgenda(externalEvents, core.calendarFeeds),
+    ...externalToAgenda(
+      externalEvents,
+      core.calendarFeeds,
+      core.settings?.hiddenMeetingWords ?? [],
+    ),
   ];
 });
 

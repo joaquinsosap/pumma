@@ -742,6 +742,7 @@ export function createSeedData(userId: string): SeedData {
     jiraTokenEnc: null,
     jiraTokenLast4: null,
     jiraStatusMapEnc: null,
+    hiddenMeetingWordsEnc: null,
     aiProvider: "anthropic",
     aiModel: null,
     lifeAutoSwitch: false,
