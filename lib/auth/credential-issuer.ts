@@ -1,25 +1,23 @@
 /**
- * One definition of "this credential account predates Better Auth 1.7".
+ * One definition of "this credential account has no `issuer`".
  *
- * Three places need to agree on it: the migration that fixes the rows, the
- * boot guard that shouts when they are still there, and the test that pins
- * both. They were briefly three copies of the same `$or`, which is exactly the
- * kind of duplication that survives until one copy learns about `issuer: ""`
- * and the others do not.
+ * Only Better Auth 1.7.0 to 1.7.2 need the field: they find a password account
+ * by `(issuer, accountId)`. 1.7.3 went back to `(providerId, accountId)` and
+ * stopped writing it, so accounts made since have none. That is harmless on
+ * 1.7.3 and later, and it is why the boot warning about it was removed. It
+ * matters again only if an image older than 1.7.3 is put back: run
+ * `npm run db:migrate-auth-issuer` before it serves traffic.
  *
- * No "server-only" here on purpose: the standalone migration script imports it
- * too, and that runs under tsx rather than Next.
+ * The migration and the test share this so they agree on which rows count.
+ * No "server-only": the migration runs under tsx rather than Next.
  */
-import { createLocalAccountIssuer } from "@better-auth/core/db";
 
 /**
- * The issuer Better Auth writes for email/password accounts.
- *
- * Asked of the library rather than written out as "local:credential", so a
- * change to the format turns into a different value here instead of a value
- * that silently stops matching what sign-in looks for.
+ * The issuer Better Auth 1.7.0 to 1.7.2 wrote for email/password accounts,
+ * read off a real 1.7.1 sign-up. Written out because 1.7.3 dropped the helper
+ * that produced it.
  */
-export const CREDENTIAL_ISSUER = createLocalAccountIssuer("credential");
+export const CREDENTIAL_ISSUER = "local:credential";
 
 /**
  * Absent, null and empty all fail the sign-in match, so all three count.

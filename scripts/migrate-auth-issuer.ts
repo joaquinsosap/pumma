@@ -1,10 +1,15 @@
 /**
- * Backfill `account.issuer`, required by Better Auth 1.7.
+ * Backfill `account.issuer`, required by Better Auth 1.7.0 to 1.7.2 only.
  *
  *   npm run db:migrate-auth-issuer -- --check   (report only)
  *   npm run db:migrate-auth-issuer              (write)
  *
- * WHY THIS IS NOT OPTIONAL, AND MUST RUN BEFORE 1.7 SERVES TRAFFIC:
+ * The app runs 1.7.3 or later, which finds accounts by `(providerId,
+ * accountId)` again and writes no issuer, so this is not part of a normal
+ * release. Run it before an image older than 1.7.3 serves traffic (a rollback
+ * past the 2026-11-28 bump), or the accounts made since cannot sign in.
+ *
+ * WHAT THOSE VERSIONS DID, AND WHY IT HAD TO RUN BEFORE THEY SERVED TRAFFIC:
  *
  * 1.7 rekeyed account identity from `accountId` alone to `(issuer, accountId)`.
  * Sign-in now looks for an account matching, all four:

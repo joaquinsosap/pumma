@@ -1,12 +1,13 @@
-// The Better Auth 1.7 upgrade rekeyed accounts on (issuer, accountId). Rows
-// written before it have no issuer, sign-in cannot find them, and the refusal
-// it returns is "User not found" -- so the symptom looks like missing users
-// rather than a missing field, and nothing else in the system reports a fault.
+// Better Auth 1.7.0 to 1.7.2 found a password account by (issuer, accountId).
+// Rows without an issuer were invisible to sign-in there, and the refusal was
+// "User not found". 1.7.3 went back to (providerId, accountId), so this only
+// matters when an image older than 1.7.3 is put back, which is what the
+// backfill script is kept for.
 //
-// These pin the one predicate that decides which rows are affected. It is
-// shared by the migration and by the boot guard, and the interesting part is
-// not "absent" but the two spellings that are easy to forget: an explicit null
-// and an empty string both fail the sign-in match exactly like absence does.
+// These pin the one predicate that decides which rows the backfill touches.
+// The interesting part is not "absent" but the two spellings that are easy to
+// forget: an explicit null and an empty string both failed the match exactly
+// like absence did.
 import { describe, expect, it } from "vitest";
 import {
   CREDENTIAL_ISSUER,
@@ -16,10 +17,8 @@ import {
 } from "@/lib/auth/credential-issuer";
 
 describe("credential issuer", () => {
-  it("matches what Better Auth writes on sign-up", () => {
-    // Verified against a real 1.7.1 sign-up against a real mongod. If the
-    // library ever changes the format, this is the line that should fail
-    // rather than sign-in in production.
+  it("matches what Better Auth 1.7.1 wrote on sign-up", () => {
+    // Verified against a real 1.7.1 sign-up against a real mongod.
     expect(CREDENTIAL_ISSUER).toBe("local:credential");
   });
 
