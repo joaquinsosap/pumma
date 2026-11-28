@@ -2,9 +2,10 @@
  * The number keys, and which space each one goes to.
  *
  * Same order as the sidebar, because the shortcut you reach for is the one
- * that matches what you are looking at: 1 is the top item, 9 is the bottom
+ * that matches what you are looking at: 1 is the top item, 8 is the bottom
  * one. Anything that reorders the sidebar has to reorder this, which is what
- * the test beside it checks.
+ * the test beside it checks. The assistant has no key: it is a button beside
+ * Settings, not a space you move between.
  */
 export const SPACE_SHORTCUTS: { key: string; href: string; label: string }[] = [
   { key: "1", href: "/", label: "Home" },
@@ -15,7 +16,6 @@ export const SPACE_SHORTCUTS: { key: string; href: string; label: string }[] = [
   { key: "6", href: "/projects", label: "Projects" },
   { key: "7", href: "/calendar", label: "Calendar" },
   { key: "8", href: "/life", label: "Life calendar" },
-  { key: "9", href: "/assistant", label: "Assistant" },
 ];
 
 /**

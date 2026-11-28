@@ -1033,7 +1033,7 @@ export function SettingsView({
             <div className="mt-5 border-t border-border/60 pt-4">
               <SettingRow
                 label="Number keys jump between spaces"
-                description="1 Home, 2 Tasks, 3 Notes, and on down the sidebar. While this is on, a capture cannot start with a digit, the key goes to the sidebar instead. Everything after the first character still goes to the bar."
+                description="1 Home, 2 Tasks, 3 Notes, and on down the sidebar to 8. While this is on, a capture cannot start with 1 to 8, the key goes to the sidebar instead. Everything after the first character still goes to the bar."
               >
                 <Switch
                   checked={settings?.spaceShortcuts ?? true}

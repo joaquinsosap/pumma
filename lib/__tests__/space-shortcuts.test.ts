@@ -8,7 +8,12 @@ describe("spaceForKey", () => {
     expect(spaceForKey("1", none)).toBe("/");
     expect(spaceForKey("2", none)).toBe("/tasks");
     expect(spaceForKey("3", none)).toBe("/notes");
-    expect(spaceForKey("9", none)).toBe("/assistant");
+    expect(spaceForKey("8", none)).toBe("/life");
+  });
+
+  it("leaves 9 to the capture bar, since the assistant is not a space", () => {
+    expect(spaceForKey("9", none)).toBeNull();
+    expect(SPACE_SHORTCUTS.some((s) => s.href === "/assistant")).toBe(false);
   });
 
   it("keeps its hands off anything with a modifier", () => {
@@ -24,14 +29,14 @@ describe("spaceForKey", () => {
     }
   });
 
-  it("ignores anything that is not one of the nine", () => {
+  it("ignores anything that is not one of the eight", () => {
     expect(spaceForKey("0", none)).toBeNull();
     expect(spaceForKey("a", none)).toBeNull();
     expect(spaceForKey("Enter", none)).toBeNull();
     expect(spaceForKey("", none)).toBeNull();
   });
 
-  it("covers 1 to 9 exactly once, with no repeated destination", () => {
+  it("covers 1 to 8 exactly once, with no repeated destination", () => {
     expect(SPACE_SHORTCUTS.map((s) => s.key)).toEqual([
       "1",
       "2",
@@ -41,7 +46,6 @@ describe("spaceForKey", () => {
       "6",
       "7",
       "8",
-      "9",
     ]);
     expect(new Set(SPACE_SHORTCUTS.map((s) => s.href)).size).toBe(
       SPACE_SHORTCUTS.length,

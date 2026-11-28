@@ -211,7 +211,7 @@ export function TaskDetailPanel({
         //
         // It is not just wasted: revalidating the root layout empties the
         // client router cache for every route, so each refresh made the
-        // sidebar re-prefetch all nine of its links. This is the panel's hot
+        // sidebar re-prefetch all of its links. This is the panel's hot
         // path — it fires on every debounced keystroke in the description and
         // on every field change.
         await trySave(() => updateTaskDetail({ id: task.id, ...patch }), onFail);

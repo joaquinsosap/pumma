@@ -88,13 +88,6 @@ const nav = [
     color: "text-primary",
     countKey: null,
   },
-  {
-    href: "/assistant",
-    label: "Assistant",
-    icon: AssistantTile,
-    color: "text-primary",
-    countKey: null,
-  },
 ];
 
 type Counts = {
@@ -186,7 +179,7 @@ export function Sidebar({
                 {item.label}
                 <span className="ml-auto flex items-center gap-2">
                   {/* The key that gets you here, on hover only. A shortcut
-                      nobody can find is a shortcut nobody uses, but nine
+                      nobody can find is a shortcut nobody uses, but eight
                       permanent digits down the sidebar is clutter you would
                       read every day to learn once. */}
                   {spaceShortcuts && shortcut && (
@@ -223,6 +216,19 @@ export function Sidebar({
         <span className="min-w-0 flex-1 truncate text-[13px] font-medium text-muted">
           {userName}
         </span>
+        {/* The assistant is a helper you call up, not a space you move
+            between, so it sits here rather than in the list above. */}
+        <Link
+          href={hrefWithAppParams("/assistant", life)}
+          title="Assistant"
+          aria-label="Assistant"
+          className={cn(
+            "flex h-7 w-7 shrink-0 items-center justify-center rounded-[7px] text-faint transition-colors hover:bg-hover hover:text-ink",
+            pathname.startsWith("/assistant") && "bg-surface text-ink shadow-sm",
+          )}
+        >
+          <AssistantTile className="h-4 w-4 text-primary" strokeWidth={2} />
+        </Link>
         <Link
           href={hrefWithAppParams("/settings", life)}
           title="Settings"
