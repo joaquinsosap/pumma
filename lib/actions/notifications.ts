@@ -3,39 +3,17 @@
 import { revalidatePath } from "next/cache";
 import { z } from "zod";
 import type { ActionResult } from "@/lib/types";
-import type { AppNotification } from "@/lib/schemas";
 import { requireUserId } from "@/lib/auth/session";
 import {
   deleteNotification,
   deletePushSubscription,
   getNotification,
-  listNotifications,
   listPushSubscriptions,
   markAllRead,
   markNotification,
 } from "@/lib/db/notifications";
-import { materializeFor, refreshNotifications } from "@/lib/notifications-server";
+import { materializeFor } from "@/lib/notifications-server";
 import { entityId } from "@/lib/validation";
-
-/**
- * What the tray shows.
- *
- * Materializes first. The alternative is a bell that is only correct if the
- * five-minute planner happened to run since the user's last change, which is
- * exactly the kind of "sometimes wrong" that makes people stop trusting a
- * notification surface.
- */
-export async function loadNotificationsAction(): Promise<
-  ActionResult<{ items: AppNotification[]; unread: number }>
-> {
-  const userId = await requireUserId();
-  await refreshNotifications(userId);
-  const items = await listNotifications(userId, 40);
-  return {
-    ok: true,
-    data: { items, unread: items.filter((n) => n.status === "sent").length },
-  };
-}
 
 export async function markNotificationReadAction(
   id: string,

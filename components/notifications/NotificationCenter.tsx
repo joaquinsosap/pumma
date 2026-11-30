@@ -21,7 +21,6 @@ import type { AppNotification } from "@/lib/schemas";
 import { toast } from "sonner";
 import {
   dismissNotificationAction,
-  loadNotificationsAction,
   markAllNotificationsReadAction,
   markNotificationReadAction,
   restoreNotificationAction,
@@ -70,13 +69,18 @@ export function NotificationCenter() {
 
   const load = useCallback(async () => {
     // Asked in the background: with no connection there is nothing to tell anyone.
-    const res = await loadNotificationsAction().catch(() => null);
-    if (!res) return;
-    // Set even on failure: it records that the server has answered, which is
-    // what decides whether an unfound id is still loading or simply gone.
+    const res = await fetch("/api/notifications", { cache: "no-store" }).catch(
+      () => null,
+    );
+    if (!res?.ok) return;
+    const body = (await res.json().catch(() => null)) as {
+      items: AppNotification[];
+    } | null;
+    if (!body) return;
+    // Only a real answer: it is what decides whether an unfound id is still
+    // loading or simply gone, and a deploy must not make one look gone.
     setLoaded(true);
-    if (!res.ok || !res.data) return;
-    const next = res.data.items;
+    const next = body.items;
 
     // Anything unread we have not seen before is new — except on the very
     // first load, where every unread item would qualify and opening the app

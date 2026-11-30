@@ -90,6 +90,19 @@ export async function listExternalEvents(
     .map((e) => toDto(externalEventSchema.parse({ ...e, notes: "" })));
 }
 
+/** The events of a span of days, invite bodies included. Ends inclusive. */
+export async function listExternalEventsBetween(
+  userId: string,
+  from: string,
+  to: string,
+): Promise<ExternalEvent[]> {
+  return store()
+    .externalEvents.filter(
+      (e) => e.userId === userId && e.date >= from && e.date <= to,
+    )
+    .map((e) => toDto(externalEventSchema.parse(e)));
+}
+
 /** The invite bodies for a span of days, keyed by event id. Ends inclusive. */
 export async function listExternalEventBodies(
   userId: string,

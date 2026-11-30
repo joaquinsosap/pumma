@@ -67,6 +67,12 @@ handed back to the user to check.
   again. Saves made meanwhile queue behind it in Next's own queue and go when
   it is back. A refresh nobody clicked for still asks `serverAnswers()` first:
   with the database down a page is an error screen.
+- **Anything the page asks on a timer is a route handler, never a server
+  action.** The session cookie is cached for 60 s; an action that renews it
+  makes Next redraw the whole page and send it back, and actions run one at a
+  time, so saves wait behind it. The notification check did both once a minute
+  and used up the database's transfer. What a timer reads stays narrow too:
+  see `listTasksForPlanning`.
 - **A save that can fail goes through `trySave`**, and an ask whose refusal
   the screen shows itself through `tryAsk`. Unguarded in a transition, a lost
   connection reaches the error screen. `useLostConnectionRecovery` puts the

@@ -102,6 +102,24 @@ export async function listExternalEvents(
 }
 
 /**
+ * The events of a span of days, invite bodies included, for the reminder
+ * planner. One narrow read, where it used to read every event and then these
+ * days' bodies. Ends inclusive.
+ */
+export async function listExternalEventsBetween(
+  userId: string,
+  from: string,
+  to: string,
+): Promise<ExternalEvent[]> {
+  const docs = await (await events())
+    .find({ userId, date: { $gte: from, $lte: to } })
+    .project<Omit<ExternalEventDoc, "key">>({ key: 0 })
+    .toArray();
+  const plain = await decryptAllFor("externalEvents", userId, docs);
+  return plain.map((e) => toDto(externalEventSchema.parse({ ...e, key: "" })));
+}
+
+/**
  * The invite bodies for a span of days, keyed by event id.
  *
  * A date range rather than ids because a range is what every caller already

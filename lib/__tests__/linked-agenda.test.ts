@@ -14,6 +14,7 @@ function feed(over: Partial<CalendarFeed> & { id: string }): CalendarFeed {
     lastError: "",
     etag: "",
     lastModified: "",
+    contentHash: "",
     createdAt: "2026-01-01",
     ...over,
   };

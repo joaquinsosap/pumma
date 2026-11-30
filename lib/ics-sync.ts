@@ -1,5 +1,6 @@
 import "server-only";
 
+import { createHash } from "crypto";
 import { vetFeedUrl } from "@/lib/calendar-feed-url";
 import { resolvesToPublicAddress } from "@/lib/outbound-guard";
 import { parseIcs } from "@/lib/ics";
@@ -43,13 +44,40 @@ export type SyncResult =
   | { ok: true; events: number; unchanged: boolean }
   | { ok: false; error: string };
 
+// On globalThis because a route and an action can load this module apart. One
+// container serves the app, so this is every sync there is.
+const globalForSync = globalThis as unknown as {
+  __pummaFeedSyncs?: Map<string, Promise<SyncResult>>;
+};
+
+/**
+ * Pull one feed, or join the pull of it that is already running.
+ *
+ * The write deletes the feed's events and inserts them again, so two at once
+ * can store every meeting twice, under a fingerprint that then keeps both.
+ */
+export function syncFeed(
+  userId: string,
+  feedId: string,
+  timeZone: string,
+): Promise<SyncResult> {
+  const running = (globalForSync.__pummaFeedSyncs ??= new Map());
+  const key = `${userId} ${feedId}`;
+  let run = running.get(key);
+  if (!run) {
+    run = pullFeed(userId, feedId, timeZone).finally(() => running.delete(key));
+    running.set(key, run);
+  }
+  return run;
+}
+
 /**
  * Pull one feed and replace its cached events.
  *
  * Never throws: a broken feed is a normal state that the user needs told
  * about, not an exception that takes a page render down with it.
  */
-export async function syncFeed(
+async function pullFeed(
   userId: string,
   feedId: string,
   timeZone: string,
@@ -139,11 +167,9 @@ export async function syncFeed(
       iso(addDays(WINDOW_FORWARD_DAYS)),
     );
 
-    const kept = parsed.occurrences.filter((o) => !o.cancelled);
-    const count = await replaceFeedEvents(
-      userId,
-      feedId,
-      kept.map((o) => ({
+    const kept = parsed.occurrences
+      .filter((o) => !o.cancelled)
+      .map((o) => ({
         key: o.key,
         title: o.title,
         date: o.date,
@@ -152,10 +178,26 @@ export async function syncFeed(
         allDay: o.allDay,
         location: o.location,
         notes: o.description.slice(0, 2000),
-      })),
-    );
+      }));
+
+    // Outlook sends no ETag and restamps the file on every fetch, so what is
+    // compared is the events we would store, not the file. The same ones are
+    // left where they are: rewriting them was a megabyte every five minutes.
+    const contentHash = createHash("sha256")
+      .update(JSON.stringify(kept))
+      .digest("hex");
+    const unchanged = feed.contentHash === contentHash;
+    if (!unchanged) {
+      // Forgotten before the write: one that dies half way must not leave a
+      // fingerprint saying the events are all there.
+      if (feed.contentHash) {
+        await updateFeed(userId, feedId, { contentHash: "" });
+      }
+      await replaceFeedEvents(userId, feedId, kept);
+    }
 
     await updateFeed(userId, feedId, {
+      contentHash,
       lastSyncedAt: new Date().toISOString(),
       lastError: "",
       etag: res.headers.get("etag") ?? "",
@@ -165,7 +207,7 @@ export async function syncFeed(
         ? { label: parsed.calendarName.slice(0, 80) }
         : {}),
     });
-    return { ok: true, events: count, unchanged: false };
+    return { ok: true, events: kept.length, unchanged };
   } catch (err) {
     const reason =
       err instanceof Error && err.name === "AbortError"
@@ -185,9 +227,10 @@ export async function syncStaleFeeds(
   userId: string,
   timeZone: string,
   force = false,
-): Promise<{ synced: number; failed: number }> {
+): Promise<{ synced: number; changed: number; failed: number }> {
   const feeds = await listFeeds(userId);
   let synced = 0;
+  let changed = 0;
   let failed = 0;
   for (const feed of feeds) {
     if (!feed.enabled) continue;
@@ -196,15 +239,19 @@ export async function syncStaleFeeds(
       if (age < STALE_AFTER_MS) continue;
     }
     const res = await syncFeed(userId, feed.id, timeZone);
-    if (res.ok) synced += 1;
-    else failed += 1;
+    if (!res.ok) {
+      failed += 1;
+      continue;
+    }
+    synced += 1;
+    if (!res.unchanged) changed += 1;
   }
   // A sync that pulled in events changed what should be reminded about. Only
   // when something actually moved: an unchanged poll is the common case and
   // re-planning on every one of them would be work with no output.
-  if (synced > 0) {
+  if (changed > 0) {
     const { refreshNotifications } = await import("@/lib/notifications-server");
     await refreshNotifications(userId);
   }
-  return { synced, failed };
+  return { synced, changed, failed };
 }

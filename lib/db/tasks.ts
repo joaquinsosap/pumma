@@ -6,6 +6,7 @@ const impl = process.env.DATA_SOURCE === "mongodb" ? mongo : memory;
 
 export const listTasks = cache(impl.listTasks);
 export const getTask = cache(impl.getTask);
+export const listTasksForPlanning = impl.listTasksForPlanning;
 export const getTasksByDue = cache(impl.getTasksByDue);
 export const getCarryoverTasks = cache(impl.getCarryoverTasks);
 export const getTasksByProject = cache(impl.getTasksByProject);

@@ -539,6 +539,8 @@ export const calendarFeedSchema = z.object({
   /** Conditional-GET validators, so a poll that changes nothing is cheap. */
   etag: z.string().max(200).default(""),
   lastModified: z.string().max(200).default(""),
+  /** Fingerprint of the events last written, for publishers with no validators. */
+  contentHash: z.string().max(64).default(""),
   createdAt: z.string(),
 });
 

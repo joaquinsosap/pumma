@@ -56,6 +56,29 @@ export async function listTasks(userId: string): Promise<Task[]> {
   return plain.map((t) => toDto(taskSchema.parse(t)));
 }
 
+/**
+ * The open tasks due in a span of days, for the reminder planner, without the
+ * long text. The planner runs every minute for every open tab, and reading
+ * whole tasks for it was most of what PUMMA downloaded. Ends inclusive;
+ * `due` is "YYYY-MM-DD" with or without a time, and is not encrypted.
+ */
+export async function listTasksForPlanning(
+  userId: string,
+  from: string,
+  to: string,
+): Promise<Task[]> {
+  const docs = await (await col())
+    .find({
+      userId,
+      status: { $ne: "done" },
+      due: { $gte: from, $lte: `${to}\uffff` },
+    })
+    .project<TaskDoc>({ description: 0, subtasks: 0 })
+    .toArray();
+  const plain = await decryptAllFor("tasks", userId, docs);
+  return plain.map((t) => toDto(taskSchema.parse(t)));
+}
+
 export async function getTask(
   userId: string,
   id: string,

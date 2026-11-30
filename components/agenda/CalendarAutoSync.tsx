@@ -1,7 +1,8 @@
 "use client";
 
 import { useEffect, useRef } from "react";
-import { syncStaleCalendarsAction } from "@/lib/actions/calendar-feeds";
+import { useRouter } from "next/navigation";
+import { serverAnswers } from "@/lib/lost-connection";
 
 /**
  * Keeps subscribed calendars fresh while somebody is actually here.
@@ -27,8 +28,11 @@ import { syncStaleCalendarsAction } from "@/lib/actions/calendar-feeds";
 const POLL_MS = 5 * 60 * 1000;
 /** Module-level, so several mounts in one tab share one clock. */
 let lastAttempt = 0;
+/** A change the page has not been asked for yet. The next sync calls it unchanged, so it is kept until the page is. */
+let pageOwed = false;
 
 export function CalendarAutoSync({ feedCount }: { feedCount: number }) {
+  const router = useRouter();
   const running = useRef(false);
 
   useEffect(() => {
@@ -41,7 +45,14 @@ export function CalendarAutoSync({ feedCount }: { feedCount: number }) {
       running.current = true;
       lastAttempt = Date.now();
       try {
-        await syncStaleCalendarsAction();
+        const res = await fetch("/api/calendar-feeds/sync", { method: "POST" });
+        if (!res.ok) return;
+        const { changed } = (await res.json()) as { changed: number };
+        if (changed > 0) pageOwed = true;
+        if (pageOwed && (await serverAnswers())) {
+          pageOwed = false;
+          router.refresh();
+        }
       } catch {
         // A failed refresh is not worth a toast. The feed row in Settings
         // carries its own last error, which is where somebody goes to find
@@ -65,7 +76,7 @@ export function CalendarAutoSync({ feedCount }: { feedCount: number }) {
       window.removeEventListener("focus", onVisible);
       window.clearInterval(timer);
     };
-  }, [feedCount]);
+  }, [feedCount, router]);
 
   return null;
 }

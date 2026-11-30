@@ -1,12 +1,8 @@
 import "server-only";
 
 import { listAgenda } from "@/lib/db/agenda";
-import { listTasks } from "@/lib/db/tasks";
-import {
-  listFeeds,
-  listExternalEvents,
-  listExternalEventBodies,
-} from "@/lib/db/calendar-feeds";
+import { listTasksForPlanning } from "@/lib/db/tasks";
+import { listFeeds, listExternalEventsBetween } from "@/lib/db/calendar-feeds";
 import { getSettings } from "@/lib/db/settings";
 import {
   deleteNotifications,
@@ -78,19 +74,15 @@ export async function materializeFor(
   const today = isoDateInTz(now, timeZone);
   const horizonEnd = addDaysToIsoDate(today, HORIZON_DAYS, timeZone);
 
-  const [ownAgenda, externalEvents, bodies, feeds, tasks] = await Promise.all([
+  // Only the horizon can produce a reminder, so only the horizon is read. This
+  // runs every minute for every open tab. The events keep their invite bodies:
+  // the join link is parsed out of them.
+  const [ownAgenda, externalEvents, feeds, tasks] = await Promise.all([
     listAgenda(userId),
-    listExternalEvents(userId),
-    // A reminder carries the join link, which is parsed out of the invite
-    // body — and bodies no longer travel with the events. Only the horizon
-    // can produce a reminder, so only the horizon needs them.
-    listExternalEventBodies(userId, today, horizonEnd),
+    listExternalEventsBetween(userId, today, horizonEnd),
     listFeeds(userId),
-    listTasks(userId),
+    listTasksForPlanning(userId, today, horizonEnd),
   ]);
-  const withBodies = externalEvents.map((e) =>
-    bodies[e.id] === undefined ? e : { ...e, notes: bodies[e.id] },
-  );
 
   const planned = planNotifications({
     userId,
@@ -102,7 +94,7 @@ export async function materializeFor(
     agenda: [
       ...ownAgenda,
       // A meeting hidden by a word in Settings gets no reminder either.
-      ...externalToAgenda(withBodies, feeds, settings?.hiddenMeetingWords ?? []),
+      ...externalToAgenda(externalEvents, feeds, settings?.hiddenMeetingWords ?? []),
     ],
     tasks,
   });

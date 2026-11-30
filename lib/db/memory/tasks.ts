@@ -38,6 +38,24 @@ export async function listTasks(userId: string): Promise<Task[]> {
     .map((t) => toDto(taskSchema.parse(t)));
 }
 
+/** See the Mongo implementation. The long text is dropped here too, so both backends hand the planner the same thing. */
+export async function listTasksForPlanning(
+  userId: string,
+  from: string,
+  to: string,
+): Promise<Task[]> {
+  return getStore()
+    .tasks.filter((t) => {
+      const day = (t.due ?? "").slice(0, 10);
+      return (
+        t.userId === userId && t.status !== "done" && day >= from && day <= to
+      );
+    })
+    .map((t) =>
+      toDto(taskSchema.parse({ ...t, description: "", subtasks: [] })),
+    );
+}
+
 export async function getTask(
   userId: string,
   id: string,
