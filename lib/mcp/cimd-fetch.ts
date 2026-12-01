@@ -104,6 +104,22 @@ export function narrowGrantTypes(metadata: unknown): {
   return { changed: true, metadata: { ...doc, grant_types: kept } };
 }
 
+/**
+ * The headers sent for a metadata fetch: the caller's, plus a User-Agent.
+ *
+ * `node:https` sends none by default, and CloudFront in front of
+ * kiro.dev answers 403 to a request without one, so Kiro could not connect.
+ */
+export function outgoingHeaders(
+  incoming: Headers,
+  host: string,
+): Record<string, string> {
+  const headers = Object.fromEntries(incoming.entries());
+  headers.host = host;
+  headers["user-agent"] ??= "PUMMA-MCP/1.0 (+https://pumma.app)";
+  return headers;
+}
+
 function toHeaders(raw: NodeJS.Dict<string | string[]>): Headers {
   const headers = new Headers();
   for (const [key, value] of Object.entries(raw)) {
@@ -140,8 +156,7 @@ export async function fetchClientMetadataResource(
   }
   const pinned = addresses[0];
 
-  const headers = Object.fromEntries(req.headers.entries());
-  headers.host = url.host;
+  const headers = outgoingHeaders(req.headers, url.host);
 
   return new Promise<Response>((resolve, reject) => {
     const outgoing = request(

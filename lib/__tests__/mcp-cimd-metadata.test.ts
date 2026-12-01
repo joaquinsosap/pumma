@@ -9,7 +9,7 @@
 // so narrowing to the intersection is both allowed and the interoperable
 // choice. These pin that narrowing, including the cases where it must NOT act.
 import { describe, expect, it } from "vitest";
-import { narrowGrantTypes } from "@/lib/mcp/cimd-fetch";
+import { narrowGrantTypes, outgoingHeaders } from "@/lib/mcp/cimd-fetch";
 
 const doc = (grants: unknown) => ({
   client_id: "https://example.test/meta",
@@ -69,5 +69,24 @@ describe("narrowing declared grant types", () => {
     for (const junk of [null, undefined, 42, "text", { grant_types: "nope" }]) {
       expect(narrowGrantTypes(junk).changed).toBe(false);
     }
+  });
+});
+
+// kiro.dev sits behind CloudFront, which answers 403 to a request with no
+// User-Agent, and node:https sends none on its own.
+describe("headers sent for a metadata fetch", () => {
+  it("adds a User-Agent when the caller sent none", () => {
+    const h = outgoingHeaders(
+      new Headers({ Accept: "application/json" }),
+      "kiro.dev",
+    );
+    expect(h["user-agent"]).toMatch(/^PUMMA-MCP\//);
+    expect(h.accept).toBe("application/json");
+    expect(h.host).toBe("kiro.dev");
+  });
+
+  it("keeps a User-Agent the caller set", () => {
+    const h = outgoingHeaders(new Headers({ "User-Agent": "x" }), "kiro.dev");
+    expect(h["user-agent"]).toBe("x");
   });
 });
