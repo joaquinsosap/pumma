@@ -63,8 +63,7 @@ import { useTimezone } from "@/components/shell/TimeZoneProvider";
 import { EnterKey, Pencil, Sparkles } from "@/components/icons";
 import { useOmniHold } from "@/components/shell/OmniHold";
 import { HOLD_MS, POP_EASE } from "@/lib/omni-hold";
-
-type OmniMode = "capture" | "assistant";
+import { nextOmniKind, type OmniMode } from "@/lib/omni-switch";
 
 /**
  * The bar's bottom row, the same height in both modes.
@@ -105,15 +104,6 @@ const TYPE_META: Record<
 
 const OMNI_TYPES: OmniType[] = ["task", "habit", "goal", "note"];
 
-/** Tab order while typing in the omnibar: capture types → assistant → capture… */
-const OMNI_TAB_CYCLE: { mode: OmniMode; type?: OmniType }[] = [
-  { mode: "capture", type: "task" },
-  { mode: "capture", type: "habit" },
-  { mode: "capture", type: "goal" },
-  { mode: "capture", type: "note" },
-  { mode: "assistant" },
-];
-
 function omniAccent(type: OmniType): string {
   return type === "note" ? "var(--ink)" : TYPE_META[type].color;
 }
@@ -144,25 +134,6 @@ const LIFE_META: Record<
   },
   both: null,
 };
-
-function omniTabIndex(mode: OmniMode, type: OmniType): number {
-  if (mode === "assistant") return 4;
-  const i = OMNI_TYPES.indexOf(type);
-  return i >= 0 ? i : 0;
-}
-
-function cycleOmniTab(
-  mode: OmniMode,
-  type: OmniType,
-  direction: 1 | -1,
-): { mode: OmniMode; type: OmniType } {
-  const next =
-    OMNI_TAB_CYCLE[
-      (omniTabIndex(mode, type) + direction + OMNI_TAB_CYCLE.length) %
-        OMNI_TAB_CYCLE.length
-    ];
-  return { mode: next.mode, type: next.type ?? type };
-}
 
 type Props = {
   tags: Tag[];
@@ -554,27 +525,31 @@ export function OmniBox({
 
       // Switching is a hold: the next kind's colour crosses the bar and it switches when the colour gets there.
       const direction = e.shiftKey ? -1 : 1;
-      const here = standRef.current;
-      const next = cycleOmniTab(here.mode, here.type, direction);
       // The caret goes to the bar at once, so the colour crosses a bar that is awake.
       inputRef.current?.focus();
-      // One hold, one switch: the key has to come up before the next one can start.
-      hold.begin({
-        from: barAccent(here.mode, here.type, here.project),
-        to: barAccent(next.mode, next.type),
-        backwards: direction === -1,
-        ms: HOLD_MS,
-        onFull: () => {
-          standRef.current = { ...next, project: false };
-          wantFocusRef.current = true;
-          setMode(next.mode);
-          if (next.mode === "capture") setType(next.type);
-          // Covers the case where the cycle doesn't remount the input: the effect
-          // below only runs when mode/type actually change the rendered branch.
-          inputRef.current?.focus();
-          setLanded((n) => n + 1);
-        },
-      });
+      // Kept down, the key goes on to the next kind at the same pace, so you let go on the one you want.
+      const step = () => {
+        const here = standRef.current;
+        const kind = nextOmniKind(here.mode, here.type, direction);
+        hold.begin({
+          from: barAccent(here.mode, here.type, here.project),
+          to: barAccent("capture", kind),
+          backwards: direction === -1,
+          ms: HOLD_MS,
+          onFull: () => {
+            standRef.current = { mode: "capture", type: kind, project: false };
+            wantFocusRef.current = true;
+            setMode("capture");
+            setType(kind);
+            // Covers the case where the cycle doesn't remount the input: the effect
+            // below only runs when mode/type actually change the rendered branch.
+            inputRef.current?.focus();
+            setLanded((n) => n + 1);
+            if (hold.down()) step();
+          },
+        });
+      };
+      step();
     };
 
     // Letting go, or leaving the window with the key down, calls the switch off.
@@ -1132,8 +1107,6 @@ function ModeSwitch({
         type="button"
         onClick={() => onChange("assistant")}
         aria-pressed={mode === "assistant"}
-        // The assistant has no kind chip, so this button is what pops when Tab lands on it.
-        data-omni-pop={mode === "assistant" ? "" : undefined}
         className={cn(
           "flex items-center gap-1 rounded-[7px] px-2 py-1 text-[11px] font-semibold transition-all",
           mode === "assistant"

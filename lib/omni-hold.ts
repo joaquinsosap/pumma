@@ -1,6 +1,6 @@
 /** Hold Tab to switch what the bar is making: the numbers behind the feel. */
 
-/** How long Tab is held before the bar switches. */
+/** How long Tab is held before the bar switches, and each further switch while it stays down. */
 export const HOLD_MS = 900;
 
 /** A subtle change of pace: a gentle start, then an even glide that eases into the far edge. */

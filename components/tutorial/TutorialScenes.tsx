@@ -1294,8 +1294,9 @@ function CaptureKeyBar({
  * line that rewrote itself taught the opposite.
  *
  * "Run a marathon" because it has to make sense at every stop you pass on the
- * way to goal: it reads fine as a task, as a habit, as a goal, and as a
- * question for the assistant.
+ * way to goal: it reads fine as a task, as a habit, as a goal and as a note.
+ *
+ * The stops are the real bar's (lib/omni-switch): the assistant is not one.
  */
 const TAB_TEXT = "run a marathon";
 
@@ -1321,11 +1322,6 @@ const TYPES = [
     label: "note",
     color: "var(--ink)",
     quip: "note. one too far. shift+Tab back.",
-  },
-  {
-    label: "assistant",
-    color: "var(--primary)",
-    quip: "assistant. lovely, wrong door.",
   },
 ];
 
@@ -1384,7 +1380,7 @@ function KeyCap({
 }
 
 /**
- * Desktop: press Tab to walk the five types, then STAY on goal while a meter
+ * Desktop: press Tab to walk the four types, then STAY on goal while a meter
  * fills. Arriving proves a key works; staying proves you read the label — and
  * because the meter drains faster than it fills, Tab cannot be mashed through.
  */
