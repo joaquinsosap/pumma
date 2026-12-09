@@ -205,6 +205,8 @@ function findContainer(
 type Props = {
   tasks: Task[];
   tags: Tag[];
+  /** The project on the board. Another one is always drawn at once, saves or not. */
+  boardId?: string;
   /** Open the in-place task editor (right panel). Card click + pencil. */
   onEditTask: (taskId: string) => void;
   /**
@@ -215,8 +217,8 @@ type Props = {
    */
   rail?: React.ReactNode;
   railHost?: HTMLElement | null;
-  /** Dropping a card on a project card in the rail. */
-  onMoveToProject?: (taskId: string, projectId: string) => void;
+  /** Dropping a card on a project card in the rail. The board waits on it before taking the server's copy again. */
+  onMoveToProject?: (taskId: string, projectId: string) => Promise<unknown>;
   /** Dropping one project card on another: the first takes the second's place. */
   onReorderProject?: (projectId: string, overProjectId: string) => void;
   /** Multi-select across the columns. */
@@ -232,6 +234,7 @@ type Props = {
 export function KanbanBoard({
   tasks,
   tags,
+  boardId,
   onEditTask,
   rail,
   railHost,
@@ -242,7 +245,8 @@ export function KanbanBoard({
   sortReversed = false,
   onArrange,
 }: Props) {
-  const [, startTransition] = useTransition();
+  // Pending while any drop or rail move is still saving.
+  const [saving, startTransition] = useTransition();
   const sendToJira = useSendToJira();
   const jiraMap = useJiraStatusMap();
   const [items, setItems] = useState<ItemsByColumn>(() =>
@@ -263,6 +267,9 @@ export function KanbanBoard({
   const suppressClickRef = useRef(false);
   // The column the drag last placed the card in. See handleDragEnd.
   const landedRef = useRef<ColumnId | null>(null);
+  // The column the card was in on screen when the drag began. The server's
+  // copy can still have it elsewhere while an earlier drop saves.
+  const fromRef = useRef<ColumnId | null>(null);
   // Where the cursor is, filled in by the collision detector.
   const pointerRef = useRef<{ x: number; y: number } | null>(null);
   // Where every card is, filled in by the same place and for the same reason.
@@ -278,6 +285,11 @@ export function KanbanBoard({
   );
   const { setDragActive } = useTagMenu();
   const tagMap = useMemo(() => new Map(tags.map((t) => [t.id, t])), [tags]);
+  // The board as the drag found it, put back when a drop changes nothing here.
+  const startRef = useRef<ItemsByColumn | null>(null);
+  const putBack = () => {
+    if (startRef.current) setBoard(startRef.current);
+  };
 
   const handleCardClick = (taskId: string, e: React.MouseEvent) => {
     if (suppressClickRef.current) return;
@@ -293,9 +305,15 @@ export function KanbanBoard({
     setDragReady(true);
   }, []);
 
+  // The server's copy is taken only with no card in the hand and no save out, since
+  // an older copy put a dropped card back; another project's board is drawn at once.
+  const drawnFor = useRef(boardId);
   useEffect(() => {
+    const switched = drawnFor.current !== boardId;
+    if (!switched && (saving || activeId !== null)) return;
+    drawnFor.current = boardId;
     setBoard(groupByStatus(tasks, sort, sortReversed));
-  }, [tasks, sort, sortReversed]);
+  }, [tasks, sort, sortReversed, saving, activeId, boardId]);
 
   // A task the capture bar just made is brought in rather than appearing. The
   // bar's word and the card can arrive in either order (the card comes with
@@ -362,7 +380,9 @@ export function KanbanBoard({
     suppressClickRef.current = true;
     setDragActive(true);
     setActiveId(event.active.id);
-    landedRef.current = findContainer(event.active.id, items) ?? null;
+    startRef.current = itemsRef.current;
+    landedRef.current = findContainer(event.active.id, itemsRef.current) ?? null;
+    fromRef.current = landedRef.current;
     reorderedRef.current = false;
   };
 
@@ -465,7 +485,10 @@ export function KanbanBoard({
     setActiveId(null);
     setDragActive(false);
     releaseClickSuppression();
-    if (!over) return;
+    if (!over) {
+      putBack();
+      return;
+    }
 
     // Dropped on the rail: that's a change of project, not of status.
     const overData = over.data.current;
@@ -473,12 +496,22 @@ export function KanbanBoard({
       const taskId = String(active.id);
       const target = String(overData.projectId);
       const original = tasks.find((t) => t.id === taskId);
-      if (original && original.projectId !== target) {
-        onMoveToProject?.(taskId, target);
+      // Undo any column shuffling the drag did on the way over the rail.
+      const before = startRef.current ?? itemsRef.current;
+      if (!original || original.projectId === target || !onMoveToProject) {
+        setBoard(before);
+        return;
       }
-      // The card is leaving this board, so undo any column shuffling that the
-      // drag did on the way over the rail.
-      setBoard(groupByStatus(tasks, sort, sortReversed));
+      // The card leaves this board now rather than when the server answers.
+      // A refused or lost move brings it back with the server's next copy.
+      setBoard({
+        todo: before.todo.filter((t) => t.id !== taskId),
+        doing: before.doing.filter((t) => t.id !== taskId),
+        done: before.done.filter((t) => t.id !== taskId),
+      });
+      startTransition(async () => {
+        await onMoveToProject(taskId, target);
+      });
       return;
     }
 
@@ -486,19 +519,20 @@ export function KanbanBoard({
     // again here. Re-deriving the position from the final `over` was the second
     // half of the bug: it undid placements the drag had already made.
     const nextStatus = landedRef.current;
-    if (!nextStatus) return;
-
     const taskId = String(active.id);
     const original = tasks.find((t) => t.id === taskId);
-    if (!original) return;
-    const from = original.status;
+    if (!nextStatus || !original) {
+      putBack();
+      return;
+    }
+    const from = fromRef.current ?? original.status;
     if (from === nextStatus && !reorderedRef.current) return;
     reorderedRef.current = false;
 
     // Somebody else's ticket: the card goes back to the column Jira has it in.
     const lock = from !== nextStatus ? statusLockLine(original, jiraMap !== null) : null;
     if (lock) {
-      setBoard(groupByStatus(tasks, sort, sortReversed));
+      putBack();
       toast(lock);
       return;
     }
@@ -512,16 +546,16 @@ export function KanbanBoard({
     // crossed between them: the one it left has a hole where it used to be.
     const current = itemsRef.current;
     startTransition(async () => {
-      const res = await trySave(
-        () =>
-          moveTaskOnBoard({
-            id: taskId,
-            status: nextStatus,
-            columnIds: current[nextStatus].map((t) => t.id),
-            fromColumnIds:
-              from === nextStatus ? undefined : current[from].map((t) => t.id),
-          }),
-        () => setBoard(groupByStatus(tasks, sort, sortReversed)),
+      // A refused or lost save needs no undo here: the board takes the
+      // server's copy as soon as the saves are over.
+      const res = await trySave(() =>
+        moveTaskOnBoard({
+          id: taskId,
+          status: nextStatus,
+          columnIds: current[nextStatus].map((t) => t.id),
+          fromColumnIds:
+            from === nextStatus ? undefined : current[from].map((t) => t.id),
+        }),
       );
       // Saved here first; then its ticket follows, without holding the board.
       if (res?.ok && from !== nextStatus) void sendToJira(original, nextStatus);
@@ -537,7 +571,7 @@ export function KanbanBoard({
     setActiveId(null);
     setDragActive(false);
     releaseClickSuppression();
-    setBoard(groupByStatus(tasks, sort, sortReversed));
+    putBack();
   };
 
   const columnBody = (col: (typeof COLS)[number]) => (

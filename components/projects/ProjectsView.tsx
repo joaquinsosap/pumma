@@ -215,19 +215,19 @@ export function ProjectsView({
     });
   };
 
-  const handleMoveToProject = (taskId: string, nextProjectId: string) => {
+  // Runs inside the board's own transition, so the board keeps the card off
+  // until this answers.
+  const handleMoveToProject = async (taskId: string, nextProjectId: string) => {
     const destination =
       projects.find((p) => p.id === nextProjectId)?.title ?? "project";
-    startProjectMove(async () => {
-      const res = await trySave(() =>
-        setTaskProject({
-          id: taskId,
-          projectId: nextProjectId,
-        }),
-      );
-      if (!res) return;
-      toast.success(`Moved to ${destination}`);
-    });
+    const res = await trySave(() =>
+      setTaskProject({
+        id: taskId,
+        projectId: nextProjectId,
+      }),
+    );
+    if (!res) return;
+    toast.success(`Moved to ${destination}`);
   };
 
   // Multi-select across the board's three columns, in the order they render.
@@ -406,6 +406,7 @@ export function ProjectsView({
                   onMoveToProject={handleMoveToProject}
                   onReorderProject={handleReorderProject}
                   tasks={spTasks}
+                  boardId={selected.id}
                   tags={tags}
                   onEditTask={(id) => void setTaskId(id)}
                   selection={selection}
