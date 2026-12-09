@@ -921,6 +921,8 @@ export function OmniBox({
               value={text}
               onChange={(e) => setText(e.target.value)}
               onKeyDown={(e) => {
+                // Enter that confirms a word in a Japanese or Chinese keyboard is not a capture.
+                if (e.nativeEvent.isComposing || e.keyCode === 229) return;
                 if (e.key === "Enter") {
                   e.preventDefault();
                   submit();
@@ -940,6 +942,7 @@ export function OmniBox({
               value={text}
               onChange={(e) => setText(e.target.value)}
               onKeyDown={(e) => {
+                if (e.nativeEvent.isComposing || e.keyCode === 229) return;
                 if (aiMode) {
                   if (e.key === "Enter") {
                     e.preventDefault();
