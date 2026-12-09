@@ -23,7 +23,17 @@ import {
 } from "@/lib/collection-sort";
 import { SortMenu } from "@/components/ui/sort-menu";
 import { updateSettingsAction } from "@/lib/actions/settings";
-import { ChevronLeft, ChevronRight, Star } from "@/components/icons";
+import {
+  ChevronLeft,
+  ChevronRight,
+  FolderClosed,
+  Star,
+} from "@/components/icons";
+import {
+  NoteGroups,
+  NoteGroupSwitch,
+  type NoteGroupMode,
+} from "@/components/notes/NoteGroups";
 import type { Note, Tag } from "@/lib/schemas";
 import { tagBg } from "@/lib/parse";
 import {
@@ -45,6 +55,7 @@ import { isLifeTag } from "@/lib/life-area-sync";
 import { noteHref } from "@/lib/note-href";
 import { notePreview } from "@/lib/note-preview";
 import { Taggable } from "@/components/tags/TagMenuProvider";
+import { FindButton } from "@/components/find/QuickFind";
 import { paint } from "@/lib/themes";
 
 type Props = {
@@ -95,6 +106,10 @@ function NotePinButton({
 
 /** Where this device remembers that the list of notes is folded away. */
 const FOLDED_KEY = "pumma:notes-list-folded";
+/** Where this device remembers the list is grouped, and how: "tag" or "folder". Absent is the plain list. */
+const GROUPED_KEY = "pumma:notes-grouped";
+/** The way of grouping last picked, so the folder button brings it back. */
+const GROUP_MODE_KEY = "pumma:notes-group-mode";
 
 /** A card is as tall as its note: with nothing to say beyond the title, there is no text block. */
 function NoteCardText({ note }: { note: Note }) {
@@ -147,15 +162,39 @@ export function NotesView({
   const [folded, setFolded] = useState(false);
   // Folding slides only after the remembered state is on screen, or every load would open with the list sliding shut.
   const [moves, setMoves] = useState(false);
+  // Grouped into folders, and how. Kept on this device like the fold.
+  const [grouped, setGrouped] = useState(false);
+  const [groupMode, setGroupMode] = useState<NoteGroupMode>("tag");
   useLayoutEffect(() => {
     try {
       setFolded(window.localStorage.getItem(FOLDED_KEY) === "1");
+      const mode = window.localStorage.getItem(GROUP_MODE_KEY);
+      if (mode === "tag" || mode === "folder") setGroupMode(mode);
+      setGrouped(window.localStorage.getItem(GROUPED_KEY) === "1");
     } catch {
-      // No storage (private mode): the list simply starts open.
+      // No storage (private mode): the list simply starts open and flat.
     }
     const frame = requestAnimationFrame(() => setMoves(true));
     return () => cancelAnimationFrame(frame);
   }, []);
+  const changeGrouped = (next: boolean) => {
+    setGrouped(next);
+    try {
+      if (next) window.localStorage.setItem(GROUPED_KEY, "1");
+      else window.localStorage.removeItem(GROUPED_KEY);
+    } catch {
+      // Not remembered, still grouped for this visit.
+    }
+  };
+  const changeGroupMode = (next: NoteGroupMode) => {
+    setGroupMode(next);
+    changeGrouped(true);
+    try {
+      window.localStorage.setItem(GROUP_MODE_KEY, next);
+    } catch {
+      // Not remembered, still this way for this visit.
+    }
+  };
   const changeFolded = (next: boolean) => {
     setFolded(next);
     try {
@@ -229,6 +268,78 @@ export function NotesView({
       if (res) router.refresh();
     });
   };
+
+  // One card, the same in the plain list and inside a folder.
+  const renderCard = (n: Note) => (
+    <Taggable
+      key={n.id}
+      entity="note"
+      id={n.id}
+      tagIds={n.tagIds}
+      lifeArea={n.lifeArea}
+      // No multi-select here, so a right-click simply opens the
+      // note it lands on. Otherwise the menu would be about a note
+      // while a different one sat highlighted beside it.
+      onContextSelect={() => pickNote(n.id)}
+      className={cn(
+        "flex items-start gap-1 rounded-[10px] border p-3 hover:bg-hover",
+        // The theme's hover fill beats an inline one, so a coloured card that is open leaves it out.
+        selected?.id === n.id
+          ? cn("border-faint2", !n.color && "bg-hover")
+          : "border-border",
+      )}
+      // A picked colour tints the card and its edge, a little stronger on the open note.
+      style={
+        n.color
+          ? {
+              background: paint(
+                n.color,
+                selected?.id === n.id ? 0.18 : 0.09,
+              ),
+              borderColor: paint(n.color, 0.5),
+            }
+          : undefined
+      }
+    >
+      <Link
+        href={hrefWithLife(noteHref(n.id), lifeView)}
+        className="min-w-0 flex-1"
+        onClick={(e) => openNote(e, n.id)}
+      >
+        <div className="flex items-center gap-1.5">
+          <span className="flex-1 truncate text-[13.5px] font-bold">
+            {n.title}
+          </span>
+        </div>
+        <NoteCardText note={n} />
+        <div className="mt-1.5 flex items-center gap-1.5">
+          {n.tagIds.map((id) => {
+            const tg = tagMap.get(id);
+            if (!tg) return null;
+            return (
+              <span
+                key={id}
+                className="rounded px-1.5 py-px font-mono text-[9px]"
+                style={{
+                  color: paint(tg.color),
+                  background: tagBg(tg.color),
+                }}
+              >
+                {tg.name}
+              </span>
+            );
+          })}
+          <span className="ml-auto font-mono text-[9px] text-faint2">
+            {n.updatedAt.slice(5)}
+          </span>
+        </div>
+      </Link>
+      <NotePinButton
+        pinned={n.pinned}
+        onToggle={() => togglePin(n.id, !n.pinned)}
+      />
+    </Taggable>
+  );
 
   return (
     <>
@@ -336,6 +447,30 @@ export function NotesView({
               {sorted.length} {sorted.length === 1 ? "note" : "notes"}
             </span>
             <div className="flex items-center gap-1.5">
+              {/* On, it is drawn solid and flat: the theme redraws a button naming a border or surface colour, so "on" drops both. */}
+              <button
+                type="button"
+                onClick={() => changeGrouped(!grouped)}
+                aria-pressed={grouped}
+                title={grouped ? "Back to one list" : "Group into folders"}
+                aria-label={grouped ? "Show the notes as one list" : "Group the notes into folders"}
+                className={cn(
+                  "flex h-7 w-7 shrink-0 cursor-pointer items-center justify-center rounded-lg transition-colors",
+                  grouped ? "text-background" : "border border-border bg-surface",
+                )}
+                style={grouped ? { background: "var(--ink)" } : undefined}
+              >
+                <FolderClosed
+                  className={cn("h-[15px] w-[15px]", !grouped && "text-muted")}
+                  strokeWidth={2.2}
+                />
+              </button>
+              <FindButton
+                variant="icon"
+                scope="note"
+                className="h-7 w-7 rounded-lg border border-border bg-surface"
+                iconClassName="h-[15px] w-[15px] text-muted"
+              />
               <SortMenu
                 options={NOTE_SORTS}
                 value={sort}
@@ -354,77 +489,25 @@ export function NotesView({
               </button>
             </div>
           </div>
-          <div className="flex flex-1 flex-col gap-2 overflow-y-auto max-lg:pb-24">
-            {sorted.map((n) => (
-              <Taggable
-                key={n.id}
-                entity="note"
-                id={n.id}
-                tagIds={n.tagIds}
-                lifeArea={n.lifeArea}
-                // No multi-select here, so a right-click simply opens the
-                // note it lands on. Otherwise the menu would be about a note
-                // while a different one sat highlighted beside it.
-                onContextSelect={() => pickNote(n.id)}
-                className={cn(
-                  "flex items-start gap-1 rounded-[10px] border p-3 hover:bg-hover",
-                  // The theme's hover fill beats an inline one, so a coloured card that is open leaves it out.
-                  selected?.id === n.id
-                    ? cn("border-faint2", !n.color && "bg-hover")
-                    : "border-border",
-                )}
-                // A picked colour tints the card and its edge, a little stronger on the open note.
-                style={
-                  n.color
-                    ? {
-                        background: paint(
-                          n.color,
-                          selected?.id === n.id ? 0.18 : 0.09,
-                        ),
-                        borderColor: paint(n.color, 0.5),
-                      }
-                    : undefined
-                }
-              >
-                <Link
-                  href={hrefWithLife(noteHref(n.id), lifeView)}
-                  className="min-w-0 flex-1"
-                  onClick={(e) => openNote(e, n.id)}
-                >
-                  <div className="flex items-center gap-1.5">
-                    <span className="flex-1 truncate text-[13.5px] font-bold">
-                      {n.title}
-                    </span>
-                  </div>
-                  <NoteCardText note={n} />
-                  <div className="mt-1.5 flex items-center gap-1.5">
-                    {n.tagIds.map((id) => {
-                      const tg = tagMap.get(id);
-                      if (!tg) return null;
-                      return (
-                        <span
-                          key={id}
-                          className="rounded px-1.5 py-px font-mono text-[9px]"
-                          style={{
-                            color: paint(tg.color),
-                            background: tagBg(tg.color),
-                          }}
-                        >
-                          {tg.name}
-                        </span>
-                      );
-                    })}
-                    <span className="ml-auto font-mono text-[9px] text-faint2">
-                      {n.updatedAt.slice(5)}
-                    </span>
-                  </div>
-                </Link>
-                <NotePinButton
-                  pinned={n.pinned}
-                  onToggle={() => togglePin(n.id, !n.pinned)}
-                />
-              </Taggable>
-            ))}
+          {grouped && (
+            <NoteGroupSwitch mode={groupMode} onChange={changeGroupMode} />
+          )}
+          <div
+            key={grouped ? groupMode : "list"}
+            className="animate-pumma-view flex flex-1 flex-col gap-2 overflow-y-auto max-lg:pb-24"
+          >
+            {grouped ? (
+              <NoteGroups
+                mode={groupMode}
+                notes={sorted}
+                tags={tags}
+                openNoteId={selected?.id ?? null}
+                renderNote={renderCard}
+                onModeChange={changeGroupMode}
+              />
+            ) : (
+              sorted.map(renderCard)
+            )}
           </div>
           </div>
         </div>

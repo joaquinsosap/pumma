@@ -66,6 +66,7 @@ export {
   Download,
   Eye,
   EyeOff,
+  FolderClosed,
   Hand,
   Heart,
   HelpCircle,

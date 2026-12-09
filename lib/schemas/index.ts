@@ -250,6 +250,12 @@ export const tagSchema = z.object({
    * renamed, can't be deleted or detached — a project always keeps one.
    */
   isProjectPrimary: z.boolean().default(false),
+  /**
+   * The notes folder this tag gathers its notes into, by name. One at most,
+   * which is the whole "two folders never fight over a note" rule. Content,
+   * so encrypted at rest. Rows from before it read none.
+   */
+  folder: z.string().nullable().optional(),
   order: z.number(),
   createdAt: z.string(),
 });

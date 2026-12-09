@@ -590,6 +590,8 @@ async function findUnusedTags(userId: string) {
   for (const n of notes) for (const id of n.tagIds) used.add(id);
   // A tag a goal follows is in use before any task carries it.
   for (const g of goals) for (const id of g.trackTagIds) used.add(id);
+  // So is a tag put in a notes folder: the folder is where its notes will go.
+  for (const t of tags) if (t.folder) used.add(t.id);
   // A project's own tag is never swept, even a deletable twin: the undo would bring it back unattached.
   return tags.filter(
     (t) => !tagDeleteBlock(t) && !t.isProjectPrimary && !used.has(t.id),
@@ -607,6 +609,7 @@ function toTagDoc(tag: Tag, userId: string): TagDoc {
     projectId: null,
     isProjectPrimary: false,
     order: tag.order,
+    folder: tag.folder ?? null,
     createdAt: tag.createdAt,
   };
 }

@@ -135,7 +135,7 @@ export async function ensureLifeTags(userId: string): Promise<void> {
 export async function updateTag(
   userId: string,
   id: string,
-  patch: { name?: string; color?: string; order?: number },
+  patch: { name?: string; color?: string; order?: number; folder?: string | null },
 ): Promise<Tag | null> {
   const c = await col();
   if (patch.name) {

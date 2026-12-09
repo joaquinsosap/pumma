@@ -34,7 +34,8 @@ export const SPECS = {
   habits: { fields: ["name"] },
   agenda: { fields: ["title"] },
   lifeWeeks: { fields: ["note"] },
-  tags: { fields: ["name"] },
+  // folder: the notes folder a tag sits in is a name the user wrote, like the tag's own.
+  tags: { fields: ["name", "folder"] },
   // The URL is the credential: whoever holds it can read that calendar for
   // as long as it lives, with no sign-in. It is encrypted for the same reason
   // the AI key is, and the label goes with it because a calendar's name

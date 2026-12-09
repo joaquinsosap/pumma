@@ -136,7 +136,7 @@ describe("every collection in the spec", () => {
     habits: { name: "a" },
     agenda: { title: "a" },
     lifeWeeks: { note: "a" },
-    tags: { name: "a" },
+    tags: { name: "a", folder: "b" },
     calendarFeeds: { label: "a", url: "https://example.com/x.ics" },
     externalEvents: { title: "a", location: "b", notes: "c" },
     notifications: { title: "a", body: "b", joinUrl: "https://example.com/j" },
