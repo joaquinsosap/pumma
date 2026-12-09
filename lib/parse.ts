@@ -221,13 +221,25 @@ type HeardDay = { index: number; text: string; date: Date };
 
 const CHRONO_OPTIONS = { forwardDate: true } as const;
 
-/** Whether chrono's reading names a day; a clock time ("5pm") or a span under a day ("3s", "in 2 hours") does not. */
-function namesDay(r: chrono.ParsedResult): boolean {
-  if (r.tags().has("result/relativeDateAndTime")) return false;
+/**
+ * How long, not when: "3s", "8m", "2h", "in 2 hours", "3d", "2 weeks", "for a week".
+ * A span of a day or more is a day only with a word that places it: "in 3 days", "next week", "3 days from now".
+ */
+function isDuration(r: chrono.ParsedResult): boolean {
+  if (!r.tags().has("result/relativeDate")) return false;
+  if (r.tags().has("result/relativeDateAndTime")) return true;
+  return !/^(?:(?:in|within|next)\s|\+)|\s(?:later|from now|ago)$/i.test(
+    r.text.trim(),
+  );
+}
+
+/** A day, a weekday, a date, or a clock time ("5pm", "17:00", "noon"), which falls today or, once past, tomorrow. */
+function placesDay(r: chrono.ParsedResult): boolean {
   return (
     r.start.isCertain("day") ||
     r.start.isCertain("weekday") ||
-    r.start.isCertain("month")
+    r.start.isCertain("month") ||
+    r.start.isCertain("hour")
   );
 }
 
@@ -235,46 +247,24 @@ function namesDay(r: chrono.ParsedResult): boolean {
 const thisPartOfDay = (r: chrono.ParsedResult) =>
   /^this\s/i.test(r.text) && r.tags().has("parser/ENCasualTimeParser");
 
-const hasTime = (r: chrono.ParsedResult) =>
-  r.start.isCertain("hour") || r.start.isCertain("minute");
-
 /**
- * The first day the text names. In "call mom tomorrow at 5pm" that is
- * "tomorrow", and "at 5pm" stays in the title: the due date carries no time,
- * so lifting the time words out would lose what was typed.
+ * The first day the text names, with every word that named it: "call mom tomorrow at 5pm" is due tomorrow and titled
+ * "call mom". Only the day is kept; a task's time of day is set on the task itself.
  */
 function heardDay(text: string, ref: Date): HeardDay | null {
   for (const r of chrono.parse(text, ref, CHRONO_OPTIONS)) {
     // Today even once that part of it is over, where chrono moves "this morning" to tomorrow.
     if (thisPartOfDay(r)) return { index: r.index, text: r.text, date: ref };
-    if (!namesDay(r)) continue;
-    const whole = { index: r.index, text: r.text, date: r.start.date() };
-    return hasTime(r) ? (dayWithoutTime(r, ref) ?? whole) : whole;
+    if (isDuration(r) || !placesDay(r)) continue;
+    // chrono reads "noon" out of "lunch at noon", which would leave the title "lunch at".
+    const at = r.tags().has("parser/ENCasualTimeParser")
+      ? /(?:^|\s)(at\s+)$/i.exec(text.slice(0, r.index))
+      : null;
+    const from = at ? r.index - at[1].length : r.index;
+    const to = r.index + r.text.length;
+    return { index: from, text: text.slice(from, to), date: r.start.date() };
   }
   return null;
-}
-
-/** Inside a reading with a day and a time, the longest run of its words that chrono reads as the same day alone. */
-function dayWithoutTime(r: chrono.ParsedResult, ref: Date): HeardDay | null {
-  const day = r.start.date().toDateString();
-  const words = [...r.text.matchAll(/\S+/g)];
-  let best: HeardDay | null = null;
-  for (let i = 0; i < words.length; i++) {
-    for (let j = i; j < words.length; j++) {
-      const from = words[i].index ?? 0;
-      const to = (words[j].index ?? 0) + words[j][0].length;
-      const [hit] = chrono.parse(r.text.slice(from, to), ref, CHRONO_OPTIONS);
-      if (!hit || !namesDay(hit) || hasTime(hit)) continue;
-      if (hit.start.date().toDateString() !== day) continue;
-      if (best && hit.text.length <= best.text.length) continue;
-      best = {
-        index: r.index + from + hit.index,
-        text: hit.text,
-        date: hit.start.date(),
-      };
-    }
-  }
-  return best;
 }
 
 const BRACKET_PAIRS: Record<string, string> = { "(": ")", "[": "]", "{": "}" };

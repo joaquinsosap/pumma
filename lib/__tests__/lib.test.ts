@@ -110,15 +110,18 @@ describe("parseOmni", () => {
     expect(r.dateLabel).toBeTruthy();
   });
 
-  describe("only a day sets a due date", () => {
-    // A Sunday.
+  describe("a day or a clock time sets the due date, a duration never", () => {
+    // A Sunday, 09:00 on a Montevideo clock and 12:00 in UTC, where CI runs.
     const ref = new Date("2026-06-21T12:00:00Z");
-    const read = (text: string) => parseOmni(text, tags, ref, undefined, TZ);
+    const read = (text: string, at = ref) =>
+      parseOmni(text, tags, at, undefined, TZ);
 
     it("leaves seconds, minutes and hours in the title", () => {
       for (const text of [
         "watch 3s video",
         "buy 3m cable",
+        "plank 8m",
+        "nap 2h",
         "stretch 30 min",
         "call back in 2 hours",
       ]) {
@@ -127,38 +130,76 @@ describe("parseOmni", () => {
       }
     });
 
-    it("leaves a clock time in the title", () => {
-      for (const text of ["standup at 3pm", "lunch at noon", "standup 9:30"]) {
+    it("leaves a duration of days or weeks in the title", () => {
+      for (const text of [
+        "pack 3d",
+        "trip 2 days",
+        "sprint 2 weeks",
+        "fast for a week",
+        "read for 5 days",
+      ]) {
         const r = read(text);
         expect([text, r.due, r.title]).toEqual([text, null, text]);
       }
     });
 
+    it("takes the day of a clock time, never its hour", () => {
+      for (const [text, due, title] of [
+        ["call mom 5pm", "2026-06-21", "call mom"],
+        ["standup 17:00", "2026-06-21", "standup"],
+        ["standup at 3pm", "2026-06-21", "standup"],
+        ["standup 7:30", "2026-06-22", "standup"],
+      ]) {
+        const r = read(text);
+        expect([text, r.due, r.title]).toEqual([text, due, title]);
+      }
+    });
+
+    it("moves a clock time that has passed to tomorrow", () => {
+      const evening = new Date("2026-06-21T22:00:00Z");
+      expect(read("call mom 5pm", evening).due).toBe("2026-06-22");
+    });
+
+    it("lifts the at in front of noon", () => {
+      const early = new Date("2026-06-21T06:00:00Z");
+      const r = read("lunch at noon", early);
+      expect([r.due, r.title, r.dateLabel]).toEqual([
+        "2026-06-21",
+        "lunch",
+        "At noon",
+      ]);
+    });
+
     it("reads days, relative days and dates", () => {
       expect(read("pay rent tonight").due).toBe("2026-06-21");
       expect(read("pay rent in 3 days").due).toBe("2026-06-24");
+      expect(read("pay rent within 3 days").due).toBe("2026-06-24");
+      expect(read("pay rent 3 days from now").due).toBe("2026-06-24");
+      expect(read("review in 2 weeks").due).toBe("2026-07-05");
       expect(read("review next week").due).toBe("2026-06-28");
       expect(read("ship it friday").due).toBe("2026-06-26");
       expect(read("pay rent in 3 days").title).toBe("pay rent");
     });
 
-    it("takes the day and keeps the time words when both are typed", () => {
+    it("lifts the time words with the day", () => {
       const r = read("call mom tomorrow at 5pm");
-      expect(r.due).toBe("2026-06-22");
-      expect(r.title).toBe("call mom at 5pm");
-      expect(r.dateLabel).toBe("Tomorrow");
+      expect([r.due, r.title, r.dateLabel]).toEqual([
+        "2026-06-22",
+        "call mom",
+        "Tomorrow at 5pm",
+      ]);
       const s = read("standup friday 9:00");
-      expect(s.due).toBe("2026-06-26");
-      expect(s.title).toBe("standup 9:00");
+      expect([s.due, s.title]).toEqual(["2026-06-26", "standup"]);
     });
 
-    it("reads this morning, afternoon and evening as today, even past noon", () => {
+    it("reads this morning, afternoon and evening as today, even once past", () => {
+      const late = new Date(2026, 5, 21, 22, 30);
       for (const [text, title] of [
         ["gym this evening", "gym"],
         ["meeting this afternoon", "meeting"],
         ["call this morning", "call"],
       ]) {
-        const r = read(text);
+        const r = read(text, late);
         expect([text, r.due, r.title]).toEqual([text, "2026-06-21", title]);
       }
     });
