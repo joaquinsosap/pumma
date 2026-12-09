@@ -44,6 +44,7 @@ import {
 import { DueQuickPick } from "@/components/shell/DueQuickPick";
 import { PriorityQuickPick } from "@/components/shell/PriorityQuickPick";
 import type { TaskPriority } from "@/lib/types";
+import type { DateOrder } from "@/lib/date-tokens";
 import { OmniHighlightInput } from "@/components/shell/OmniHighlightInput";
 import { announceNewTask } from "@/lib/new-task-arrival";
 import { isEditableTarget } from "@/lib/is-editable-target";
@@ -144,6 +145,8 @@ type Props = {
   projects: Project[];
   defaultType?: OmniType;
   defaultDueToday?: boolean;
+  /** How "5/12" reads, from settings; the server reads the same when it saves. */
+  dateOrder?: DateOrder;
 };
 
 export function OmniBox({
@@ -153,6 +156,7 @@ export function OmniBox({
   projects,
   defaultType = "task",
   defaultDueToday = true,
+  dateOrder = "dmy",
 }: Props) {
   const router = useRouter();
   const pathname = usePathname();
@@ -612,7 +616,7 @@ export function OmniBox({
     return () => root.removeEventListener("focusin", onFocusIn);
   }, []);
 
-  const parsed = parseOmni(text, tags, undefined, undefined, timeZone);
+  const parsed = parseOmni(text, tags, undefined, { dateOrder }, timeZone);
 
   // The area this capture will actually land in: the current life view, unless
   // typed/picked work/personal tags override it (mirrors the server's derive

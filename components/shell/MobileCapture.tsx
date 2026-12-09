@@ -65,6 +65,7 @@ import {
   PRIORITY_GLYPH,
 } from "@/components/tasks/PriorityChip";
 import type { TaskPriority } from "@/lib/types";
+import type { DateOrder } from "@/lib/date-tokens";
 import { trySave } from "@/lib/try-save";
 import { paint } from "@/lib/themes";
 
@@ -126,6 +127,8 @@ type Props = {
   notes: Note[];
   projects: Project[];
   defaultType?: OmniType;
+  /** How "5/12" reads, from settings; the server reads the same when it saves. */
+  dateOrder?: DateOrder;
 };
 
 /** What the coloured copy takes from the field, its type and padding, so their glyphs land on each other. */
@@ -166,7 +169,12 @@ const FIELD_TYPE = [
  * the whole screen, submit pinned at the bottom. Shares the exact same
  * server logic as the desktop OmniBox (parseOmni syntax still works).
  */
-export function MobileCapture({ tags, projects, defaultType = "task" }: Props) {
+export function MobileCapture({
+  tags,
+  projects,
+  defaultType = "task",
+  dateOrder = "dmy",
+}: Props) {
   const fieldRef = useRef<HTMLTextAreaElement | null>(null);
   // Where the caret is, tracked separately because a suggestion has to know
   // which "#" it is finishing — the one being typed, not the last one in the
@@ -317,7 +325,7 @@ export function MobileCapture({ tags, projects, defaultType = "task" }: Props) {
     });
   };
 
-  const parsed = parseOmni(text, tags, undefined, undefined, timeZone);
+  const parsed = parseOmni(text, tags, undefined, { dateOrder }, timeZone);
   // The desktop bar's colours: tags, a #date and a !priority in theirs, a task's description dimmed; a question stays plain.
   const taskFields = isTask && !makingProject;
   const fieldTokens: OmniInputToken[] =

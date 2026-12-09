@@ -280,7 +280,8 @@ export async function createFromOmni(
     category,
     metricLabel: "",
     progress: 0,
-    targetDate: p.due,
+    // A goal has a day, never an hour: "by friday 5pm" is due Friday.
+    targetDate: p.due?.slice(0, 10) ?? null,
     trackTagIds: [],
     tagIds: goalTagIds,
     lifeArea: goalLife,

@@ -110,7 +110,7 @@ describe("parseOmni", () => {
     expect(r.dateLabel).toBeTruthy();
   });
 
-  describe("a day or a clock time sets the due date, a duration never", () => {
+  describe("a day sets the due date, a clock time its hour too, a duration never", () => {
     // A Sunday, 09:00 on a Montevideo clock and 12:00 in UTC, where CI runs.
     const ref = new Date("2026-06-21T12:00:00Z");
     const read = (text: string, at = ref) =>
@@ -143,12 +143,15 @@ describe("parseOmni", () => {
       }
     });
 
-    it("takes the day of a clock time, never its hour", () => {
+    it("keeps the day and the hour of a clock time", () => {
       for (const [text, due, title] of [
-        ["call mom 5pm", "2026-06-21", "call mom"],
-        ["standup 17:00", "2026-06-21", "standup"],
-        ["standup at 3pm", "2026-06-21", "standup"],
-        ["standup 7:30", "2026-06-22", "standup"],
+        ["call mom 5pm", "2026-06-21T17:00", "call mom"],
+        ["standup 17:00", "2026-06-21T17:00", "standup"],
+        ["standup at 3pm", "2026-06-21T15:00", "standup"],
+        ["standup 7:30", "2026-06-22T07:30", "standup"],
+        ["standup 07:30", "2026-06-22T07:30", "standup"],
+        ["call at 05", "2026-06-22T05:00", "call"],
+        ["drinks tonight at 8", "2026-06-21T20:00", "drinks"],
       ]) {
         const r = read(text);
         expect([text, r.due, r.title]).toEqual([text, due, title]);
@@ -157,14 +160,14 @@ describe("parseOmni", () => {
 
     it("moves a clock time that has passed to tomorrow", () => {
       const evening = new Date("2026-06-21T22:00:00Z");
-      expect(read("call mom 5pm", evening).due).toBe("2026-06-22");
+      expect(read("call mom 5pm", evening).due).toBe("2026-06-22T17:00");
     });
 
     it("lifts the at in front of noon", () => {
       const early = new Date("2026-06-21T06:00:00Z");
       const r = read("lunch at noon", early);
       expect([r.due, r.title, r.dateLabel]).toEqual([
-        "2026-06-21",
+        "2026-06-21T12:00",
         "lunch",
         "At noon",
       ]);
@@ -184,12 +187,80 @@ describe("parseOmni", () => {
     it("lifts the time words with the day", () => {
       const r = read("call mom tomorrow at 5pm");
       expect([r.due, r.title, r.dateLabel]).toEqual([
-        "2026-06-22",
+        "2026-06-22T17:00",
         "call mom",
         "Tomorrow at 5pm",
       ]);
       const s = read("standup friday 9:00");
-      expect([s.due, s.title]).toEqual(["2026-06-26", "standup"]);
+      expect([s.due, s.title]).toEqual(["2026-06-26T09:00", "standup"]);
+    });
+
+    it("reads an hour alone as the next one to come", () => {
+      // 9am has passed on both clocks, so 9 is tonight; 5 is this afternoon.
+      expect(read("call mom at 5").due).toBe("2026-06-21T17:00");
+      expect(read("standup at 9").due).toBe("2026-06-21T21:00");
+      expect(read("call mom at 5").title).toBe("call mom");
+      expect(read("call mom at 5").dateLabel).toBe("At 5 · 17:00");
+      expect(read("call mom at 5pm").dateLabel).toBe("At 5pm");
+      const small = new Date(2026, 5, 21, 3, 0);
+      expect(read("call mom at 5", small).due).toBe("2026-06-21T05:00");
+    });
+
+    it("reads today named with an hour alone as the next one to come", () => {
+      const afternoon = new Date(2026, 5, 21, 15, 0);
+      expect(read("call mom today at 9", afternoon).due).toBe("2026-06-21T21:00");
+      expect(read("call mom today at 5", afternoon).due).toBe("2026-06-21T17:00");
+      expect(read("dentist 21/6 at 9", afternoon).due).toBe("2026-06-21T21:00");
+      expect(read("call mom today at 1", afternoon).due).toBe("2026-06-21T13:00");
+    });
+
+    it("reads 1 to 6 with minutes like an hour alone, 7 to 11 with minutes as morning", () => {
+      expect(read("call mom at 3:30").due).toBe("2026-06-21T15:30");
+      expect(read("call mom friday at 3:30").due).toBe("2026-06-26T15:30");
+      expect(read("standup friday 9:30").due).toBe("2026-06-26T09:30");
+      expect(read("call at 05:30").due).toBe("2026-06-22T05:30");
+    });
+
+    it("takes the half of the day said after the hour", () => {
+      const r = read("dinner friday at 9 in the evening");
+      expect([r.due, r.title]).toEqual(["2026-06-26T21:00", "dinner"]);
+      const small = new Date(2026, 5, 21, 3, 0);
+      expect(read("drinks at 9 in the evening", small).due).toBe("2026-06-21T21:00");
+      expect(read("gym at 6 in the morning", small).due).toBe("2026-06-21T06:00");
+      const morning = new Date(2026, 5, 21, 10, 0);
+      expect(read("call at 8 in the evening", morning).due).toBe("2026-06-21T20:00");
+      expect(read("call at 7:30 in the evening", morning).due).toBe("2026-06-21T19:30");
+      expect(read("call tomorrow at 9:30 in the evening", morning).due).toBe(
+        "2026-06-22T21:30",
+      );
+    });
+
+    it("takes the hour as written, not a day number beside it", () => {
+      expect(read("dentist at 3 on march 15").due).toBe("2027-03-15T15:00");
+      expect(read("dentist march 15 at 3").due).toBe("2027-03-15T15:00");
+    });
+
+    it("keeps the clock time beside a # date", () => {
+      const r = read("call mom #friday 5pm");
+      expect([r.due, r.title, r.dateLabel]).toEqual([
+        "2026-06-26T17:00",
+        "call mom",
+        "Friday · 17:00",
+      ]);
+      expect(read("call mom #friday at 5").due).toBe("2026-06-26T17:00");
+      expect(read("call mom #friday").due).toBe("2026-06-26");
+      const other = read("#friday prep for monday 10am meeting");
+      expect([other.due, other.title]).toEqual([
+        "2026-06-26",
+        "prep for monday 10am meeting",
+      ]);
+    });
+
+    it("reads an hour alone on a named day as 7 to 11 morning, 1 to 6 afternoon", () => {
+      expect(read("standup friday at 9").due).toBe("2026-06-26T09:00");
+      expect(read("call mom friday at 5").due).toBe("2026-06-26T17:00");
+      expect(read("call mom tomorrow at 5").due).toBe("2026-06-22T17:00");
+      expect(read("gym tomorrow morning at 6").due).toBe("2026-06-22T06:00");
     });
 
     it("reads this morning, afternoon and evening as today, even once past", () => {
@@ -202,6 +273,40 @@ describe("parseOmni", () => {
         const r = read(text, late);
         expect([text, r.due, r.title]).toEqual([text, "2026-06-21", title]);
       }
+    });
+
+    it("keeps only the day for a part of the day", () => {
+      expect(read("pay rent tonight").due).toBe("2026-06-21");
+      expect(read("gym this evening").due).toBe("2026-06-21");
+    });
+
+    it("reads a slashed date in the date order, like a # date", () => {
+      expect(read("dentist 5/12").due).toBe("2026-12-05");
+      expect(read("dentist #5/12").due).toBe("2026-12-05");
+      expect(read("dentist 3/4/2027").due).toBe("2027-04-03");
+      expect(read("dentist 25/12").due).toBe("2026-12-25");
+      expect(read("dentist 5/12 at 5").due).toBe("2026-12-05T17:00");
+      expect(read("call 10.30 5/12").due).toBe("2026-12-05T10:30");
+      expect(read("call at 9.30 on 12/5").due).toBe("2027-05-12T09:30");
+      expect(read("call at 2-3 on 5/12").due?.slice(0, 10)).toBe("2026-12-05");
+      expect(read("dentist 5/12").title).toBe("dentist");
+      const mdy = (text: string) =>
+        parseOmni(text, tags, ref, { dateOrder: "mdy" }, TZ).due;
+      expect(mdy("dentist 5/12")).toBe("2027-05-12");
+      expect(mdy("dentist #5/12")).toBe("2027-05-12");
+      expect(mdy("dentist 3/4/2027")).toBe("2027-03-04");
+    });
+
+    it("keeps a month name first in either order", () => {
+      expect(read("dentist dec 25").due).toBe("2026-12-25");
+      expect(read("dentist december 25").due).toBe("2026-12-25");
+      expect(read("dentist 25 dec").due).toBe("2026-12-25");
+    });
+
+    it("keeps today's date this year when typed after noon", () => {
+      const afternoon = new Date(2026, 5, 21, 15, 0);
+      expect(read("dentist jun 21", afternoon).due).toBe("2026-06-21");
+      expect(read("dentist 21/6", afternoon).due).toBe("2026-06-21");
     });
 
     it("leaves a bare part of the day in the title", () => {

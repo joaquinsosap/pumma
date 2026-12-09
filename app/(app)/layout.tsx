@@ -148,6 +148,7 @@ async function AppShell({ children }: { children: React.ReactNode }) {
                     projects={data.projects}
                     defaultType={data.settings?.defaultCaptureType ?? "task"}
                     defaultDueToday={data.settings?.defaultDueToday ?? true}
+                    dateOrder={data.settings?.dateOrder}
                   />
                 </div>
                 <MobileCapture
@@ -156,6 +157,7 @@ async function AppShell({ children }: { children: React.ReactNode }) {
                   notes={shellNotes}
                   projects={data.projects}
                   defaultType={data.settings?.defaultCaptureType ?? "task"}
+                  dateOrder={data.settings?.dateOrder}
                 />
                 <div className="flex min-h-0 flex-1 flex-col overflow-hidden">
                   {children}

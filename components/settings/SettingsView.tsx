@@ -519,8 +519,8 @@ export function SettingsView({
                 label="Type dates month-first"
                 description={
                   settings?.dateOrder === "mdy"
-                    ? "“#8/7” in the capture bar means 7 August."
-                    : "“#8/7” in the capture bar means 8 July."
+                    ? "“8/7” in the capture bar means 7 August."
+                    : "“8/7” in the capture bar means 8 July."
                 }
               >
                 <Switch

@@ -146,20 +146,30 @@ export function parseOmni(
     if (hit) {
       due = hit.date;
       dateLabel = hit.label;
+      // "#friday 5pm": the # names the day, and the clock time beside it still counts.
+      const time = heardTime(text, ref, dateOrder, hit.date);
+      if (time) {
+        lifted.push([time.index, time.index + time.text.length]);
+        const clock = `${pad(time.date.getHours())}:${pad(time.date.getMinutes())}`;
+        due = `${hit.date}T${clock}`;
+        dateLabel = `${hit.label} · ${clock}`;
+      }
     }
   }
   if (!options?.forNote && !due) {
-    const heard = heardDay(text, ref);
+    const heard = heardDay(text, ref, dateOrder);
     if (heard) {
       lifted.push([heard.index, heard.index + heard.text.length]);
       const dd = heard.date;
-      // The omnibar sets a due DATE, never a time of day. A task only carries
-      // a time when it was set explicitly on the task itself, in
-      // TaskDetailPanel's time field.
       const datePart = `${dd.getFullYear()}-${pad(dd.getMonth() + 1)}-${pad(dd.getDate())}`;
-      due = datePart;
+      // A clock time typed here is kept, like one set on the task: "call mom 5pm" is due today at 17:00.
+      due = heard.timed
+        ? `${datePart}T${pad(dd.getHours())}:${pad(dd.getMinutes())}`
+        : datePart;
       const label = heard.text.trim();
       dateLabel = label.charAt(0).toUpperCase() + label.slice(1);
+      // "At 9" alone does not say which 9 it took.
+      if (heard.guessed) dateLabel += ` · ${pad(dd.getHours())}:${pad(dd.getMinutes())}`;
     }
   }
   // Cut by position: a string replace took the first copy, so "todays plan ... today" lost the "today" in "todays".
@@ -217,7 +227,14 @@ export function parseOmni(
   };
 }
 
-type HeardDay = { index: number; text: string; date: Date };
+type HeardDay = {
+  index: number;
+  text: string;
+  date: Date;
+  timed: boolean;
+  /** An hour with am or pm left open ("at 9"), whose half of the day was picked here. */
+  guessed?: boolean;
+};
 
 const CHRONO_OPTIONS = { forwardDate: true } as const;
 
@@ -248,24 +265,213 @@ const thisPartOfDay = (r: chrono.ParsedResult) =>
   /^this\s/i.test(r.text) && r.tags().has("parser/ENCasualTimeParser");
 
 /**
- * The first day the text names, with every word that named it: "call mom tomorrow at 5pm" is due tomorrow and titled
- * "call mom". Only the day is kept; a task's time of day is set on the task itself.
+ * The first day the text names, with every word that named it: "call mom tomorrow at 5pm" is due tomorrow at 17:00 and
+ * titled "call mom". A clock time comes with it; a part of the day ("this evening", "tonight") gives the day alone.
  */
-function heardDay(text: string, ref: Date): HeardDay | null {
-  for (const r of chrono.parse(text, ref, CHRONO_OPTIONS)) {
+function heardDay(text: string, ref: Date, order: DateOrder): HeardDay | null {
+  const results = chrono.parse(text, ref, CHRONO_OPTIONS);
+  for (let i = 0; i < results.length; i++) {
+    const r = results[i];
     // Today even once that part of it is over, where chrono moves "this morning" to tomorrow.
-    if (thisPartOfDay(r)) return { index: r.index, text: r.text, date: ref };
+    if (thisPartOfDay(r) && !r.start.isCertain("hour")) {
+      return { index: r.index, text: r.text, date: ref, timed: false };
+    }
     if (isDuration(r) || !placesDay(r)) continue;
-    // chrono reads "noon" out of "lunch at noon", which would leave the title "lunch at".
-    const at = r.tags().has("parser/ENCasualTimeParser")
-      ? /(?:^|\s)(at\s+)$/i.exec(text.slice(0, r.index))
-      : null;
-    const from = at ? r.index - at[1].length : r.index;
-    const to = r.index + r.text.length;
-    return { index: from, text: text.slice(from, to), date: r.start.date() };
+    return heardAt(text, results, i, ref, order);
   }
   return null;
 }
+
+/** A clock time beside a # date: "call mom #friday 5pm" is Friday at 17:00. */
+function heardTime(
+  text: string,
+  ref: Date,
+  order: DateOrder,
+  day: string,
+): HeardDay | null {
+  const results = chrono.parse(text, ref, CHRONO_OPTIONS);
+  for (let i = 0; i < results.length; i++) {
+    const r = results[i];
+    if (!r.start.isCertain("hour") || isDuration(r)) continue;
+    // "#friday prep for monday 10am": the 10am is Monday's, so Friday gets no hour.
+    const ownDay =
+      r.start.isCertain("day") ||
+      r.start.isCertain("weekday") ||
+      r.start.isCertain("month");
+    if (ownDay && ymd(heardDate(r, ref, order)) !== day) continue;
+    return heardAt(text, results, i, ref, order, day);
+  }
+  return null;
+}
+
+/** Result i's words, with an "at" before noon and an "in the evening" after the hour, and the moment they name. */
+function heardAt(
+  text: string,
+  results: chrono.ParsedResult[],
+  i: number,
+  ref: Date,
+  order: DateOrder,
+  day?: string,
+): HeardDay {
+  const r = results[i];
+  // chrono reads "noon" out of "lunch at noon", which would leave the title "lunch at".
+  const at = r.tags().has("parser/ENCasualTimeParser")
+    ? /(?:^|\s)(at\s+)$/i.exec(text.slice(0, r.index))
+    : null;
+  const from = at ? r.index - at[1].length : r.index;
+  let to = r.index + r.text.length;
+  if (!r.start.isCertain("hour")) {
+    return {
+      index: from,
+      text: text.slice(from, to),
+      date: heardDate(r, ref, order),
+      timed: false,
+    };
+  }
+  // chrono hears "at 9 in the evening" as two things; the second says which 9.
+  const next = results[i + 1];
+  const half =
+    next &&
+    /^\s+(?:in\s+the\s+)?$/i.test(text.slice(to, next.index)) &&
+    /^(?:this\s+)?(morning|afternoon|evening|night)$/i.exec(next.text);
+  if (half) to = next.index + next.text.length;
+  const { date, guessed } = clockTime(
+    r,
+    ref,
+    order,
+    day,
+    half ? half[1].toLowerCase() !== "morning" : undefined,
+  );
+  return { index: from, text: text.slice(from, to), date, timed: true, guessed };
+}
+
+/**
+ * The date chrono heard, with two corrections. A slashed date goes through the reader "#5/12" uses, so "5/12" and
+ * "#5/12" agree and follow the date order setting (chrono's own day-first mode reads "dec 25" as December 2025).
+ * And chrono compares a bare date at noon, so today's date typed after noon would land a year out.
+ */
+function heardDate(r: chrono.ParsedResult, ref: Date, order: DateOrder): Date {
+  const date = r.start.date();
+  if (r.tags().has("parser/SlashDateFormatParser")) {
+    // The word chrono read as the date, never a time beside it: "call 10.30 5/12" and "at 2-3 on 5/12" are the 5th.
+    const month = date.getMonth() + 1;
+    const dayOf = date.getDate();
+    const word = [...r.text.matchAll(/\d{1,2}([/.-])\d{1,2}(?:\1\d{2,4})?/g)]
+      .map((m) => m[0])
+      .find((w) => {
+        const [a, b] = w.split(/[/.-]/).map(Number);
+        return (a === month && b === dayOf) || (a === dayOf && b === month);
+      });
+    const hit = word ? resolveDateToken(word, ref, order) : null;
+    if (hit) return onDay(date, hit.date);
+  }
+  if (
+    !r.start.isCertain("year") &&
+    date.getFullYear() === ref.getFullYear() + 1 &&
+    date.getMonth() === ref.getMonth() &&
+    date.getDate() === ref.getDate()
+  ) {
+    date.setFullYear(ref.getFullYear());
+  }
+  return date;
+}
+
+/**
+ * The clock time chrono heard, except where am or pm is left open ("at 5", "3:30"), which chrono reads as morning.
+ * There the hour is the next one to come, today or tomorrow (17:00 once 5am has passed); on another day named,
+ * 7 to 11 is morning and 1 to 6 afternoon. "7:30" with its minutes stays morning, and "07:30" is a 24-hour clock.
+ */
+function clockTime(
+  r: chrono.ParsedResult,
+  ref: Date,
+  order: DateOrder,
+  day?: string,
+  pm?: boolean,
+): { date: Date; guessed: boolean } {
+  const heard = heardDate(r, ref, order);
+  const date = day ? onDay(heard, day) : heard;
+  const open = openHour(r);
+  if (!open) return { date, guessed: false };
+  const hour = open.hour;
+  const minute = date.getMinutes();
+  const named =
+    Boolean(day) ||
+    r.start.isCertain("day") ||
+    r.start.isCertain("weekday") ||
+    r.start.isCertain("month");
+  // From the named day, or with none from now (chrono has already moved a gone morning hour to tomorrow).
+  const base = named ? date : ref;
+  const at = (h: number, days: number) =>
+    new Date(base.getFullYear(), base.getMonth(), base.getDate() + days, h, minute);
+  if (pm !== undefined) {
+    const h = pm ? hour + 12 : hour;
+    return {
+      date: named ? at(h, 0) : [at(h, 0), at(h, 1)].find((d) => d > ref)!,
+      guessed: false,
+    };
+  }
+  if (open.minutes && hour > 6) return { date, guessed: false };
+  if (named && !sameDay(date, ref)) {
+    date.setHours(hour <= 6 ? hour + 12 : hour);
+    return { date, guessed: true };
+  }
+  // No day, or today: whichever comes next, and an hour already gone twice today is the evening one.
+  const options = named
+    ? [at(hour, 0), at(hour + 12, 0)]
+    : [at(hour, 0), at(hour + 12, 0), at(hour, 1)];
+  return {
+    date: options.find((d) => d > ref) ?? at(hour + 12, 0),
+    guessed: true,
+  };
+}
+
+/**
+ * The hour as written when am or pm is left open: "at 5", "3:30", "friday at 9". Null for "05", "17:00", "5pm",
+ * "noon" or "in the morning". Matched against chrono's own hour, so "at 3 on march 15" is the 3.
+ */
+function openHour(
+  r: chrono.ParsedResult,
+): { hour: number; minutes: boolean } | null {
+  if (
+    r.start.isCertain("meridiem") ||
+    /morning|afternoon|evening|night|noon|midnight/i.test(r.text)
+  ) {
+    return null;
+  }
+  const hour = r.start.get("hour") ?? -1;
+  const minute = r.start.get("minute") ?? 0;
+  const written = [
+    ...r.text.matchAll(
+      /(?:^|\s)(\d{1,2})(?:[:.](\d{2}))?(?:\s*o'?\s*clock)?(?=\s|$)/gi,
+    ),
+  ]
+    .reverse()
+    .find(
+      (m) =>
+        Number(m[1]) === hour &&
+        (m[2] === undefined ? minute === 0 : Number(m[2]) === minute),
+    );
+  if (!written || written[1].startsWith("0")) return null;
+  const h = Number(written[1]);
+  return between(h, 1, 11) ? { hour: h, minutes: written[2] !== undefined } : null;
+}
+
+const ymd = (d: Date) =>
+  `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
+
+/** The same time of day on another date ("YYYY-MM-DD"). */
+function onDay(date: Date, day: string): Date {
+  const [y, m, d] = day.split("-").map(Number);
+  return new Date(y, m - 1, d, date.getHours(), date.getMinutes());
+}
+
+const sameDay = (a: Date, b: Date) =>
+  a.getFullYear() === b.getFullYear() &&
+  a.getMonth() === b.getMonth() &&
+  a.getDate() === b.getDate();
+
+const between = (n: number | null, low: number, high: number) =>
+  n !== null && n >= low && n <= high;
 
 const BRACKET_PAIRS: Record<string, string> = { "(": ")", "[": "]", "{": "}" };
 
