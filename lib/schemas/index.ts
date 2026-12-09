@@ -363,6 +363,8 @@ export const noteSchema = z.object({
   pinned: z.boolean(),
   // The colour picked for the note's card, one of the project palette; absent or null is none.
   color: z.string().nullable().optional(),
+  // Out of the list, search and the assistant until shown again; absent is shown. A flag, not a secret.
+  hidden: z.boolean().optional(),
   // See taskSchema.lifeArea above — same "both" rule applies to notes.
   lifeArea: z.enum(["personal", "work", "both"]),
   createdAt: z.string(),

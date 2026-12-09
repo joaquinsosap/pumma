@@ -1,11 +1,13 @@
 import { describe, expect, it } from "vitest";
 import {
+  findItemsFrom,
   foldWithMap,
   parseFindQuery,
   quickFind,
   snippetAround,
   type FindItem,
 } from "@/lib/quick-find";
+import type { Note } from "@/lib/schemas";
 
 const ctx = {
   tagNames: new Map([
@@ -185,5 +187,31 @@ describe("what it marks", () => {
     expect(hits).toHaveLength(5);
     expect(hits.filter((h) => h.snippet).length).toBe(2);
     expect(hits.slice(0, 2).every((h) => h.snippet)).toBe(true);
+  });
+});
+
+describe("what it searches", () => {
+  const note: Note = {
+    id: "n1",
+    userId: "u1",
+    title: "Diary, december",
+    body: "the year in one page",
+    tagIds: [],
+    pinned: false,
+    color: null,
+    lifeArea: "personal",
+    createdAt: "2026-12-01",
+    updatedAt: "2026-12-08",
+  };
+
+  it("never finds a hidden note, by its title or its text", () => {
+    const notes = [
+      note,
+      { ...note, id: "n2", title: "Diary, november", hidden: true },
+      { ...note, id: "n3", title: "Diary, october", hidden: false },
+    ];
+    const items = findItemsFrom({ notes });
+    expect(ids(quickFind(items, "diary", ctx))).toEqual(["n1", "n3"]);
+    expect(ids(quickFind(items, "year page", ctx))).toEqual(["n1", "n3"]);
   });
 });

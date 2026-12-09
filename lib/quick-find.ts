@@ -315,6 +315,8 @@ export function findItemsFrom(data: {
     });
   }
   for (const n of data.notes ?? []) {
+    // A hidden note is never found; it shows only where its list is opened up.
+    if (n.hidden) continue;
     items.push({
       kind: "note",
       id: n.id,

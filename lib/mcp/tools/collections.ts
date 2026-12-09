@@ -317,7 +317,7 @@ export const listNotesTool = defineTool({
         `${rows.length} note${rows.length === 1 ? "" : "s"}:`,
         ...page.map((n) => {
           const preview = n.body.replace(/\s+/g, " ").slice(0, 120);
-          return `  ${n.id}  ${n.title || "(untitled)"}${n.pinned ? " [pinned]" : ""}${preview ? ` - ${preview}` : ""}`;
+          return `  ${n.id}  ${n.title || "(untitled)"}${n.pinned ? " [pinned]" : ""}${n.hidden ? " [hidden]" : ""}${preview ? ` - ${preview}` : ""}`;
         }),
       ].join("\n"),
       data: {
@@ -327,6 +327,7 @@ export const listNotesTool = defineTool({
           title: n.title,
           body: n.body,
           pinned: n.pinned,
+          hidden: Boolean(n.hidden),
           lifeArea: n.lifeArea,
           updatedAt: n.updatedAt,
         })),

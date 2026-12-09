@@ -82,6 +82,10 @@ handed back to the user to check.
   The thing leaves the screen on the click and a refused or lost save brings
   it back. Every list of that kind filters `gone` by its `removalKey`, and no
   `router.refresh()` follows: the action's `revalidatePath` redraws the page.
+- **A hidden note (`note.hidden`) is out of everything but its own list.**
+  `findItemsFrom` (both quick find passes), the assistant's snapshot and
+  `resolveScopeFor`, and the sidebar count skip it; the notes list shows it
+  only while its count is clicked open. A new reader of notes skips it too.
 - **An optimistic list takes a change, not a copy.**
   `useOptimistic(list, (list, change) => change(list))`, as in `TaskList`, so
   a tick survives the list under it moving. That list is a new array on every

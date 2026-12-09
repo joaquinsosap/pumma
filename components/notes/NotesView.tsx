@@ -9,6 +9,7 @@ import {
   useEffect,
   useLayoutEffect,
   useMemo,
+  useRef,
 } from "react";
 import { useAutosaveDraft } from "@/lib/use-autosave-draft";
 import { useSyncedDraft } from "@/lib/use-synced-draft";
@@ -26,7 +27,10 @@ import { updateSettingsAction } from "@/lib/actions/settings";
 import {
   ChevronLeft,
   ChevronRight,
+  Eye,
+  EyeOff,
   FolderClosed,
+  MoreHorizontal,
   Star,
 } from "@/components/icons";
 import {
@@ -42,6 +46,7 @@ import {
   deleteNoteAction,
   convertNoteToTask,
   setNoteColor,
+  setNoteHidden,
 } from "@/lib/actions/notes";
 import { NOTE_COLORS, noteColorName } from "@/lib/note-color";
 import { ColorSwatch } from "@/components/ui/color-swatch";
@@ -54,7 +59,11 @@ import { hrefWithLife, type LifeView } from "@/lib/life-area";
 import { isLifeTag } from "@/lib/life-area-sync";
 import { noteHref } from "@/lib/note-href";
 import { notePreview } from "@/lib/note-preview";
-import { Taggable } from "@/components/tags/TagMenuProvider";
+import {
+  Taggable,
+  useTagMenu,
+  type MenuAction,
+} from "@/components/tags/TagMenuProvider";
 import { removalKey, useRemoval } from "@/components/shell/RemovalProvider";
 import { FindButton } from "@/components/find/QuickFind";
 import { paint } from "@/lib/themes";
@@ -217,6 +226,13 @@ export function NotesView({
     Object.fromEntries(notes.map((n) => [n.id, n.pinned])),
     "notes",
   );
+  // A hide answers the click the same way: the note leaves at once, and a refused save brings it back.
+  const [hides, setHides] = useSyncedDraft<Record<string, boolean>>(
+    Object.fromEntries(notes.map((n) => [n.id, Boolean(n.hidden)])),
+    "notes",
+  );
+  // Hidden notes in sight, from a click on the count. Never kept, so every visit starts with them away.
+  const [showHidden, setShowHidden] = useState(false);
   // Less any a delete, or turning one into a task, has just taken away.
   const { gone } = useRemoval();
   const sorted = useMemo(
@@ -224,20 +240,40 @@ export function NotesView({
       sortNotes(
         notes
           .filter((n) => !gone.has(removalKey.note(n.id)))
-          .map((n) =>
-            (pins[n.id] ?? n.pinned) === n.pinned
+          .map((n) => {
+            const pinned = pins[n.id] ?? n.pinned;
+            const hidden = hides[n.id] ?? Boolean(n.hidden);
+            return pinned === n.pinned && hidden === Boolean(n.hidden)
               ? n
-              : { ...n, pinned: pins[n.id] },
-          ),
+              : { ...n, pinned, hidden };
+          }),
         sort,
         reversed,
       ),
-    [notes, pins, sort, reversed, gone],
+    [notes, pins, hides, sort, reversed, gone],
+  );
+  const hiddenCount = sorted.filter((n) => n.hidden).length;
+  const shownCount = sorted.length - hiddenCount;
+  // What the list, its folders and the folded strip show.
+  const listed = useMemo(
+    () => (showHidden ? sorted : sorted.filter((n) => !n.hidden)),
+    [sorted, showHidden],
   );
 
-  const selected = sorted.find((n) => n.id === openId) ?? sorted[0] ?? null;
+  // Nothing hidden is nothing to open, so the next hide leaves the list as it should.
+  useEffect(() => {
+    if (!hiddenCount) setShowHidden(false);
+  }, [hiddenCount]);
+
+  // A link can still open a hidden note; the list shows it only once opened up.
+  const selected = sorted.find((n) => n.id === openId) ?? listed[0] ?? null;
+  // What a hide reads when it lands. A card's menu holds the Hide it was drawn with, from before its right-click opened that note.
+  const now = useRef({ openId, listed, showHidden });
+  useLayoutEffect(() => {
+    now.current = { openId, listed, showHidden };
+  });
   // With no notes there is nothing to fold to: the list shows, so its count and sort stay in reach.
-  const showFolded = folded && sorted.length > 0;
+  const showFolded = folded && listed.length > 0;
   // Phone master-detail: the list, or the editor with a back link, never both.
   // Wider screens show both side by side.
   const explicit = Boolean(openId && sorted.some((n) => n.id === openId));
@@ -274,6 +310,42 @@ export function NotesView({
     });
   };
 
+  const setHidden = (note: Note, hidden: boolean) => {
+    const { openId: open, listed: shown, showHidden: showing } = now.current;
+    setHides((h) => ({ ...h, [note.id]: hidden }));
+    // Hiding the open note moves on to its neighbour, so the address stops pointing at it.
+    if (hidden && !showing && open === note.id) {
+      const at = shown.findIndex((n) => n.id === note.id);
+      const next = shown[at + 1] ?? shown[at - 1];
+      if (next) pickNote(next.id);
+      else {
+        setOpenId(null);
+        window.history.replaceState(null, "", hrefWithLife("/notes", lifeView));
+      }
+    }
+    startTransition(async () => {
+      const res = await trySave(
+        () => setNoteHidden(note.id, hidden),
+        () => setHides((h) => ({ ...h, [note.id]: !hidden })),
+      );
+      if (!res) return;
+      router.refresh();
+      if (hidden) {
+        // Hidden notes already in sight need no directions back to them.
+        toast.success(
+          showing
+            ? "Note hidden"
+            : "Note hidden. Click the notes count to see hidden notes.",
+          { action: { label: "UNDO", onClick: () => setHidden(note, false) } },
+        );
+      }
+    });
+  };
+  const hideAction = (n: Note): MenuAction =>
+    n.hidden
+      ? { label: "Show note", icon: <Eye />, onSelect: () => setHidden(n, false) }
+      : { label: "Hide note", icon: <EyeOff />, onSelect: () => setHidden(n, true) };
+
   // One card, the same in the plain list and inside a folder.
   const renderCard = (n: Note) => (
     <Taggable
@@ -282,12 +354,14 @@ export function NotesView({
       id={n.id}
       tagIds={n.tagIds}
       lifeArea={n.lifeArea}
+      actions={[hideAction(n)]}
       // No multi-select here, so a right-click simply opens the
       // note it lands on. Otherwise the menu would be about a note
       // while a different one sat highlighted beside it.
       onContextSelect={() => pickNote(n.id)}
       className={cn(
         "flex items-start gap-1 rounded-[10px] border p-3 hover:bg-hover",
+        n.hidden && "opacity-60",
         // The theme's hover fill beats an inline one, so a coloured card that is open leaves it out.
         selected?.id === n.id
           ? cn("border-faint2", !n.color && "bg-hover")
@@ -312,6 +386,12 @@ export function NotesView({
         onClick={(e) => openNote(e, n.id)}
       >
         <div className="flex items-center gap-1.5">
+          {n.hidden && (
+            <EyeOff
+              className="h-3.5 w-3.5 shrink-0 text-faint"
+              aria-label="Hidden"
+            />
+          )}
           <span className="flex-1 truncate text-[13.5px] font-bold">
             {n.title}
           </span>
@@ -386,7 +466,7 @@ export function NotesView({
               </button>
             </div>
             <div className="flex min-h-0 w-full flex-1 flex-col items-center gap-1.5 overflow-y-auto pb-2 pt-1 [scrollbar-width:none]">
-              {sorted.map((n) => {
+              {listed.map((n) => {
                 // One tag to tell notes apart by: the first that is not personal or work.
                 const tag = n.tagIds
                   .map((id) => tagMap.get(id))
@@ -404,6 +484,7 @@ export function NotesView({
                   aria-current={selected?.id === n.id ? "true" : undefined}
                   className={cn(
                     "relative flex h-7 w-7 shrink-0 cursor-pointer items-center justify-center rounded-[7px] border text-[11px] font-bold uppercase",
+                    n.hidden && "opacity-60",
                     // The open note's tile is solid. The theme redraws a button naming a border or surface colour, so its fill is inline.
                     selected?.id === n.id
                       ? "border-transparent text-background"
@@ -448,10 +529,28 @@ export function NotesView({
             )}
           >
           <div className="mb-2 flex h-8 shrink-0 items-center justify-between">
-            <span className="font-mono text-[10px] uppercase tracking-widest text-faint2">
-              {sorted.length} {sorted.length === 1 ? "note" : "notes"}
-            </span>
-            <div className="flex items-center gap-1.5">
+            {/* The way to hidden notes, made to look like the count it is: the toast after a hide says where it is.
+                Opened up, it counts the hidden ones; the header has no room for both numbers. */}
+            <button
+              type="button"
+              onClick={() => {
+                if (hiddenCount) setShowHidden((v) => !v);
+              }}
+              aria-pressed={showHidden}
+              className={cn(
+                "cursor-default whitespace-nowrap font-mono text-[10px] uppercase tracking-widest",
+                showHidden && hiddenCount > 0 ? "text-muted" : "text-faint2",
+              )}
+            >
+              {showHidden && hiddenCount > 0
+                ? `${hiddenCount} hidden`
+                : `${shownCount} ${shownCount === 1 ? "note" : "notes"}`}
+              <span className="sr-only">
+                {showHidden ? ", put hidden notes away" : ", show hidden notes"}
+              </span>
+            </button>
+            {/* Tighter in the 260 wide column, or a two-digit count pushes the fold arrow out. */}
+            <div className="flex items-center gap-1 lg:gap-1.5">
               {/* On, it is drawn solid and flat: the theme redraws a button naming a border or surface colour, so "on" drops both. */}
               <button
                 type="button"
@@ -504,14 +603,14 @@ export function NotesView({
             {grouped ? (
               <NoteGroups
                 mode={groupMode}
-                notes={sorted}
+                notes={listed}
                 tags={tags}
                 openNoteId={selected?.id ?? null}
                 renderNote={renderCard}
                 onModeChange={changeGroupMode}
               />
             ) : (
-              sorted.map(renderCard)
+              listed.map(renderCard)
             )}
           </div>
           </div>
@@ -537,6 +636,7 @@ export function NotesView({
               note={selected}
               onRefresh={() => router.refresh()}
               onTogglePin={(pinned) => togglePin(selected.id, pinned)}
+              actions={[hideAction(selected)]}
             />
           </div>
         )}
@@ -549,13 +649,17 @@ function NoteEditor({
   note,
   onRefresh,
   onTogglePin,
+  actions,
 }: {
   note: Note;
   /** Re-read from the server. For changes that alter the list, not the text. */
   onRefresh: () => void;
   onTogglePin: (pinned: boolean) => void;
+  /** Rows of the ⋯ menu above Delete: Hide or Show. */
+  actions: MenuAction[];
 }) {
   const [, startTransition] = useTransition();
+  const menu = useTagMenu();
 
   // The editor advertises "autosaves", so it must actually survive closing the
   // note or switching to another one mid-sentence, not just blur.
@@ -616,6 +720,12 @@ function NoteEditor({
         />
       )}
       <div className="flex items-center gap-2.5 border-b border-border2 px-5 py-4">
+        {note.hidden && (
+          <EyeOff
+            className="h-4 w-4 shrink-0 text-faint"
+            aria-label="Hidden note"
+          />
+        )}
         <EditableTitle
           value={title}
           onChange={setTitle}
@@ -651,6 +761,27 @@ function NoteEditor({
             )
           }
         />
+        {/* The note's menu, as a right-click on its card opens it, for a touch screen or anyone who did not know. */}
+        <button
+          type="button"
+          onClick={(e) => {
+            const r = e.currentTarget.getBoundingClientRect();
+            menu.open({
+              entity: "note",
+              id: note.id,
+              tagIds: note.tagIds,
+              lifeArea: note.lifeArea,
+              x: r.right - 200,
+              y: r.bottom + 4,
+              actions,
+            });
+          }}
+          title="More"
+          aria-label="More for this note"
+          className="shrink-0 rounded-md p-1 text-faint2 transition-colors hover:bg-hover hover:text-faint"
+        >
+          <MoreHorizontal className="h-[18px] w-[18px]" />
+        </button>
       </div>
       <textarea
         className="flex-1 resize-none border-none bg-transparent px-5 py-4 text-[14.5px] leading-relaxed text-ink outline-none"

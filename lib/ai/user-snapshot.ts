@@ -216,7 +216,8 @@ export async function buildUserSnapshot(
         createdAt: t.createdAt,
         completedAt: t.completedAt,
       })),
-      notes: notes.map((n) => ({
+      // A hidden note stays out of what the assistant reads, as it stays out of search.
+      notes: notes.filter((n) => !n.hidden).map((n) => ({
         id: n.id,
         title: n.title,
         lifeArea: n.lifeArea,

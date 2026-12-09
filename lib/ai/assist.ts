@@ -127,7 +127,8 @@ export async function resolveScopeFor(
     // "Goals under 50%" means the number on screen, which the stored one lags for goals following tags.
     goals: withLiveProgress(storedGoals, projects, habits, entries, tasks),
     projects,
-    notes,
+    // Changes the assistant drafts never reach a note you cannot see in the list.
+    notes: notes.filter((n) => !n.hidden),
   });
 }
 

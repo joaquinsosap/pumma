@@ -74,6 +74,13 @@ export type MenuSelection = {
   onThrough: () => void;
 };
 
+/** A row a surface adds to its own menu, above Delete: a note's Hide. */
+export type MenuAction = {
+  label: string;
+  icon: ReactNode;
+  onSelect: () => void;
+};
+
 /** What a bulk row in this menu will act on, and how to say so. */
 const PRIORITIES: { value: "low" | "med" | "high"; label: string; ink: string }[] =
   [
@@ -92,6 +99,7 @@ type TagTarget = {
   x: number;
   y: number;
   selection?: MenuSelection;
+  actions?: MenuAction[];
 };
 
 type TagMenuContextValue = {
@@ -697,6 +705,21 @@ export function TagMenuProvider({
               )}
             </div>
             <div className="mt-1 border-t border-border2 pt-1">
+              {menu.actions?.map((action) => (
+                <button
+                  key={action.label}
+                  type="button"
+                  disabled={pending}
+                  onClick={() => {
+                    close();
+                    action.onSelect();
+                  }}
+                  className="flex w-full items-center gap-2 rounded-md px-2 py-1.5 text-left text-[12px] text-ink transition-colors hover:bg-hover disabled:opacity-50 [&_svg]:h-3.5 [&_svg]:w-3.5 [&_svg]:shrink-0 [&_svg]:text-muted"
+                >
+                  {action.icon}
+                  {action.label}
+                </button>
+              ))}
               <button
                 type="button"
                 disabled={pending}
@@ -725,6 +748,7 @@ export function Taggable({
   onClick,
   selection,
   onContextSelect,
+  actions,
 }: {
   entity: TaggableEntity;
   id: string;
@@ -747,6 +771,8 @@ export function Taggable({
    * probably about to do anyway.
    */
   onContextSelect?: () => void;
+  /** Rows of this surface's own, drawn above Delete. */
+  actions?: MenuAction[];
 }) {
   const { open, activeId } = useTagMenu();
   // Lighter than a real selection on purpose: this is "the menu is about to
@@ -768,7 +794,7 @@ export function Taggable({
 
   const openAt = (x: number, y: number) => {
     onContextSelect?.();
-    open({ entity, id, tagIds, lifeArea, x, y, selection });
+    open({ entity, id, tagIds, lifeArea, x, y, selection, actions });
   };
 
   return (

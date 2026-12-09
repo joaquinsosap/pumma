@@ -176,7 +176,7 @@ function shellFromCore(
     timezone,
     counts: {
       openTasks: openTaskCount(tasks),
-      notes: notes.length,
+      notes: notes.filter((n) => !n.hidden).length,
       habits: habits.length,
       goals: goals.length,
       projects: projects.length,

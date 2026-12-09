@@ -77,6 +77,27 @@ export async function toggleNotePin(
   return { ok: true };
 }
 
+/** Takes a note out of the list and search, or puts it back. */
+export async function setNoteHidden(
+  id: string,
+  hidden: boolean,
+): Promise<ActionResult> {
+  const parsed = entityId.safeParse(id);
+  const want = z.boolean().safeParse(hidden);
+  if (!parsed.success || !want.success) {
+    return { ok: false, error: "Invalid input" };
+  }
+  const userId = await requireUserId();
+  const note = await getNote(userId, parsed.data);
+  if (!note) return { ok: false, error: "Not found" };
+  // Not an edit to what the note says, so "last edited" stays where it was.
+  if (Boolean(note.hidden) !== want.data) {
+    await updateNote(userId, parsed.data, { hidden: want.data });
+  }
+  revalidatePath("/", "layout");
+  return { ok: true };
+}
+
 /** Gives a note one of the palette colours, or takes its colour off with null. */
 export async function setNoteColor(
   id: string,
