@@ -78,6 +78,10 @@ handed back to the user to check.
   connection reaches the error screen. `useLostConnectionRecovery` puts the
   page straight back, but what was typed in it is gone. Anything that asks in
   the background catches its own failure, so it never shows "Could not save".
+- **A delete goes through `useRemoval`** (`components/shell/RemovalProvider.tsx`).
+  The thing leaves the screen on the click and a refused or lost save brings
+  it back. Every list of that kind filters `gone` by its `removalKey`, and no
+  `router.refresh()` follows: the action's `revalidatePath` redraws the page.
 - **An optimistic list takes a change, not a copy.**
   `useOptimistic(list, (list, change) => change(list))`, as in `TaskList`, so
   a tick survives the list under it moving. That list is a new array on every

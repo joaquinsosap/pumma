@@ -3,8 +3,7 @@ import { DeleteButton } from "@/components/ui/delete-button";
 import { ALL_DAY_LABEL, isLinked, type AgendaEntry } from "@/lib/linked-agenda";
 import { Link2 } from "@/components/icons";
 
-import { useEffect, useMemo, useRef, useState, useTransition } from "react";
-import { useRouter } from "next/navigation";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { useQueryState, parseAsInteger } from "nuqs";
 import { Repeat } from "@/components/icons";
 import type { AgendaItem, Task, HabitEntry } from "@/lib/schemas";
@@ -31,8 +30,12 @@ import type { Tag } from "@/lib/schemas";
 import { Topbar } from "@/components/shell/Topbar";
 import { useLifeView } from "@/components/shell/LifeAreaToggle";
 import { cn } from "@/lib/utils";
-import { trySave } from "@/lib/try-save";
 import { useTimezone } from "@/components/shell/TimeZoneProvider";
+import {
+  meetingGone,
+  removalKey,
+  useRemoval,
+} from "@/components/shell/RemovalProvider";
 import { ChevronLeft, ChevronRight } from "@/components/icons";
 import { paint } from "@/lib/themes";
 
@@ -73,22 +76,22 @@ export function CalendarView({
   lifeSpanYears,
 }: Props) {
   const [life] = useLifeView();
-  const router = useRouter();
-  const [, startTransition] = useTransition();
+  const { gone, remove } = useRemoval();
   const timeZone = useTimezone();
   // Expand repeat rules so a weekly standup lands on every matching day.
   // Reads withBodies, defined below with the day it depends on: this is only
   // ever called from the JSX, by which point every const here is initialised.
+  // Less any a delete has just taken off that day.
   const meetingsFor = (day: string) =>
-    meetingsOnDay(withBodies, day).map((o) => o.item);
+    meetingsOnDay(withBodies, day)
+      .filter((o) => !meetingGone(gone, o.item.id, day))
+      .map((o) => o.item);
   // Removing from a day removes just that occurrence of a repeating meeting.
+  // Gone from the day at once; the action redraws the page with its answer.
   const deleteMeeting = (id: string, date: string) => {
-    startTransition(async () => {
-      const res = await trySave(() =>
-        deleteMeetingAction({ id, scope: "occurrence", date }),
-      );
-      if (res) router.refresh();
-    });
+    remove(removalKey.meeting(id, date), () =>
+      deleteMeetingAction({ id, scope: "occurrence", date }),
+    );
   };
   const [editingMeeting, setEditingMeeting] = useState<AgendaItem | null>(null);
   const td = iso(new Date(), timeZone);

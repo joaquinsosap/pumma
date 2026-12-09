@@ -46,6 +46,7 @@ import {
 import type { WeekStart } from "@/lib/date";
 import { useAutosaveDraft } from "@/lib/use-autosave-draft";
 import { trySave } from "@/lib/try-save";
+import { removalKey, useRemoval } from "@/components/shell/RemovalProvider";
 import { useSyncedDraft } from "@/lib/use-synced-draft";
 import { EntityTagRow } from "@/components/tags/EntityTagRow";
 import { paint } from "@/lib/themes";
@@ -82,6 +83,7 @@ export function GoalDetailPanel({
   onClose,
 }: Props) {
   const router = useRouter();
+  const { remove } = useRemoval();
   const confirm = useConfirm();
   const bodyRef = useRef<HTMLDivElement>(null);
   const [, startTransition] = useTransition();
@@ -219,13 +221,14 @@ export function GoalDetailPanel({
     });
     if (!ok) return;
 
-    startTransition(async () => {
-      const res = await trySave(() => deleteGoalAction(goal.id));
-      if (!res) return;
-      toast.success("Goal deleted");
-      onClose();
-      router.refresh();
-    });
+    // The panel closes and the goal leaves the board at once; a refused or
+    // lost delete brings it back.
+    onClose();
+    remove(
+      removalKey.goal(goal.id),
+      () => deleteGoalAction(goal.id),
+      () => toast.success("Goal deleted"),
+    );
   };
 
   const categoryColor =

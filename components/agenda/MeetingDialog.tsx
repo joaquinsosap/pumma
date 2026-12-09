@@ -21,6 +21,7 @@ import type { AgendaItem, Recurrence } from "@/lib/schemas";
 import { lifeAreaForCreate, type LifeView } from "@/lib/life-area";
 import { cn } from "@/lib/utils";
 import { trySave } from "@/lib/try-save";
+import { removalKey, useRemoval } from "@/components/shell/RemovalProvider";
 
 const DURATIONS = [15, 30, 45, 60, 90, 120] as const;
 const FREQS = [
@@ -71,6 +72,7 @@ export function MeetingDialog({
 }) {
   const editing = Boolean(meeting);
   const [pending, startTransition] = useTransition();
+  const { remove: removeNow } = useRemoval();
 
   const [title, setTitle] = useState("");
   const [date, setDate] = useState(defaultDate);
@@ -163,22 +165,20 @@ export function MeetingDialog({
     });
   };
 
+  // The window closes and the meeting leaves the agenda at once; the toast
+  // follows the server's yes, and a no brings the meeting back.
   const remove = (scope: "occurrence" | "series") => {
     if (!meeting) return;
-    startTransition(async () => {
-      const res = await trySave(() =>
-        deleteMeetingAction({
-          id: meeting.id,
-          scope,
-          date: occurrenceDate ?? meeting.date ?? undefined,
-        }),
-      );
-      if (!res) return;
-      toast.success(
-        scope === "series" ? "Meeting deleted" : "Occurrence removed",
-      );
-      onOpenChange(false);
-    });
+    const day = occurrenceDate ?? meeting.date ?? undefined;
+    removeNow(
+      removalKey.meeting(meeting.id, scope === "series" ? undefined : day),
+      () => deleteMeetingAction({ id: meeting.id, scope, date: day }),
+      () =>
+        toast.success(
+          scope === "series" ? "Meeting deleted" : "Occurrence removed",
+        ),
+    );
+    onOpenChange(false);
   };
 
   const repeats = freq !== "none";

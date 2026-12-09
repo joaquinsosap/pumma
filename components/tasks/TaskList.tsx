@@ -4,6 +4,7 @@ import Link from "next/link";
 import {
   useEffect,
   useLayoutEffect,
+  useMemo,
   useOptimistic,
   useRef,
   useState,
@@ -42,6 +43,7 @@ import { taskDetailHref } from "@/lib/task-links";
 import type { LifeView } from "@/lib/life-area";
 import { iso } from "@/lib/date";
 import { useTimezone } from "@/components/shell/TimeZoneProvider";
+import { removalKey, useRemoval } from "@/components/shell/RemovalProvider";
 import {
   CALENDAR_PRIO,
   calendarPrioBg,
@@ -258,9 +260,16 @@ export function TaskList({
   selection,
 }: Props) {
   const router = useRouter();
+  // Less any a delete elsewhere (the right-click menu, a bulk delete) has just taken off.
+  const { gone } = useRemoval();
+  const kept = useMemo(
+    () =>
+      gone.size ? tasks.filter((t) => !gone.has(removalKey.task(t.id))) : tasks,
+    [tasks, gone],
+  );
   // A change, not a copy of the list: when the list under it moves while a save is out (a filter, another save's page), the change is made again on the new one.
   const [optimistic, setOptimistic] = useOptimistic(
-    tasks,
+    kept,
     (list: Task[], change: (list: Task[]) => Task[]) => change(list),
   );
   const [, startTransition] = useTransition();

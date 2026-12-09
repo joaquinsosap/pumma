@@ -85,6 +85,7 @@ import { InstallCard } from "@/components/pwa/InstallCard";
 import { DEFAULT_NOTIFICATION_SETTINGS } from "@/lib/notifications";
 import { cn } from "@/lib/utils";
 import { trySave } from "@/lib/try-save";
+import { removalKey, useRemoval } from "@/components/shell/RemovalProvider";
 import {
   SettingsGroupBlock,
   SettingsNav,
@@ -323,8 +324,15 @@ export function SettingsView({
   };
 
   const countsMap = new Map(Object.entries(tagCounts));
+  // Less any a delete has just taken off.
+  const { gone: removed } = useRemoval();
   const sortedTags = (() => {
-    const base = sortTags(tags, tagSort, countsMap, tagReversed);
+    const base = sortTags(
+      tags.filter((t) => !removed.has(removalKey.tag(t.id))),
+      tagSort,
+      countsMap,
+      tagReversed,
+    );
     if (tagSort !== "custom" || !draggedIds) return base;
     const rank = new Map(draggedIds.map((id, i) => [id, i]));
     return [...base].sort(
@@ -1227,6 +1235,7 @@ function SortableTagRow({ tag }: { tag: Tag }) {
 function TagRow({ tag, handle }: { tag: Tag; handle?: ReactNode }) {
   const blocked = tagDeleteBlock(tag);
   const [, startTransition] = useTransition();
+  const { remove } = useRemoval();
   const confirm = useConfirm();
   const [draft, setDraft, flushName, cancelName] = useAutosaveDraft(
     tag.name,
@@ -1254,10 +1263,12 @@ function TagRow({ tag, handle }: { tag: Tag; handle?: ReactNode }) {
       destructive: true,
     });
     if (!ok) return;
-    startTransition(async () => {
-      const res = await trySave(() => deleteTagAction(tag.id));
-      if (res) toast.success("Tag deleted");
-    });
+    // Gone from the list at once; a refused or lost delete brings it back.
+    remove(
+      removalKey.tag(tag.id),
+      () => deleteTagAction(tag.id),
+      () => toast.success("Tag deleted"),
+    );
   };
 
   return (

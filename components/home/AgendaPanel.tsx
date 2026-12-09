@@ -2,8 +2,7 @@
 import { DeleteButton } from "@/components/ui/delete-button";
 
 import Link from "next/link";
-import { useMemo, useState, useTransition } from "react";
-import { useRouter } from "next/navigation";
+import { useMemo, useState } from "react";
 import { useQueryState } from "nuqs";
 import { useMeetingBodies } from "@/components/agenda/useMeetingBodies";
 import { Link2, Repeat } from "@/components/icons";
@@ -30,9 +29,13 @@ import { SyncCalendarsButton } from "@/components/agenda/SyncCalendarsButton";
 import { cn } from "@/lib/utils";
 import { hrefWithLife, type LifeView } from "@/lib/life-area";
 import { taskDetailHref } from "@/lib/task-links";
-import { trySave } from "@/lib/try-save";
 import { Taggable } from "@/components/tags/TagMenuProvider";
 import { useTimezone } from "@/components/shell/TimeZoneProvider";
+import {
+  meetingGone,
+  removalKey,
+  useRemoval,
+} from "@/components/shell/RemovalProvider";
 import { paint } from "@/lib/themes";
 
 const PRIO_COLOR = {
@@ -137,8 +140,7 @@ export function AgendaPanel({
   lifeView,
   weekStart = "mon",
 }: Props) {
-  const router = useRouter();
-  const [, startTransition] = useTransition();
+  const { gone, remove } = useRemoval();
   const timeZone = useTimezone();
   const td = iso(new Date(), timeZone);
   const [selectedDay, setSelectedDay] = useQueryState("day", {
@@ -159,7 +161,11 @@ export function AgendaPanel({
 
   // Meetings are expanded from their repeat rules, so a weekly standup shows
   // up on every matching day without a row per occurrence in the database.
-  const occurrencesFor = (day: string) => meetingsOnDay(withBodies, day);
+  // Less any a delete has just taken off that day.
+  const occurrencesFor = (day: string) =>
+    meetingsOnDay(withBodies, day).filter(
+      (o) => !meetingGone(gone, o.item.id, day),
+    );
   const agendaFor = (day: string) => occurrencesFor(day).map((o) => o.item);
 
   // Editing/removing always targets the clicked DAY, so "delete this one" on a
@@ -169,13 +175,11 @@ export function AgendaPanel({
     date: string;
   } | null>(null);
 
+  // Gone from the day at once; the action redraws the page with its answer.
   const deleteOccurrence = (id: string, date: string) => {
-    startTransition(async () => {
-      const res = await trySave(() =>
-        deleteMeetingAction({ id, scope: "occurrence", date }),
-      );
-      if (res) router.refresh();
-    });
+    remove(removalKey.meeting(id, date), () =>
+      deleteMeetingAction({ id, scope: "occurrence", date }),
+    );
   };
   const week = weekDates(new Date(), weekStart, timeZone);
   const letters = dowLetters(weekStart);
@@ -194,7 +198,9 @@ export function AgendaPanel({
         .toUpperCase();
 
   const dayTasks = tasks.filter(
-    (t) => (t.due ?? "").slice(0, 10) === selectedDay,
+    (t) =>
+      (t.due ?? "").slice(0, 10) === selectedDay &&
+      !gone.has(removalKey.task(t.id)),
   );
 
   return (

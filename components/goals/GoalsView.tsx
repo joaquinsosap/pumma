@@ -44,6 +44,7 @@ import { updateGoalsLayoutAction } from "@/lib/actions/goals";
 import { goalHasLinks } from "@/lib/goal-sync";
 import { Topbar } from "@/components/shell/Topbar";
 import { GoalDetailPanel } from "@/components/goals/GoalDetailPanel";
+import { removalKey, useRemoval } from "@/components/shell/RemovalProvider";
 import { useIsDesktop } from "@/lib/use-media-query";
 import { BottomSheet } from "@/components/ui/bottom-sheet";
 import type { GoalCategory } from "@/lib/types";
@@ -121,7 +122,14 @@ export function GoalsView({
   const [, startTransition] = useTransition();
   const [goalId, setGoalId] = useQueryState("goal", parseAsString);
   const isDesktop = useIsDesktop();
-  const serverLayout = useMemo(() => groupByCategory(goals), [goals]);
+  // Less any a delete has just taken off.
+  const { gone } = useRemoval();
+  const listed = useMemo(
+    () =>
+      gone.size ? goals.filter((g) => !gone.has(removalKey.goal(g.id))) : goals,
+    [goals, gone],
+  );
+  const serverLayout = useMemo(() => groupByCategory(listed), [listed]);
   const [items, setItems] = useState<ItemsByCategory>(() => serverLayout);
   const [activeId, setActiveId] = useState<UniqueIdentifier | null>(null);
   const [dragReady, setDragReady] = useState(false);

@@ -25,6 +25,7 @@ import {
   setFolderTagsAction,
 } from "@/lib/actions/note-folders";
 import { trySave } from "@/lib/try-save";
+import { removalKey, useRemoval } from "@/components/shell/RemovalProvider";
 import { paint } from "@/lib/themes";
 import { tagBg } from "@/lib/parse";
 import { isLifeTag } from "@/lib/life-area-sync";
@@ -241,26 +242,38 @@ export function NoteGroups({
   onModeChange,
 }: Props) {
   const [pending, startTransition] = useTransition();
-  const folders = useMemo(() => foldersOf(tags), [tags]);
+  // A folder just removed lets go of its tags at once, so its notes show as
+  // not in a folder while the server catches up.
+  const { gone, remove: removeNow } = useRemoval();
+  const shownTags = useMemo(
+    () =>
+      tags.map((t) =>
+        t.folder && gone.has(removalKey.folder(folderKey(t.folder)))
+          ? { ...t, folder: null }
+          : t,
+      ),
+    [tags, gone],
+  );
+  const folders = useMemo(() => foldersOf(shownTags), [shownTags]);
 
   const groups: Group[] = useMemo(
     () =>
       mode === "tag"
-        ? noteTagGroups(notes, tags).map((g) => ({
+        ? noteTagGroups(notes, shownTags).map((g) => ({
             key: g.key,
             label: g.tag ? g.tag.name : "No tag",
             color: g.tag?.color ?? null,
             notes: g.notes,
             tag: g.tag ?? undefined,
           }))
-        : noteFolderGroups(notes, tags).map((g) => ({
+        : noteFolderGroups(notes, shownTags).map((g) => ({
             key: g.key,
             label: g.folder ? g.folder.name : "Not in a folder",
             color: g.folder?.tags[0]?.color ?? null,
             notes: g.notes,
             folder: g.folder ?? undefined,
           })),
-    [mode, notes, tags],
+    [mode, notes, shownTags],
   );
 
   // Which groups are open, per way of grouping, kept on this device.
@@ -402,24 +415,26 @@ export function NoteGroups({
     });
   };
 
-  const remove = (folder: Folder<Tag>) =>
-    startTransition(async () => {
-      openMenu(null);
-      const before = folder.tags.map((t) => t.id);
-      const res = await trySave(() => removeFolderAction(folder.name));
-      if (!res?.ok) return;
-      toast.success(`Folder ${folder.name} removed, its notes stay`, {
-        action: {
-          label: "Undo",
-          onClick: () =>
-            startTransition(async () => {
-              await trySave(() =>
-                putTagsInFolderAction({ name: folder.name, tagIds: before }),
-              );
-            }),
-        },
-      });
-    });
+  const remove = (folder: Folder<Tag>) => {
+    openMenu(null);
+    const before = folder.tags.map((t) => t.id);
+    removeNow(
+      removalKey.folder(folder.key),
+      () => removeFolderAction(folder.name),
+      () =>
+        toast.success(`Folder ${folder.name} removed, its notes stay`, {
+          action: {
+            label: "Undo",
+            onClick: () =>
+              startTransition(async () => {
+                await trySave(() =>
+                  putTagsInFolderAction({ name: folder.name, tagIds: before }),
+                );
+              }),
+          },
+        }),
+    );
+  };
 
   const create = () => {
     const name = newName.trim();

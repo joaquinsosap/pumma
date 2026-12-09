@@ -34,6 +34,7 @@ import {
   undoDeleteTask,
 } from "@/lib/actions/tasks";
 import { deleteNoteAction } from "@/lib/actions/notes";
+import { removalKey, useRemoval } from "@/components/shell/RemovalProvider";
 import { addTagAction } from "@/lib/actions/settings";
 import { addDays, iso } from "@/lib/date";
 import { tagsByUsage } from "@/lib/metrics";
@@ -135,6 +136,7 @@ export function TagMenuProvider({
   children: ReactNode;
 }) {
   const router = useRouter();
+  const { remove } = useRemoval();
   const menuRef = useRef<HTMLDivElement>(null);
   const dirtyRef = useRef(false);
   const [menu, setMenu] = useState<TagTarget | null>(null);
@@ -319,36 +321,46 @@ export function TagMenuProvider({
     if (moved) close();
   };
 
-  const handleDelete = async () => {
+  // The menu closes and the row leaves its list at once; the toast, with UNDO
+  // for a task, follows the server's yes, and a no brings the row back.
+  const handleDelete = () => {
     if (!menu || pending) return;
-    setPending(true);
-    const res = await trySave(() =>
-      menu.entity === "task"
-        ? deleteTaskAction(menu.id)
-        : deleteNoteAction(menu.id),
-    );
-    setPending(false);
-    if (!res?.ok) return;
-    const label = menu.entity === "task" ? "Task deleted" : "Note deleted";
-    // JSON, not the object: undoDeleteTask parses a string, and handing it the
-    // raw snapshot made UNDO fail silently.
-    const undoSnapshot =
-      menu.entity === "task" && res.undo
-        ? JSON.stringify(res.undo.snapshot)
-        : undefined;
+    const { entity, id } = menu;
+    // Only tasks and notes open this menu.
+    if (entity !== "task" && entity !== "note") return;
     close();
-    toast.success(label, {
-      action: undoSnapshot
-        ? {
-            label: "UNDO",
-            onClick: async () => {
-              const undone = await trySave(() => undoDeleteTask(undoSnapshot));
-              if (undone) router.refresh();
-            },
-          }
-        : undefined,
-    });
-    router.refresh();
+    if (entity === "note") {
+      remove(
+        removalKey.note(id),
+        () => deleteNoteAction(id),
+        () => toast.success("Note deleted"),
+      );
+      return;
+    }
+    remove(
+      removalKey.task(id),
+      () => deleteTaskAction(id),
+      (res) => {
+        // JSON, not the object: undoDeleteTask parses a string, and handing it
+        // the raw snapshot made UNDO fail silently.
+        const undoSnapshot = res.undo
+          ? JSON.stringify(res.undo.snapshot)
+          : undefined;
+        toast.success("Task deleted", {
+          action: undoSnapshot
+            ? {
+                label: "UNDO",
+                onClick: async () => {
+                  const undone = await trySave(() =>
+                    undoDeleteTask(undoSnapshot),
+                  );
+                  if (undone) router.refresh();
+                },
+              }
+            : undefined,
+        });
+      },
+    );
   };
 
   // Typed names go through toggle, like a click, so a selection gets the tag too.

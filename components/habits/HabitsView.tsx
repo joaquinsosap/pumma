@@ -59,6 +59,7 @@ import {
 import { Switch } from "@/components/ui/switch";
 import { EditableTitle } from "@/components/ui/editable-title";
 import { trySave } from "@/lib/try-save";
+import { removalKey, useRemoval } from "@/components/shell/RemovalProvider";
 import { useAutosaveDraft } from "@/lib/use-autosave-draft";
 import { cn } from "@/lib/utils";
 import { useTimezone } from "@/components/shell/TimeZoneProvider";
@@ -94,15 +95,18 @@ export function HabitsView({
   // by a stale local list.
   const [dragOrder, setDragOrder] = useState<string[] | null>(null);
   useEffect(() => setDragOrder(null), [habits]);
+  // Less any a delete has just taken off.
+  const { gone, remove } = useRemoval();
   const ordered = useMemo(() => {
-    if (!dragOrder) return habits;
+    const keep = (h: Habit) => !gone.has(removalKey.habit(h.id));
+    if (!dragOrder) return habits.filter(keep);
     const byId = new Map(habits.map((h) => [h.id, h]));
     const moved = dragOrder
       .map((id) => byId.get(id))
       .filter(Boolean) as typeof habits;
     // Anything the local order does not know about keeps its server place.
-    return moved.length === habits.length ? moved : habits;
-  }, [habits, dragOrder]);
+    return (moved.length === habits.length ? moved : habits).filter(keep);
+  }, [habits, dragOrder, gone]);
 
   const sensors = useSensors(
     // 6px before a drag starts, so clicking a checkbox inside a card is
@@ -147,10 +151,12 @@ export function HabitsView({
       destructive: true,
     });
     if (!ok) return;
-    startTransition(async () => {
-      const res = await trySave(() => deleteHabitAction(h.id));
-      if (res) toast.success("Habit deleted");
-    });
+    // Gone from the list at once; a refused or lost delete brings it back.
+    remove(
+      removalKey.habit(h.id),
+      () => deleteHabitAction(h.id),
+      () => toast.success("Habit deleted"),
+    );
   };
   const td = iso(new Date(), timeZone);
 

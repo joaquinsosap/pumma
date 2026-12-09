@@ -11,6 +11,7 @@ import type { SelectionController } from "@/lib/use-task-selection";
 import { carryoverSpanLabel } from "@/lib/carryover";
 import { iso } from "@/lib/date";
 import { useTimezone } from "@/components/shell/TimeZoneProvider";
+import { removalKey, useRemoval } from "@/components/shell/RemovalProvider";
 import { cn } from "@/lib/utils";
 
 type Props = {
@@ -28,7 +29,7 @@ type Props = {
 };
 
 export function CarryoverSection({
-  tasks,
+  tasks: given,
   variant = "page",
   tags = [],
   href,
@@ -41,6 +42,9 @@ export function CarryoverSection({
   selection,
 }: Props) {
   const [open, setOpen] = useState(defaultOpen);
+  // Less any a delete (the right-click menu, a bulk delete) has just taken off.
+  const { gone } = useRemoval();
+  const tasks = given.filter((t) => !gone.has(removalKey.task(t.id)));
   const collapsible = variant === "agenda";
   const timeZone = useTimezone();
   const today = iso(new Date(), timeZone);

@@ -53,6 +53,7 @@ import { TicketChip } from "@/components/tasks/TicketChip";
 import { useJiraStatusMap, useSendToJira } from "@/components/tasks/JiraLinkProvider";
 import { statusLockLine } from "@/lib/jira/status-lock";
 import { paint } from "@/lib/themes";
+import { removalKey, useRemoval } from "@/components/shell/RemovalProvider";
 
 export type ColumnId = "todo" | "doing" | "done";
 
@@ -285,6 +286,19 @@ export function KanbanBoard({
   );
   const { setDragActive } = useTagMenu();
   const tagMap = useMemo(() => new Map(tags.map((t) => [t.id, t])), [tags]);
+  // What is drawn: the board less a card a delete has taken off or the server's copy no longer has.
+  const { gone } = useRemoval();
+  const shown = useMemo<ItemsByColumn>(() => {
+    const ids = new Set(tasks.map((t) => t.id));
+    const keep = (t: Task) => ids.has(t.id) && !gone.has(removalKey.task(t.id));
+    if ([...items.todo, ...items.doing, ...items.done].every(keep))
+      return items;
+    return {
+      todo: items.todo.filter(keep),
+      doing: items.doing.filter(keep),
+      done: items.done.filter(keep),
+    };
+  }, [items, gone, tasks]);
   // The board as the drag found it, put back when a drop changes nothing here.
   const startRef = useRef<ItemsByColumn | null>(null);
   const putBack = () => {
@@ -380,8 +394,10 @@ export function KanbanBoard({
     suppressClickRef.current = true;
     setDragActive(true);
     setActiveId(event.active.id);
-    startRef.current = itemsRef.current;
-    landedRef.current = findContainer(event.active.id, itemsRef.current) ?? null;
+    // The drag works on what is drawn, so a card a delete took off is out of it.
+    if (shown !== items) setBoard(shown);
+    startRef.current = shown;
+    landedRef.current = findContainer(event.active.id, shown) ?? null;
     fromRef.current = landedRef.current;
     reorderedRef.current = false;
   };
@@ -576,7 +592,7 @@ export function KanbanBoard({
 
   const columnBody = (col: (typeof COLS)[number]) => (
     <>
-      {items[col.key].map((task) => (
+      {shown[col.key].map((task) => (
         <KanbanCardShell
           key={task.id}
           task={task}
@@ -585,7 +601,7 @@ export function KanbanBoard({
           selection={selection}
         />
       ))}
-      {items[col.key].length === 0 ? (
+      {shown[col.key].length === 0 ? (
         <div className="flex flex-1 items-center justify-center rounded-lg border border-dashed border-border2 px-4 py-8 text-center text-[11px] leading-relaxed text-faint">
           {col.key === "todo"
             ? "Nothing to do. Capture a task with +"
@@ -609,7 +625,7 @@ export function KanbanBoard({
               key={col.key}
               label={col.label}
               color={col.color}
-              count={items[col.key].length}
+              count={shown[col.key].length}
             >
               {columnBody(col)}
             </KanbanColumnStatic>
@@ -640,14 +656,14 @@ export function KanbanBoard({
             id={col.key}
             label={col.label}
             color={col.color}
-            count={items[col.key].length}
+            count={shown[col.key].length}
             isDragging={activeId !== null}
           >
             <SortableContext
-              items={items[col.key].map((t) => t.id)}
+              items={shown[col.key].map((t) => t.id)}
               strategy={verticalListSortingStrategy}
             >
-              {items[col.key].map((task) => (
+              {shown[col.key].map((task) => (
                 <KanbanCard
                   key={task.id}
                   task={task}
@@ -656,7 +672,7 @@ export function KanbanBoard({
                   selection={selection}
                 />
               ))}
-              {items[col.key].length === 0 ? (
+              {shown[col.key].length === 0 ? (
                 <div className="flex flex-1 items-center justify-center rounded-lg border border-dashed border-border2 px-4 py-8 text-center text-[11px] leading-relaxed text-faint">
                   {col.key === "todo"
                     ? "Nothing to do. Capture a task with +"

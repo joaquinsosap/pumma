@@ -55,6 +55,7 @@ import { isLifeTag } from "@/lib/life-area-sync";
 import { noteHref } from "@/lib/note-href";
 import { notePreview } from "@/lib/note-preview";
 import { Taggable } from "@/components/tags/TagMenuProvider";
+import { removalKey, useRemoval } from "@/components/shell/RemovalProvider";
 import { FindButton } from "@/components/find/QuickFind";
 import { paint } from "@/lib/themes";
 
@@ -216,18 +217,22 @@ export function NotesView({
     Object.fromEntries(notes.map((n) => [n.id, n.pinned])),
     "notes",
   );
+  // Less any a delete, or turning one into a task, has just taken away.
+  const { gone } = useRemoval();
   const sorted = useMemo(
     () =>
       sortNotes(
-        notes.map((n) =>
-          (pins[n.id] ?? n.pinned) === n.pinned
-            ? n
-            : { ...n, pinned: pins[n.id] },
-        ),
+        notes
+          .filter((n) => !gone.has(removalKey.note(n.id)))
+          .map((n) =>
+            (pins[n.id] ?? n.pinned) === n.pinned
+              ? n
+              : { ...n, pinned: pins[n.id] },
+          ),
         sort,
         reversed,
       ),
-    [notes, pins, sort, reversed],
+    [notes, pins, sort, reversed, gone],
   );
 
   const selected = sorted.find((n) => n.id === openId) ?? sorted[0] ?? null;
@@ -563,7 +568,7 @@ function NoteEditor({
     ),
     { required: true },
   );
-  const [body, setBody, flushBody] = useAutosaveDraft(
+  const [body, setBody, flushBody, cancelBody] = useAutosaveDraft(
     note.body,
     note.id,
     useCallback(
@@ -577,6 +582,19 @@ function NoteEditor({
     note.color ?? null,
     note.id,
   );
+
+  // Deleting the note, or turning it into a task: it leaves the list and the
+  // editor at once. Typing not yet saved is dropped first, or the editor
+  // closing would send it to a note that is on its way out.
+  const { remove } = useRemoval();
+  const leave = (
+    save: () => Promise<{ ok: boolean; error?: string }>,
+    after: () => void,
+  ) => {
+    cancelTitle();
+    cancelBody();
+    remove(removalKey.note(note.id), save, after);
+  };
   const pickColor = (picked: string) => {
     const next = color === picked ? null : picked;
     setColor(next);
@@ -618,12 +636,10 @@ function NoteEditor({
           type="button"
           className="rounded-md border border-tasks/40 bg-tasks/10 px-2.5 py-1 font-mono text-[11px] font-semibold text-tasks/80"
           onClick={() =>
-            startTransition(async () => {
-              const res = await trySave(() => convertNoteToTask(note.id));
-              if (!res) return;
-              toast.success("Converted to task");
-              onRefresh();
-            })
+            leave(
+              () => convertNoteToTask(note.id),
+              () => toast.success("Converted to task"),
+            )
           }
         >
           → Task
@@ -631,12 +647,10 @@ function NoteEditor({
         <DeleteButton
           label="Delete note"
           onClick={() =>
-            startTransition(async () => {
-              const res = await trySave(() => deleteNoteAction(note.id));
-              if (!res) return;
-              toast.success("Note deleted");
-              onRefresh();
-            })
+            leave(
+              () => deleteNoteAction(note.id),
+              () => toast.success("Note deleted"),
+            )
           }
         />
       </div>

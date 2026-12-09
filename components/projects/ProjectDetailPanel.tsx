@@ -17,6 +17,7 @@ import { PROJECT_COLOR_NAMES, PROJECT_COLORS } from "@/lib/project-colors";
 import { useSyncedDraft } from "@/lib/use-synced-draft";
 import { useAutosaveDraft } from "@/lib/use-autosave-draft";
 import { trySave } from "@/lib/try-save";
+import { removalKey, useRemoval } from "@/components/shell/RemovalProvider";
 import { useConfirm } from "@/components/ui/confirm-dialog";
 import {
   Dialog,
@@ -45,6 +46,7 @@ export function ProjectDetailPanel({
   onDeleted,
 }: Props) {
   const router = useRouter();
+  const { remove } = useRemoval();
   const confirm = useConfirm();
   const bodyRef = useRef<HTMLDivElement>(null);
   const [title, setTitle, flushTitle, cancelTitle] = useAutosaveDraft(
@@ -91,21 +93,20 @@ export function ProjectDetailPanel({
   const [deleteOpen, setDeleteOpen] = useState(false);
   const taskCount = tasks.filter((t) => t.projectId === project.id).length;
 
+  // The project leaves the rail and the next one opens at once; a refused or
+  // lost delete brings it back.
   const runDelete = (deleteTasks: boolean) => {
     setDeleteOpen(false);
-    startTransition(async () => {
-      const res = await trySave(() =>
-        deleteProjectAction(project.id, { deleteTasks }),
-      );
-      if (!res) return;
-      toast.success(
-        deleteTasks && taskCount > 0
-          ? `Project + ${taskCount} task${taskCount === 1 ? "" : "s"} deleted`
-          : "Project deleted",
-      );
-      onDeleted?.();
-      router.refresh();
-    });
+    const said =
+      deleteTasks && taskCount > 0
+        ? `Project + ${taskCount} task${taskCount === 1 ? "" : "s"} deleted`
+        : "Project deleted";
+    onDeleted?.();
+    remove(
+      removalKey.project(project.id),
+      () => deleteProjectAction(project.id, { deleteTasks }),
+      () => toast.success(said),
+    );
   };
 
   const handleDelete = async () => {

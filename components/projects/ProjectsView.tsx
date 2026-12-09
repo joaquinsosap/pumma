@@ -42,6 +42,7 @@ import { useIsDesktop } from "@/lib/use-media-query";
 import { useTaskSelection } from "@/lib/use-task-selection";
 import { lifeAreaForCreate } from "@/lib/life-area";
 import { trySave } from "@/lib/try-save";
+import { removalKey, useRemoval } from "@/components/shell/RemovalProvider";
 import { paint } from "@/lib/themes";
 
 type Props = {
@@ -151,8 +152,17 @@ export function ProjectsView({
     });
   };
 
+  // Less any a delete has just taken off: the next project opens at once.
+  const { gone } = useRemoval();
   const projects = useMemo(() => {
-    const sorted = sortProjects(rawProjects, sort, reversed, tasks);
+    const sorted = sortProjects(
+      gone.size
+        ? rawProjects.filter((p) => !gone.has(removalKey.project(p.id)))
+        : rawProjects,
+      sort,
+      reversed,
+      tasks,
+    );
     if (!handOrder) return sorted;
     const place = new Map(handOrder.map((id, i) => [id, i]));
     return [...sorted].sort(
@@ -160,7 +170,7 @@ export function ProjectsView({
         (place.get(a.id) ?? handOrder.length) -
         (place.get(b.id) ?? handOrder.length),
     );
-  }, [rawProjects, sort, reversed, tasks, handOrder]);
+  }, [rawProjects, sort, reversed, tasks, handOrder, gone]);
   const [projectId, setProjectId] = useQueryState("project", {
     defaultValue: projects[0]?.id ?? "",
     // Kept in the address even when it IS the first card. See the pin below.

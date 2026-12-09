@@ -16,6 +16,7 @@ import { isLifeTag } from "@/lib/life-area-sync";
 import { toast } from "sonner";
 import { cn } from "@/lib/utils";
 import { trySave } from "@/lib/try-save";
+import { removalKey, useRemoval } from "@/components/shell/RemovalProvider";
 import { paint } from "@/lib/themes";
 
 const STATUS_OPTIONS = [
@@ -71,6 +72,7 @@ export function BulkEditPanel({
 }: Props) {
   const router = useRouter();
   const [pending, startTransition] = useTransition();
+  const { remove } = useRemoval();
   const [confirmDelete, setConfirmDelete] = useState(false);
   const [adding, setAdding] = useState(false);
   const ids = tasks.map((t) => t.id);
@@ -157,26 +159,30 @@ export function BulkEditPanel({
     }
   };
 
+  // The tasks leave their lists and the selection clears at once; the toast,
+  // with UNDO, follows the server's yes, and a no brings the tasks back.
   const handleDelete = () => {
-    startTransition(async () => {
-      const res = await trySave(() => bulkDeleteTasks({ ids }));
-      if (!res?.ok) return;
-      const n = res.data?.deleted ?? ids.length;
-      const snapshot = res.undo ? JSON.stringify(res.undo.snapshot) : null;
-      (onDeleted ?? onClear)();
-      toast.success(`${n} ${n === 1 ? "task" : "tasks"} deleted`, {
-        action: snapshot
-          ? {
-              label: "UNDO",
-              onClick: async () => {
-                const undone = await trySave(() => undoDeleteTasks(snapshot));
-                if (undone) router.refresh();
-              },
-            }
-          : undefined,
-      });
-      router.refresh();
-    });
+    const picked = [...ids];
+    (onDeleted ?? onClear)();
+    remove(
+      picked.map((id) => removalKey.task(id)),
+      () => bulkDeleteTasks({ ids: picked }),
+      (res) => {
+        const n = res.data?.deleted ?? picked.length;
+        const snapshot = res.undo ? JSON.stringify(res.undo.snapshot) : null;
+        toast.success(`${n} ${n === 1 ? "task" : "tasks"} deleted`, {
+          action: snapshot
+            ? {
+                label: "UNDO",
+                onClick: async () => {
+                  const undone = await trySave(() => undoDeleteTasks(snapshot));
+                  if (undone) router.refresh();
+                },
+              }
+            : undefined,
+        });
+      },
+    );
   };
 
   return (

@@ -5,6 +5,7 @@ import { SpaceShortcuts } from "@/components/shell/SpaceShortcuts";
 import { TimeZoneProvider } from "@/components/shell/TimeZoneProvider";
 import { TimezoneSync } from "@/components/shell/TimezoneSync";
 import { SaveCatchUp } from "@/components/shell/SaveCatchUp";
+import { RemovalProvider } from "@/components/shell/RemovalProvider";
 import { AssistantProvider } from "@/components/assistant/AssistantProvider";
 import { TaskTimerProvider } from "@/components/tasks/TaskTimerProvider";
 import { JiraLinkProvider } from "@/components/tasks/JiraLinkProvider";
@@ -97,6 +98,7 @@ async function AppShell({ children }: { children: React.ReactNode }) {
     <TimeZoneProvider timezone={data.timezone}>
       <TimezoneSync />
       <SaveCatchUp />
+      <RemovalProvider>
       <TagMenuProvider tags={data.tags} tasks={shellTasks} notes={shellNotes}>
         <TaskTimerProvider tasks={shellTasks}>
           <JiraLinkProvider map={jiraMap}>
@@ -183,6 +185,7 @@ async function AppShell({ children }: { children: React.ReactNode }) {
           </JiraLinkProvider>
         </TaskTimerProvider>
       </TagMenuProvider>
+      </RemovalProvider>
     </TimeZoneProvider>
   );
 }
