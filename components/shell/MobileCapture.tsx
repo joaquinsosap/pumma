@@ -22,7 +22,13 @@ import { toast } from "sonner";
 import type { EntityLifeArea, OmniType } from "@/lib/types";
 import type { Note, Project, Tag, Task } from "@/lib/schemas";
 import { addDays, iso } from "@/lib/date";
-import { parseOmni, tagBg, taskTitleEnd, tokenizeOmniInput } from "@/lib/parse";
+import {
+  parseOmni,
+  tagBg,
+  taskTitleEnd,
+  tokenizeOmniInput,
+  type OmniInputToken,
+} from "@/lib/parse";
 import {
   PROJECT_PLACEHOLDER,
   capturePlaceholder,
@@ -312,14 +318,16 @@ export function MobileCapture({ tags, projects, defaultType = "task" }: Props) {
   };
 
   const parsed = parseOmni(text, tags, undefined, undefined, timeZone);
-  // The desktop bar's colours: tags, a #date and a !priority in theirs, a task's description dimmed.
+  // The desktop bar's colours: tags, a #date and a !priority in theirs, a task's description dimmed; a question stays plain.
   const taskFields = isTask && !makingProject;
-  const fieldTokens = tokenizeOmniInput(text, tags, {
-    showTags: !makingProject,
-    showPriority: taskFields,
-    dimFrom: taskFields ? taskTitleEnd(text, parsed) : undefined,
-  });
-  const [fieldScroll, setFieldScroll] = useState(0);
+  const fieldTokens: OmniInputToken[] =
+    mode === "capture"
+      ? tokenizeOmniInput(text, tags, {
+          showTags: !makingProject,
+          showPriority: taskFields,
+          dimFrom: taskFields ? taskTitleEnd(text, parsed) : undefined,
+        })
+      : [{ kind: "text", text }];
   // A tap on the bar on the keyboard or on a tag leaves the keyboard up.
   const keepFocus = useTapKeepsFocus(fieldRef);
   // The coloured copy sits where the field draws its text: inside its border, beside any scrollbar, in its type.
@@ -345,10 +353,19 @@ export function MobileCapture({ tags, projects, defaultType = "task" }: Props) {
     clip.style.inset = `${top}px ${right + bar}px ${bottom}px ${left}px`;
     clip.style.borderRadius = `${Math.max(0, px("border-top-left-radius") - left)}px`;
   }, []);
+  // Read from the field itself, so a sheet opened again starts where its field does.
+  const followScroll = useCallback(() => {
+    const field = fieldRef.current;
+    const copy = fieldTextRef.current;
+    if (field && copy)
+      copy.style.transform = `translateY(-${field.scrollTop}px)`;
+  }, []);
   // Again as the text grows, since a computer's scrollbar can appear with it.
   useLayoutEffect(() => {
-    if (open) matchField();
-  }, [open, text, matchField]);
+    if (!open) return;
+    matchField();
+    followScroll();
+  }, [open, text, matchField, followScroll]);
   useEffect(() => {
     if (!open) return;
     window.addEventListener("resize", matchField);
@@ -605,7 +622,7 @@ export function MobileCapture({ tags, projects, defaultType = "task" }: Props) {
                 autoFocus
                 ref={fieldRef}
                 value={text}
-                onScroll={(e) => setFieldScroll(e.currentTarget.scrollTop)}
+                onScroll={followScroll}
                 onChange={(e) => {
                   setText(e.target.value);
                   setCaret(e.target.selectionStart ?? e.target.value.length);
@@ -616,6 +633,8 @@ export function MobileCapture({ tags, projects, defaultType = "task" }: Props) {
                   )
                 }
                 onKeyDown={(e) => {
+                  // Enter that confirms a word in a Japanese or Chinese keyboard is not a capture.
+                  if (e.nativeEvent.isComposing || e.keyCode === 229) return;
                   if (e.key === "Enter" && !e.shiftKey) {
                     e.preventDefault();
                     submit();
@@ -641,7 +660,6 @@ export function MobileCapture({ tags, projects, defaultType = "task" }: Props) {
                 <div
                   ref={fieldTextRef}
                   className="whitespace-pre-wrap break-words text-ink"
-                  style={{ transform: `translateY(-${fieldScroll}px)` }}
                 >
                   <OmniTokenSpans tokens={fieldTokens} />
                   {/* Holds the line a trailing newline opens. */}
