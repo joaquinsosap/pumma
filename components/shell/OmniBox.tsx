@@ -75,11 +75,12 @@ import { useTapKeepsFocus } from "@/lib/use-tap-keeps-focus";
  * mid-thought, for no reason a reader could see. So the row is told what it
  * is: 52px, which is what the taller of the two comes to, and the shorter one
  * carries the spare space rather than the layout carrying the difference.
+ * Under 1180 of bar the tags take a second line, and both come to 97px.
  *
  * One string, used by both, so they cannot drift apart again.
  */
 const OMNI_FOOT =
-  "mt-2.5 flex min-h-[52px] gap-2 border-t border-border2 py-2.5 pb-3";
+  "mt-2.5 flex min-h-[52px] gap-2 border-t border-border2 py-2.5 pb-3 @max-[1180px]/omni:min-h-[97px]";
 
 const TYPE_META: Record<
   OmniType,
@@ -819,7 +820,8 @@ export function OmniBox({
     >
       {/* Empty on purpose: the hold Tab colour is drawn into it by hand (see OmniHold). */}
       <div ref={hold.layerRef} className="omni-hold" aria-hidden />
-      <div className="relative z-[1]">
+      {/* Its width decides the foot: under 1180 the tags take a line of their own, and both feet grow to match. */}
+      <div className="relative z-[1] @container/omni">
         {/* Both rows of the bar are pinned, not just the foot.
               Capture puts a type chip in here and the assistant does not, and
               the chip is two pixels taller than everything beside it, so the
@@ -969,7 +971,7 @@ export function OmniBox({
           <div
             className={cn(
               OMNI_FOOT,
-              "min-w-0 items-center overflow-x-auto [scrollbar-width:none] lg:overflow-visible",
+              "min-w-0 flex-wrap items-center overflow-x-auto [scrollbar-width:none] lg:overflow-visible",
             )}
             {...keepFocus}
           >
@@ -1040,9 +1042,14 @@ export function OmniBox({
                 />
               </>
             )}
+            {/* Beside the options while the bar leaves them room, on a line of their own under them once it does not.
+                By the bar's width alone, so a typed date hiding the due chips never pulls them back up mid-sentence. */}
             {taggable && (
-              <>
-                <span className="h-3.5 w-px shrink-0 bg-border" aria-hidden />
+              <div className="flex min-w-0 flex-1 items-center gap-2 @max-[1180px]/omni:order-last @max-[1180px]/omni:min-h-[39px] @max-[1180px]/omni:basis-full @max-[1180px]/omni:border-t @max-[1180px]/omni:border-border2 @max-[1180px]/omni:pt-2">
+                <span
+                  className="h-3.5 w-px shrink-0 bg-border @max-[1180px]/omni:hidden"
+                  aria-hidden
+                />
                 <TagQuickPick
                   tags={tags}
                   tasks={tasks}
@@ -1051,16 +1058,14 @@ export function OmniBox({
                   onToggle={toggleTag}
                   showLabel={false}
                 />
-              </>
-            )}
-            <div className="ml-auto flex shrink-0 items-center gap-2">
-              {taggable && (
                 <SelectedTagsTray
                   selectedTagIds={selectedTagIds}
                   allTags={tags}
                   onRemove={removeTag}
                 />
-              )}
+              </div>
+            )}
+            <div className="ml-auto flex shrink-0 items-center gap-2">
               <button
                 type="button"
                 onClick={submit}
