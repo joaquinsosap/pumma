@@ -22,12 +22,7 @@ type Remove = <R extends SaveResult>(
 type Removal = {
   /** What a delete has taken off the screen while its save runs. */
   gone: ReadonlySet<string>;
-  /**
-   * Takes the keys off the screen now and runs the save. They come back if the
-   * server says no or no answer comes ("Could not save", from trySave). On
-   * success the server's next copy, which no longer has them, takes over in
-   * the same draw, so nothing flashes back. `after` runs on success only.
-   */
+  /** Takes the keys off the screen now and runs the save; a refused or lost save brings them back. `after` runs on success only. */
   remove: Remove;
 };
 

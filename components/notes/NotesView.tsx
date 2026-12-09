@@ -583,9 +583,7 @@ function NoteEditor({
     note.id,
   );
 
-  // Deleting the note, or turning it into a task: it leaves the list and the
-  // editor at once. Typing not yet saved is dropped first, or the editor
-  // closing would send it to a note that is on its way out.
+  // A delete or a turn into a task leaves at once; unsaved typing goes first, or the closing editor would save it to a note on its way out.
   const { remove } = useRemoval();
   const leave = (
     save: () => Promise<{ ok: boolean; error?: string }>,

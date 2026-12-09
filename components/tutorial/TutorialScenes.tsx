@@ -1295,8 +1295,6 @@ function CaptureKeyBar({
  *
  * "Run a marathon" because it has to make sense at every stop you pass on the
  * way to goal: it reads fine as a task, as a habit, as a goal and as a note.
- *
- * The stops are the real bar's (lib/omni-switch): the assistant is not one.
  */
 const TAB_TEXT = "run a marathon";
 
