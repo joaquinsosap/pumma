@@ -134,6 +134,8 @@ export function TagQuickPick({
                 <button
                   key={tag.id}
                   type="button"
+                  // The field keeps focus, so a touch keyboard stays up and typing carries on after the tag.
+                  onMouseDown={(e) => e.preventDefault()}
                   onClick={() => onToggle(tag.id)}
                   className={cn(
                     "flex shrink-0 items-center gap-1 rounded-lg px-2 py-0.5 font-mono text-[10px] transition-all",
@@ -221,6 +223,7 @@ export function SelectedTagsTray({
             {tag.name}
             <button
               type="button"
+              onMouseDown={(e) => e.preventDefault()}
               onClick={() => onRemove(tag.id)}
               className="ml-0.5 flex h-4 w-4 items-center justify-center rounded opacity-60 transition-opacity hover:bg-black/5 hover:opacity-100"
               aria-label={`Remove ${tag.name}`}

@@ -888,6 +888,8 @@ export function MobileCapture({ tags, projects, defaultType = "task" }: Props) {
                           <button
                             key={tg.id}
                             type="button"
+                            // A press here would take focus from the field and drop the keyboard mid-sentence.
+                            onMouseDown={(e) => e.preventDefault()}
                             onClick={() => toggleTag(tg.id)}
                             className={cn(
                               "flex items-center gap-1.5 rounded-xl border px-3.5 py-2 font-mono text-[13px] font-medium transition-all",
@@ -905,6 +907,12 @@ export function MobileCapture({ tags, projects, defaultType = "task" }: Props) {
                                 : undefined
                             }
                           >
+                            {/* Every tag shows its colour, picked or not, as the desktop bar does. */}
+                            <span
+                              aria-hidden
+                              className="h-2 w-2 shrink-0 rounded-full"
+                              style={{ background: paint(tg.color) }}
+                            />
                             {tg.name}
                             {active && <X className="h-3 w-3" />}
                           </button>

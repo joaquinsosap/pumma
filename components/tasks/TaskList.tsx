@@ -941,8 +941,9 @@ export function TaskList({
               </div>
             ) : (
               <>
+                {/* On a phone it stays in its 0px slot, unseen: taken out with display none, the date slid into that slot and broke in two. */}
                 <div
-                  className="task-timer-cell flex items-center justify-end gap-1.5 max-sm:hidden"
+                  className="task-timer-cell flex items-center justify-end gap-1.5 max-sm:invisible max-sm:overflow-hidden"
                   onClick={(e) => e.stopPropagation()}
                 >
                   <TaskTimer
@@ -953,7 +954,7 @@ export function TaskList({
                 </div>
                 <span
                   className={cn(
-                    "text-right font-mono tabular-nums text-faint",
+                    "whitespace-nowrap text-right font-mono tabular-nums text-faint",
                     isPage ? "text-[11px]" : "text-[10px]",
                   )}
                 >
