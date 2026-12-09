@@ -1,6 +1,14 @@
 "use client";
 
-import { useEffect, useMemo, useRef, useState, useTransition } from "react";
+import {
+  useCallback,
+  useEffect,
+  useLayoutEffect,
+  useMemo,
+  useRef,
+  useState,
+  useTransition,
+} from "react";
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
 import {
   CalendarDays,
@@ -14,7 +22,7 @@ import { toast } from "sonner";
 import type { EntityLifeArea, OmniType } from "@/lib/types";
 import type { Note, Project, Tag, Task } from "@/lib/schemas";
 import { addDays, iso } from "@/lib/date";
-import { parseOmni, tagBg } from "@/lib/parse";
+import { parseOmni, tagBg, taskTitleEnd, tokenizeOmniInput } from "@/lib/parse";
 import {
   PROJECT_PLACEHOLDER,
   capturePlaceholder,
@@ -25,13 +33,11 @@ import { PROJECT_TITLE_MAX, projectCreatedLine } from "@/lib/project-created";
 import { createFromOmni, undoCreate } from "@/lib/actions/tasks";
 import { announceNewTask } from "@/lib/new-task-arrival";
 import { entityHref } from "@/lib/entity-href";
-import {
-  hrefWithLife,
-  lifeAreaForCreate,
-  viewShowing,
-} from "@/lib/life-area";
+import { hrefWithLife, lifeAreaForCreate, viewShowing } from "@/lib/life-area";
 import { useLifeView } from "@/components/shell/LifeAreaToggle";
 import { useKeyboardInset } from "@/lib/use-keyboard-inset";
+import { useTapKeepsFocus } from "@/lib/use-tap-keeps-focus";
+import { OmniTokenSpans } from "@/components/shell/OmniHighlightInput";
 import {
   activeToken,
   applyCompletion,
@@ -115,6 +121,38 @@ type Props = {
   projects: Project[];
   defaultType?: OmniType;
 };
+
+/** What the coloured copy takes from the field, its type and padding, so their glyphs land on each other. */
+const FIELD_TYPE = [
+  "padding-top",
+  "padding-right",
+  "padding-bottom",
+  "padding-left",
+  "font-family",
+  "font-size",
+  "font-weight",
+  "font-style",
+  "font-stretch",
+  "font-kerning",
+  "font-feature-settings",
+  "font-variation-settings",
+  "font-optical-sizing",
+  "font-variant-ligatures",
+  "letter-spacing",
+  "word-spacing",
+  "line-height",
+  "text-transform",
+  "text-indent",
+  "text-align",
+  "text-rendering",
+  "tab-size",
+  "white-space",
+  "overflow-wrap",
+  "word-break",
+  "line-break",
+  "hyphens",
+  "direction",
+] as const;
 
 /**
  * Phone capture: a compact pill that opens a purpose-built full-screen
@@ -274,6 +312,48 @@ export function MobileCapture({ tags, projects, defaultType = "task" }: Props) {
   };
 
   const parsed = parseOmni(text, tags, undefined, undefined, timeZone);
+  // The desktop bar's colours: tags, a #date and a !priority in theirs, a task's description dimmed.
+  const taskFields = isTask && !makingProject;
+  const fieldTokens = tokenizeOmniInput(text, tags, {
+    showTags: !makingProject,
+    showPriority: taskFields,
+    dimFrom: taskFields ? taskTitleEnd(text, parsed) : undefined,
+  });
+  const [fieldScroll, setFieldScroll] = useState(0);
+  // A tap on the bar on the keyboard or on a tag leaves the keyboard up.
+  const keepFocus = useTapKeepsFocus(fieldRef);
+  // The coloured copy sits where the field draws its text: inside its border, beside any scrollbar, in its type.
+  const fieldClipRef = useRef<HTMLDivElement>(null);
+  const fieldTextRef = useRef<HTMLDivElement>(null);
+  const matchField = useCallback(() => {
+    const field = fieldRef.current;
+    const clip = fieldClipRef.current;
+    const copy = fieldTextRef.current;
+    if (!field || !clip || !copy) return;
+    const cs = getComputedStyle(field);
+    const px = (p: string) => parseFloat(cs.getPropertyValue(p)) || 0;
+    for (const p of FIELD_TYPE)
+      copy.style.setProperty(p, cs.getPropertyValue(p));
+    const top = px("border-top-width");
+    const right = px("border-right-width");
+    const bottom = px("border-bottom-width");
+    const left = px("border-left-width");
+    const bar = Math.max(
+      0,
+      field.offsetWidth - field.clientWidth - left - right,
+    );
+    clip.style.inset = `${top}px ${right + bar}px ${bottom}px ${left}px`;
+    clip.style.borderRadius = `${Math.max(0, px("border-top-left-radius") - left)}px`;
+  }, []);
+  // Again as the text grows, since a computer's scrollbar can appear with it.
+  useLayoutEffect(() => {
+    if (open) matchField();
+  }, [open, text, matchField]);
+  useEffect(() => {
+    if (!open) return;
+    window.addEventListener("resize", matchField);
+    return () => window.removeEventListener("resize", matchField);
+  }, [open, matchField]);
 
   // Preview exactly what will be stored: the view's life tags get attached on
   // create unless one was typed or picked. Every capture type carries tags —
@@ -287,7 +367,8 @@ export function MobileCapture({ tags, projects, defaultType = "task" }: Props) {
     tags,
   );
   // A project takes the side of life the view is on; no tag is read from its name.
-  const lifeTint = LIFE_META[makingProject ? lifeAreaForCreate(life) : captureArea];
+  const lifeTint =
+    LIFE_META[makingProject ? lifeAreaForCreate(life) : captureArea];
 
   const td = iso(new Date(), timeZone);
   const tomorrow = iso(addDays(1, new Date(), timeZone), timeZone);
@@ -314,7 +395,9 @@ export function MobileCapture({ tags, projects, defaultType = "task" }: Props) {
   // The same save as the bar's New project, and the same words after it.
   const submitProject = (title: string) => {
     if (title.length > PROJECT_TITLE_MAX) {
-      toast.error(`A project's name can be ${PROJECT_TITLE_MAX} characters at most.`);
+      toast.error(
+        `A project's name can be ${PROJECT_TITLE_MAX} characters at most.`,
+      );
       return;
     }
     const lifeArea = lifeAreaForCreate(life);
@@ -367,7 +450,9 @@ export function MobileCapture({ tags, projects, defaultType = "task" }: Props) {
           type,
           projectId: type === "task" ? capture.projectId : undefined,
           due:
-            type === "task" ? (parsed.due ?? pickedDue ?? undefined) : undefined,
+            type === "task"
+              ? (parsed.due ?? pickedDue ?? undefined)
+              : undefined,
           priority: type === "task" ? pickedPriority : undefined,
           goalCategory: type === "goal" ? capture.goalCategory : undefined,
           lifeView: life,
@@ -377,7 +462,8 @@ export function MobileCapture({ tags, projects, defaultType = "task" }: Props) {
       if (!res?.ok) return;
       // No bar to fly from on a phone: the card makes room for itself and glows.
       if (type === "task" && res.data) {
-        for (const id of res.data.ids ?? [res.data.id]) announceNewTask(id, null);
+        for (const id of res.data.ids ?? [res.data.id])
+          announceNewTask(id, null);
       }
       // After the save. Same rule as the desk bar: only a quick-picked due is
       // a preference worth learning from.
@@ -385,7 +471,10 @@ export function MobileCapture({ tags, projects, defaultType = "task" }: Props) {
       if (type === "task" && !parsed.due) {
         // td / tomorrow are already the user's own timezone; deriving them
         // from UTC here would misfile a late-evening capture.
-        nudge.record("captureDue", classifyDue(pickedDue ?? null, td, tomorrow));
+        nudge.record(
+          "captureDue",
+          classifyDue(pickedDue ?? null, td, tomorrow),
+        );
       }
       const created = res.undo?.entity;
       // In a view that shows it, or a #work capture made in Personal opens on an empty panel.
@@ -511,33 +600,55 @@ export function MobileCapture({ tags, projects, defaultType = "task" }: Props) {
 
           {/* Big input */}
           <div className="shrink-0 px-4 pt-1">
-            <textarea
-              autoFocus
-              ref={fieldRef}
-              value={text}
-              onChange={(e) => {
-                setText(e.target.value);
-                setCaret(e.target.selectionStart ?? e.target.value.length);
-              }}
-              onSelect={(e) =>
-                setCaret((e.target as HTMLTextAreaElement).selectionStart ?? 0)
-              }
-              onKeyDown={(e) => {
-                if (e.key === "Enter" && !e.shiftKey) {
-                  e.preventDefault();
-                  submit();
+            <div className="relative">
+              <textarea
+                autoFocus
+                ref={fieldRef}
+                value={text}
+                onScroll={(e) => setFieldScroll(e.currentTarget.scrollTop)}
+                onChange={(e) => {
+                  setText(e.target.value);
+                  setCaret(e.target.selectionStart ?? e.target.value.length);
+                }}
+                onSelect={(e) =>
+                  setCaret(
+                    (e.target as HTMLTextAreaElement).selectionStart ?? 0,
+                  )
                 }
-              }}
-              rows={2}
-              placeholder={
-                mode !== "capture"
-                  ? "Ask about your data, or describe what to build…"
-                  : makingProject
-                    ? PROJECT_PLACEHOLDER
-                    : capturePlaceholder(capture, type)
-              }
-              className="w-full resize-none rounded-2xl border-2 border-ink bg-surface px-4 py-3.5 text-[17px] font-medium leading-snug text-ink outline-none placeholder:text-faint"
-            />
+                onKeyDown={(e) => {
+                  if (e.key === "Enter" && !e.shiftKey) {
+                    e.preventDefault();
+                    submit();
+                  }
+                }}
+                rows={2}
+                placeholder={
+                  mode !== "capture"
+                    ? "Ask about your data, or describe what to build…"
+                    : makingProject
+                      ? PROJECT_PLACEHOLDER
+                      : capturePlaceholder(capture, type)
+                }
+                // Its own text is clear: the coloured copy laid over it is what shows.
+                className="block w-full resize-none rounded-2xl border-2 border-ink bg-surface px-4 py-3.5 text-[17px] font-medium leading-snug text-transparent caret-ink outline-none [-webkit-text-fill-color:transparent] placeholder:text-faint placeholder:[-webkit-text-fill-color:var(--faint)]"
+              />
+              {/* The text again, coloured, over the field: a textarea cannot colour words. */}
+              <div
+                ref={fieldClipRef}
+                aria-hidden
+                className="pointer-events-none absolute inset-0 overflow-hidden"
+              >
+                <div
+                  ref={fieldTextRef}
+                  className="whitespace-pre-wrap break-words text-ink"
+                  style={{ transform: `translateY(-${fieldScroll}px)` }}
+                >
+                  <OmniTokenSpans tokens={fieldTokens} />
+                  {/* Holds the line a trailing newline opens. */}
+                  {"\u200b"}
+                </div>
+              </div>
+            </div>
             {mode === "capture" && !makingProject && parsed.dateLabel && (
               <span className="mt-1.5 inline-block rounded-md bg-primary/10 px-2 py-0.5 font-mono text-[12px] text-primary">
                 📅 {parsed.dateLabel}
@@ -597,6 +708,7 @@ export function MobileCapture({ tags, projects, defaultType = "task" }: Props) {
               className="fixed inset-x-0 z-[71]"
               style={{ bottom: keyboardInset }}
               onPointerDown={(e) => e.preventDefault()}
+              {...keepFocus}
             >
               {/* The offer rides above the floating bar, so it never covers
                   the field you are typing in. */}
@@ -656,7 +768,10 @@ export function MobileCapture({ tags, projects, defaultType = "task" }: Props) {
                       )}
                       style={
                         s.color
-                          ? { color: paint(s.color), background: tagBg(s.color) }
+                          ? {
+                              color: paint(s.color),
+                              background: tagBg(s.color),
+                            }
                           : undefined
                       }
                     >
@@ -881,7 +996,7 @@ export function MobileCapture({ tags, projects, defaultType = "task" }: Props) {
                     <p className="mb-2 font-mono text-[10px] font-semibold uppercase tracking-widest text-faint2">
                       Tags
                     </p>
-                    <div className="flex flex-wrap gap-2">
+                    <div className="flex flex-wrap gap-2" {...keepFocus}>
                       {tags.map((tg) => {
                         const active = selectedTagIds.includes(tg.id);
                         return (
@@ -947,7 +1062,11 @@ export function MobileCapture({ tags, projects, defaultType = "task" }: Props) {
                 mode === "assistant" ? "bg-primary" : "bg-ink",
               )}
             >
-              {pending ? (makingProject ? "Creating…" : "Adding…") : submitLabel}
+              {pending
+                ? makingProject
+                  ? "Creating…"
+                  : "Adding…"
+                : submitLabel}
             </button>
           </div>
         </div>

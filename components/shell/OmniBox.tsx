@@ -64,6 +64,7 @@ import { EnterKey, Pencil, Sparkles } from "@/components/icons";
 import { useOmniHold } from "@/components/shell/OmniHold";
 import { HOLD_MS, POP_EASE } from "@/lib/omni-hold";
 import { nextOmniKind, type OmniMode } from "@/lib/omni-switch";
+import { useTapKeepsFocus } from "@/lib/use-tap-keeps-focus";
 
 /**
  * The bar's bottom row, the same height in both modes.
@@ -170,6 +171,8 @@ export function OmniBox({
   const assistant = useAssistant();
   const timeZone = useTimezone();
   const inputRef = useRef<HTMLInputElement>(null);
+  // On a tablet a tap on the row under the bar leaves the keyboard up.
+  const keepFocus = useTapKeepsFocus(inputRef);
   const omniRef = useRef<HTMLDivElement>(null);
   const omniEscBlurredAtRef = useRef<number | null>(null);
   const busy = assistant.status === "pending";
@@ -968,6 +971,7 @@ export function OmniBox({
               OMNI_FOOT,
               "min-w-0 items-center overflow-x-auto [scrollbar-width:none] lg:overflow-visible",
             )}
+            {...keepFocus}
           >
             {/* Below 1280 the tags need the room more than the hint does. */}
             <span className="hidden shrink-0 font-mono text-[10px] text-faint2 xl:inline">

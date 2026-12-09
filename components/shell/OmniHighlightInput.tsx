@@ -14,7 +14,12 @@ import { createPortal, flushSync } from "react-dom";
 import type { Tag } from "@/lib/schemas";
 import { hintBadge, type OmniHint } from "@/lib/omni-hint";
 import { ScrambleText } from "@/components/shell/ScrambleText";
-import { NEW_TAG_PREVIEW_COLOR, tagBg, tokenizeOmniInput } from "@/lib/parse";
+import {
+  NEW_TAG_PREVIEW_COLOR,
+  tagBg,
+  tokenizeOmniInput,
+  type OmniInputToken,
+} from "@/lib/parse";
 import { CALENDAR_PRIO } from "@/lib/calendar-tasks";
 import { cn } from "@/lib/utils";
 import { paint } from "@/lib/themes";
@@ -74,6 +79,53 @@ function InlinePriorityToken({
     >
       {text}
     </span>
+  );
+}
+
+/** The coloured text under a capture field: tags in their colours, dates and priorities in theirs, a description dimmed. */
+export function OmniTokenSpans({ tokens }: { tokens: OmniInputToken[] }) {
+  return (
+    <>
+      {tokens.map((token, i) => {
+        if (token.kind === "text") {
+          return (
+            // Colour only: anything that changes glyph width here
+            // drifts this layer out of step with the input under it.
+            <span key={i} className={token.dim ? "text-faint" : undefined}>
+              {token.text}
+            </span>
+          );
+        }
+        if (token.kind === "date") {
+          // Its own colour: a date is understood, not a label you are
+          // about to invent, and it shouldn't read like a new tag.
+          return (
+            <span
+              key={i}
+              style={{
+                color: "oklch(0.55 0.13 250)",
+                backgroundColor: "oklch(0.55 0.13 250 / 0.13)",
+              }}
+            >
+              {token.text}
+            </span>
+          );
+        }
+        if (token.kind === "tag") {
+          return (
+            <InlineTagToken
+              key={i}
+              text={token.text}
+              color={token.color}
+              isNew={token.isNew}
+            />
+          );
+        }
+        return (
+          <InlinePriorityToken key={i} text={token.text} level={token.level} />
+        );
+      })}
+    </>
   );
 }
 
@@ -207,52 +259,7 @@ export const OmniHighlightInput = forwardRef<HTMLInputElement, Props>(
               )}
               style={{ transform: `translateX(-${scrollLeft}px)` }}
             >
-              {tokens.map((token, i) => {
-                if (token.kind === "text") {
-                  return (
-                    // Colour only: anything that changes glyph width here
-                    // drifts this layer out of step with the input under it.
-                    <span
-                      key={i}
-                      className={token.dim ? "text-faint" : undefined}
-                    >
-                      {token.text}
-                    </span>
-                  );
-                }
-                if (token.kind === "date") {
-                  // Its own colour: a date is understood, not a label you are
-                  // about to invent, and it shouldn't read like a new tag.
-                  return (
-                    <span
-                      key={i}
-                      style={{
-                        color: "oklch(0.55 0.13 250)",
-                        backgroundColor: "oklch(0.55 0.13 250 / 0.13)",
-                      }}
-                    >
-                      {token.text}
-                    </span>
-                  );
-                }
-                if (token.kind === "tag") {
-                  return (
-                    <InlineTagToken
-                      key={i}
-                      text={token.text}
-                      color={token.color}
-                      isNew={token.isNew}
-                    />
-                  );
-                }
-                return (
-                  <InlinePriorityToken
-                    key={i}
-                    text={token.text}
-                    level={token.level}
-                  />
-                );
-              })}
+              <OmniTokenSpans tokens={tokens} />
               {/* After everything typed, so no glyph before it can shift. */}
               <span ref={hintRef}>
                 {hint?.kind === "certain" && (
