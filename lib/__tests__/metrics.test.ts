@@ -86,6 +86,13 @@ describe("dayDonePercent", () => {
     const tasks = [task({ due: `${TODAY}T14:00`, status: "done" })];
     expect(dayDonePercent(tasks, [], [], TODAY)).toBe(100);
   });
+
+  it("leaves out a habit switched off", () => {
+    const tasks = [task({ due: TODAY, status: "done" })];
+    const habits = [habit("h1"), { ...habit("off"), archived: true }];
+    // 1 task done + 1 habit not done; the switched-off one is no third part.
+    expect(dayDonePercent(tasks, habits, [], TODAY)).toBe(50);
+  });
 });
 
 describe("projectProgress", () => {
@@ -121,6 +128,17 @@ describe("habitsDoneToday", () => {
       label: "1 / 2",
     });
   });
+
+  it("counts a habit switched off in neither the done nor the total", () => {
+    const habits = [habit("h1"), habit("h2"), { ...habit("off"), archived: true }];
+    // Ticked today before it was switched off: still not counted.
+    const entries = [entry("h1", TODAY), entry("off", TODAY)];
+    expect(habitsDoneToday(habits, entries, TODAY)).toEqual({
+      done: 1,
+      total: 2,
+      label: "1 / 2",
+    });
+  });
 });
 
 describe("topStreak", () => {
@@ -137,5 +155,17 @@ describe("topStreak", () => {
     ];
     const bySize = (dates: Set<string>) => dates.size;
     expect(topStreak(habits, entries, bySize)).toBe(2);
+  });
+
+  it("is never the streak of a habit switched off", () => {
+    const habits = [habit("h1"), { ...habit("off"), archived: true }];
+    const entries = [
+      entry("h1", "2026-08-15"),
+      entry("off", "2026-08-13"),
+      entry("off", "2026-08-14"),
+      entry("off", "2026-08-15"),
+    ];
+    const bySize = (dates: Set<string>) => dates.size;
+    expect(topStreak(habits, entries, bySize)).toBe(1);
   });
 });

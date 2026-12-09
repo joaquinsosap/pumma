@@ -39,13 +39,15 @@ type Props = {
 };
 
 export function HomeHabitsGoals({
-  habits,
+  habits: allHabits,
   habitEntries,
   goals,
   topStreak,
   lifeView,
   weekStart = "mon",
 }: Props) {
+  // Switched off on the Habits page: kept there to switch back on, not shown here.
+  const habits = allHabits.filter((h) => !h.archived);
   const timeZone = useTimezone();
   const td = iso(new Date(), timeZone);
   const week = weekDates(new Date(), weekStart, timeZone);

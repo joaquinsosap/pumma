@@ -1,6 +1,9 @@
 import type { Habit, HabitEntry, Task } from "@/lib/schemas";
 import { iso } from "@/lib/date";
 
+/** A habit switched off on the Habits page is kept there, and counts nowhere else. */
+const switchedOn = (habits: Habit[]) => habits.filter((h) => !h.archived);
+
 export function dayDonePercent(
   tasks: Task[],
   habits: Habit[],
@@ -9,10 +12,11 @@ export function dayDonePercent(
 ): number {
   const todayTasks = tasks.filter((t) => (t.due ?? "").slice(0, 10) === today);
   const tasksDone = todayTasks.filter((t) => t.status === "done").length;
-  const habitsDone = habits.filter((h) =>
+  const live = switchedOn(habits);
+  const habitsDone = live.filter((h) =>
     habitEntries.some((e) => e.habitId === h.id && e.date === today),
   ).length;
-  const total = todayTasks.length + habits.length;
+  const total = todayTasks.length + live.length;
   if (!total) return 0;
   return Math.round(((tasksDone + habitsDone) / total) * 100);
 }
@@ -63,10 +67,11 @@ export function habitsDoneToday(
   habitEntries: HabitEntry[],
   today: string = iso(),
 ): { done: number; total: number; label: string } {
-  const done = habits.filter((h) =>
+  const live = switchedOn(habits);
+  const done = live.filter((h) =>
     habitEntries.some((e) => e.habitId === h.id && e.date === today),
   ).length;
-  return { done, total: habits.length, label: `${done} / ${habits.length}` };
+  return { done, total: live.length, label: `${done} / ${live.length}` };
 }
 
 export function topStreak(
@@ -76,7 +81,7 @@ export function topStreak(
 ): number {
   return Math.max(
     0,
-    ...habits.map((h) => {
+    ...switchedOn(habits).map((h) => {
       const set = new Set(
         habitEntries.filter((e) => e.habitId === h.id).map((e) => e.date),
       );
