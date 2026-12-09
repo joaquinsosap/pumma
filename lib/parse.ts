@@ -149,18 +149,16 @@ export function parseOmni(
     }
   }
   if (!options?.forNote && !due) {
-    const parsed = chrono.parse(text, ref, { forwardDate: true });
-    if (parsed.length > 0) {
-      const result = parsed[0];
-      lifted.push([result.index, result.index + result.text.length]);
-      const dd = result.start.date();
-      // The omnibar sets a due DATE, never a time of day, even when chrono
-      // heard one ("standup at 3pm" still just lands on today). A task only
-      // carries a time when it was set explicitly on the task itself, in
+    const heard = heardDay(text, ref);
+    if (heard) {
+      lifted.push([heard.index, heard.index + heard.text.length]);
+      const dd = heard.date;
+      // The omnibar sets a due DATE, never a time of day. A task only carries
+      // a time when it was set explicitly on the task itself, in
       // TaskDetailPanel's time field.
       const datePart = `${dd.getFullYear()}-${pad(dd.getMonth() + 1)}-${pad(dd.getDate())}`;
       due = datePart;
-      const label = result.text.trim();
+      const label = heard.text.trim();
       dateLabel = label.charAt(0).toUpperCase() + label.slice(1);
     }
   }
@@ -185,11 +183,11 @@ export function parseOmni(
   const hasPriorityToken =
     priorityToken !== null || /!(high|med|low|h|m|l)\b/i.test(text);
 
-  // "Pay rent: the landlord wants a transfer" — title before the colon, the
+  // "Pay rent: the landlord wants a transfer": title before the colon, the
   // rest becomes the description, same idea as note capture. Runs last, on the
   // text left over once #tags, !priority and the date have been lifted out, so
-  // "standup friday 9:00" splits on nothing (chrono already took the time) and
-  // the tokens can sit on either side of the colon.
+  // the tokens can sit on either side of the colon. "9:00" never splits: a
+  // colon between two digits is a time.
   // Note capture does its own splitting on the cleaned title, so don't consume
   // the colon out from under it.
   let description = "";
@@ -217,6 +215,66 @@ export function parseOmni(
     modeToken,
     lifted,
   };
+}
+
+type HeardDay = { index: number; text: string; date: Date };
+
+const CHRONO_OPTIONS = { forwardDate: true } as const;
+
+/** Whether chrono's reading names a day; a clock time ("5pm") or a span under a day ("3s", "in 2 hours") does not. */
+function namesDay(r: chrono.ParsedResult): boolean {
+  if (r.tags().has("result/relativeDateAndTime")) return false;
+  return (
+    r.start.isCertain("day") ||
+    r.start.isCertain("weekday") ||
+    r.start.isCertain("month")
+  );
+}
+
+/** "this morning", "this afternoon", "this evening": today. A bare "morning" belongs to the title ("morning run"). */
+const thisPartOfDay = (r: chrono.ParsedResult) =>
+  /^this\s/i.test(r.text) && r.tags().has("parser/ENCasualTimeParser");
+
+const hasTime = (r: chrono.ParsedResult) =>
+  r.start.isCertain("hour") || r.start.isCertain("minute");
+
+/**
+ * The first day the text names. In "call mom tomorrow at 5pm" that is
+ * "tomorrow", and "at 5pm" stays in the title: the due date carries no time,
+ * so lifting the time words out would lose what was typed.
+ */
+function heardDay(text: string, ref: Date): HeardDay | null {
+  for (const r of chrono.parse(text, ref, CHRONO_OPTIONS)) {
+    // Today even once that part of it is over, where chrono moves "this morning" to tomorrow.
+    if (thisPartOfDay(r)) return { index: r.index, text: r.text, date: ref };
+    if (!namesDay(r)) continue;
+    const whole = { index: r.index, text: r.text, date: r.start.date() };
+    return hasTime(r) ? (dayWithoutTime(r, ref) ?? whole) : whole;
+  }
+  return null;
+}
+
+/** Inside a reading with a day and a time, the longest run of its words that chrono reads as the same day alone. */
+function dayWithoutTime(r: chrono.ParsedResult, ref: Date): HeardDay | null {
+  const day = r.start.date().toDateString();
+  const words = [...r.text.matchAll(/\S+/g)];
+  let best: HeardDay | null = null;
+  for (let i = 0; i < words.length; i++) {
+    for (let j = i; j < words.length; j++) {
+      const from = words[i].index ?? 0;
+      const to = (words[j].index ?? 0) + words[j][0].length;
+      const [hit] = chrono.parse(r.text.slice(from, to), ref, CHRONO_OPTIONS);
+      if (!hit || !namesDay(hit) || hasTime(hit)) continue;
+      if (hit.start.date().toDateString() !== day) continue;
+      if (best && hit.text.length <= best.text.length) continue;
+      best = {
+        index: r.index + from + hit.index,
+        text: hit.text,
+        date: hit.start.date(),
+      };
+    }
+  }
+  return best;
 }
 
 const BRACKET_PAIRS: Record<string, string> = { "(": ")", "[": "]", "{": "}" };

@@ -110,6 +110,67 @@ describe("parseOmni", () => {
     expect(r.dateLabel).toBeTruthy();
   });
 
+  describe("only a day sets a due date", () => {
+    // A Sunday.
+    const ref = new Date("2026-06-21T12:00:00Z");
+    const read = (text: string) => parseOmni(text, tags, ref, undefined, TZ);
+
+    it("leaves seconds, minutes and hours in the title", () => {
+      for (const text of [
+        "watch 3s video",
+        "buy 3m cable",
+        "stretch 30 min",
+        "call back in 2 hours",
+      ]) {
+        const r = read(text);
+        expect([text, r.due, r.title]).toEqual([text, null, text]);
+      }
+    });
+
+    it("leaves a clock time in the title", () => {
+      for (const text of ["standup at 3pm", "lunch at noon", "standup 9:30"]) {
+        const r = read(text);
+        expect([text, r.due, r.title]).toEqual([text, null, text]);
+      }
+    });
+
+    it("reads days, relative days and dates", () => {
+      expect(read("pay rent tonight").due).toBe("2026-06-21");
+      expect(read("pay rent in 3 days").due).toBe("2026-06-24");
+      expect(read("review next week").due).toBe("2026-06-28");
+      expect(read("ship it friday").due).toBe("2026-06-26");
+      expect(read("pay rent in 3 days").title).toBe("pay rent");
+    });
+
+    it("takes the day and keeps the time words when both are typed", () => {
+      const r = read("call mom tomorrow at 5pm");
+      expect(r.due).toBe("2026-06-22");
+      expect(r.title).toBe("call mom at 5pm");
+      expect(r.dateLabel).toBe("Tomorrow");
+      const s = read("standup friday 9:00");
+      expect(s.due).toBe("2026-06-26");
+      expect(s.title).toBe("standup 9:00");
+    });
+
+    it("reads this morning, afternoon and evening as today, even past noon", () => {
+      for (const [text, title] of [
+        ["gym this evening", "gym"],
+        ["meeting this afternoon", "meeting"],
+        ["call this morning", "call"],
+      ]) {
+        const r = read(text);
+        expect([text, r.due, r.title]).toEqual([text, "2026-06-21", title]);
+      }
+    });
+
+    it("leaves a bare part of the day in the title", () => {
+      for (const text of ["evening walk", "morning run 5k"]) {
+        const r = read(text);
+        expect([text, r.due, r.title]).toEqual([text, null, text]);
+      }
+    });
+  });
+
   it("splits title from description on a colon", () => {
     const r = parseOmni("Pay rent: transfer to the landlord", tags);
     expect(r.title).toBe("Pay rent");
