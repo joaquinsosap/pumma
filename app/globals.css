@@ -657,6 +657,28 @@ html {
   animation: pumaBloom 0.26s cubic-bezier(0.22, 1, 0.36, 1);
 }
 
+/* The full menu sliding over the page from the iPad's icon strip. */
+@keyframes menuSlide {
+  from {
+    opacity: 0.4;
+    transform: translateX(-28px);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+
+.animate-menu-slide {
+  animation: menuSlide 0.26s cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .animate-menu-slide {
+    animation: none;
+  }
+}
+
 /* ---------------------------------------------------------------------------
    Quick find (⌘F). The page dims and blurs, the box drops in with a small
    spring, rows rise one after another, the highlight glides between rows, and

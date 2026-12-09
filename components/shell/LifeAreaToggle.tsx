@@ -90,8 +90,8 @@ export function LifeAreaToggle({
 }: {
   className?: string;
   auto?: LifeAutoConfig;
-  /** "fun" = the colorful touch-first version used in the phone dock menu. */
-  variant?: "default" | "fun";
+  /** "fun" = the colorful touch-first version used in the phone dock menu. "rail" = three stacked words for the iPad's slim menu. */
+  variant?: "default" | "fun" | "rail";
 }) {
   const router = useRouter();
   const timeZone = useTimezone();
@@ -134,7 +134,8 @@ export function LifeAreaToggle({
     setOptimisticEnabled(null);
   }, [auto?.enabled]);
   useEffect(() => {
-    if (!enabled || !auto) return;
+    // The rail sits beside the full menu, which keeps its own copy mounted: one schedule check is enough.
+    if (variant === "rail" || !enabled || !auto) return;
     const tick = () => {
       setNow(Date.now());
       const until = readOverrideUntil();
@@ -258,6 +259,41 @@ export function LifeAreaToggle({
       : holdMins % 60
         ? `${Math.floor(holdMins / 60)}h ${holdMins % 60}m`
         : `${Math.floor(holdMins / 60)}h`;
+
+  if (variant === "rail") {
+    const RAIL: { key: LifeView; short: string; label: string }[] = [
+      { key: "both", short: "BOTH", label: "Both" },
+      { key: "personal", short: "PERS", label: "Personal" },
+      { key: "work", short: "WORK", label: "Work" },
+    ];
+    return (
+      <div
+        role="radiogroup"
+        aria-label="Side of life"
+        className={cn("flex w-11 flex-col gap-0.5 rounded-lg bg-chip p-0.5", className)}
+      >
+        {RAIL.map(({ key, short, label }) => {
+          const active = life === key;
+          return (
+            <button
+              key={key}
+              type="button"
+              role="radio"
+              aria-checked={active}
+              title={enabled ? `${label}, auto takes back over later` : label}
+              onClick={() => select(key)}
+              className={cn(
+                "rounded-md py-1 font-mono text-[8.5px] font-bold tracking-wide transition-colors",
+                active ? "bg-surface text-ink shadow-sm" : "text-faint hover:text-ink",
+              )}
+            >
+              {short}
+            </button>
+          );
+        })}
+      </div>
+    );
+  }
 
   if (variant === "fun") {
     const FUN: {
