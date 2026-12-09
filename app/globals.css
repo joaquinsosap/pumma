@@ -658,6 +658,125 @@ html {
 }
 
 /* ---------------------------------------------------------------------------
+   Quick find (⌘F). The page dims and blurs, the box drops in with a small
+   spring, rows rise one after another, the highlight glides between rows, and
+   a thin light runs under the box while note text is searched. --find-accent
+   is the colour of the kind being searched. */
+
+@keyframes findVeil {
+  from {
+    opacity: 0;
+  }
+  to {
+    opacity: 1;
+  }
+}
+
+@keyframes findDrop {
+  0% {
+    opacity: 0;
+    transform: translateY(-16px) scale(0.965);
+  }
+  70% {
+    opacity: 1;
+    transform: translateY(2px) scale(1.004);
+  }
+  100% {
+    opacity: 1;
+    transform: none;
+  }
+}
+
+@keyframes findRise {
+  from {
+    opacity: 0;
+    transform: translateY(6px);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+
+@keyframes findScan {
+  from {
+    background-position: -45% 0;
+  }
+  to {
+    background-position: 145% 0;
+  }
+}
+
+@keyframes findGlass {
+  0% {
+    transform: scale(0.7) rotate(-25deg);
+  }
+  60% {
+    transform: scale(1.12) rotate(6deg);
+  }
+  100% {
+    transform: none;
+  }
+}
+
+.animate-find-veil {
+  animation: findVeil 0.22s ease-out;
+}
+
+.animate-find-drop {
+  transform-origin: top center;
+  animation: findDrop 0.38s cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.find-row {
+  animation: findRise 0.3s cubic-bezier(0.22, 1, 0.36, 1) both;
+  animation-delay: calc(var(--i, 0) * 22ms);
+}
+
+.find-glide {
+  transition:
+    transform 0.16s cubic-bezier(0.22, 1, 0.36, 1),
+    height 0.16s cubic-bezier(0.22, 1, 0.36, 1),
+    background-color 0.25s ease;
+}
+
+.find-scan {
+  background: linear-gradient(90deg, transparent, var(--find-accent), transparent);
+  background-size: 45% 100%;
+  background-repeat: no-repeat;
+  animation: findScan 1.05s linear infinite;
+}
+
+.find-glass {
+  animation: findGlass 0.42s cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.find-chip-on {
+  animation: chipPick 0.3s cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.find-mark {
+  background: none;
+  color: inherit;
+  border-radius: 2px;
+  box-shadow: inset 0 -0.45em 0 color-mix(in oklch, var(--find-accent) 32%, transparent);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .animate-find-veil,
+  .animate-find-drop,
+  .find-row,
+  .find-scan,
+  .find-glass,
+  .find-chip-on {
+    animation: none;
+  }
+  .find-glide {
+    transition: none;
+  }
+}
+
+/* ---------------------------------------------------------------------------
    Assistant: thinking state + answer-dashboard animations.
    Everything respects prefers-reduced-motion at the bottom. */
 

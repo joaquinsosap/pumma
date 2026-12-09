@@ -18,6 +18,7 @@ import {
   parseAsFilterLiteral,
 } from "@/lib/query-filters";
 import { ListTodo, Search, X } from "@/components/icons";
+import { FindButton } from "@/components/find/QuickFind";
 import { searchTasks } from "@/lib/task-search";
 import {
   setReversedIn,
@@ -565,11 +566,24 @@ export function TasksView({
             )}
           </div>
           <div className="ml-auto flex min-w-0 items-center gap-2 max-lg:ml-0 max-lg:w-full">
-            <SearchField
-              value={query}
-              onChange={setQuery}
-              resultCount={searching ? filtered.length : null}
-            />
+            {/* Quick find (⌘F) replaced the field that lived here; its ⌘↵ narrows this list, shown as the chip beside it. */}
+            <FindButton variant="pill" scope="task" />
+            {searching && (
+              <span className="flex min-w-0 items-center gap-1.5 rounded-lg bg-chip py-1 pl-2.5 pr-1.5 font-mono text-[11px] text-ink">
+                <span className="truncate">&ldquo;{trimmedQuery}&rdquo;</span>
+                <span className="shrink-0 font-semibold text-faint">
+                  {filtered.length}
+                </span>
+                <button
+                  type="button"
+                  onClick={() => void setQuery("")}
+                  aria-label="Clear search"
+                  className="flex shrink-0 items-center justify-center rounded text-faint transition-colors hover:text-ink"
+                >
+                  <X className="h-3 w-3" />
+                </button>
+              </span>
+            )}
             <TaskFilterMenu
               filters={filters}
               onChange={setFilters}
@@ -763,58 +777,6 @@ export function TasksView({
         />
       )}
     </>
-  );
-}
-
-function SearchField({
-  value,
-  onChange,
-  resultCount,
-}: {
-  value: string;
-  onChange: (v: string) => void;
-  resultCount: number | null;
-}) {
-  return (
-    <div className="flex min-w-[120px] max-w-[280px] flex-1 items-center gap-2 rounded-lg border border-border bg-surface2 px-2.5 py-1.5 transition-colors focus-within:border-faint">
-      <Search className="h-3.5 w-3.5 shrink-0 text-faint2" strokeWidth={2.2} />
-      {/* Deliberately not type="search": WebKit adds its own clear button and
-          we'd render two. */}
-      <input
-        type="text"
-        value={value}
-        onChange={(e) => onChange(e.target.value)}
-        onKeyDown={(e) => {
-          if (e.key === "Escape" && value) {
-            // Stop here so the global Esc handler doesn't also clear the
-            // capture bar on the same press.
-            e.preventDefault();
-            e.stopPropagation();
-            onChange("");
-          }
-        }}
-        placeholder="Search tasks…"
-        aria-label="Search tasks"
-        autoComplete="off"
-        spellCheck={false}
-        className="min-w-0 flex-1 bg-transparent text-[12.5px] text-ink outline-none placeholder:text-faint2"
-      />
-      {resultCount !== null && (
-        <span className="shrink-0 font-mono text-[10px] font-semibold text-faint">
-          {resultCount}
-        </span>
-      )}
-      {value && (
-        <button
-          type="button"
-          onClick={() => onChange("")}
-          aria-label="Clear search"
-          className="flex shrink-0 items-center justify-center rounded text-faint transition-colors hover:text-ink"
-        >
-          <X className="h-3 w-3" />
-        </button>
-      )}
-    </div>
   );
 }
 

@@ -16,6 +16,7 @@ import { TagAutoCleanRunner } from "@/components/tags/TagAutoCleanRunner";
 import { CalendarAutoSync } from "@/components/agenda/CalendarAutoSync";
 import { ServiceWorkerBridge } from "@/components/notifications/ServiceWorkerBridge";
 import { InstallNudge } from "@/components/pwa/InstallNudge";
+import { QuickFindProvider } from "@/components/find/QuickFind";
 import { NotifyNudge } from "@/components/pwa/NotifyNudge";
 import { vapidPublicKey } from "@/lib/push";
 import { loadShellData } from "@/lib/data";
@@ -99,6 +100,16 @@ async function AppShell({ children }: { children: React.ReactNode }) {
       <TagMenuProvider tags={data.tags} tasks={shellTasks} notes={shellNotes}>
         <TaskTimerProvider tasks={shellTasks}>
           <JiraLinkProvider map={jiraMap}>
+          {/* Quick find (⌘F) reads what the shell already holds for the instant pass, and asks /api/search for the text. */}
+          <QuickFindProvider
+            tags={data.tags}
+            tasks={shellTasks}
+            notes={shellNotes}
+            projects={data.projects}
+            goals={data.goals}
+            habits={data.habits}
+            lifeView={lifeView}
+          >
           <div className="flex h-dvh overflow-hidden bg-background text-ink">
             <div className="hidden lg:contents">{sidebar}</div>
             <AssistantProvider>
@@ -168,6 +179,7 @@ async function AppShell({ children }: { children: React.ReactNode }) {
               </main>
             </AssistantProvider>
           </div>
+          </QuickFindProvider>
           </JiraLinkProvider>
         </TaskTimerProvider>
       </TagMenuProvider>

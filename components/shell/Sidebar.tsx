@@ -30,6 +30,7 @@ import { AboutPummaButton } from "@/components/shell/AboutPummaButton";
 import { DemoBanner } from "@/components/shell/DemoBanner";
 import type { Tag, Task, Note } from "@/lib/schemas";
 import { SPACE_SHORTCUTS } from "@/lib/space-shortcuts";
+import { FindButton } from "@/components/find/QuickFind";
 
 const nav = [
   {
@@ -144,6 +145,10 @@ export function Sidebar({
       )}
 
       <LifeAreaToggle auto={lifeAuto} />
+
+      <div className="mb-3 shrink-0">
+        <FindButton variant="row" />
+      </div>
 
       <div className="shrink-0">
         <div className="px-2 pb-2 font-mono text-[10px] tracking-widest text-faint2">

@@ -187,11 +187,36 @@ function shellFromCore(
 }
 
 /** Lightweight data for the app shell (sidebar, omnibar). Skips habit entries, agenda, stats. */
+/**
+ * The goals in view with the progress they add up to now, the number the Goals
+ * page shows. It rolls up from every linked project, habit and task, so a work
+ * project feeding a personal goal still counts while you look at Personal. A
+ * followed tag deleted in another tab must not count as a 0% part.
+ */
+function withLiveGoals<G extends { id: string; progress: number; trackTagIds: string[] }>(
+  core: Awaited<ReturnType<typeof fetchCoreCollections>>,
+  goals: G[],
+): G[] {
+  const tagIds = new Set(core.tags.map((t) => t.id));
+  return withLiveProgress(
+    goals.map((g) => ({
+      ...g,
+      trackTagIds: g.trackTagIds.filter((id) => tagIds.has(id)),
+    })),
+    core.allProjects,
+    core.allHabits,
+    core.allHabitEntries,
+    core.allTasks,
+  );
+}
+
 const loadShellDataForView = cache(async (lifeView: LifeView) => {
   const userId = await requireUserId();
   const core = await fetchCoreCollections(userId);
   const timezone = await resolveTimezoneFromSettings(core.settings);
-  return shellFromCore(core, lifeView, timezone);
+  const shell = shellFromCore(core, lifeView, timezone);
+  // Quick find shows a goal's percent: the same live one as the Goals page.
+  return { ...shell, goals: withLiveGoals(core, shell.goals) };
 });
 
 const loadAppDataForView = cache(async (lifeView: LifeView) => {
@@ -202,22 +227,7 @@ const loadAppDataForView = cache(async (lifeView: LifeView) => {
 
   const shell = shellFromCore(core, lifeView, timezone);
   const { tasks, habits, goals } = shell;
-
-  // Only the goals in view get shown, but their progress still rolls up from
-  // every linked project, habit and task — a work project feeding a personal
-  // goal still counts while you're looking at Personal.
-  // A followed tag deleted in another tab must not count as a 0% part.
-  const tagIds = new Set(core.tags.map((t) => t.id));
-  const goalsWithProgress = withLiveProgress(
-    goals.map((g) => ({
-      ...g,
-      trackTagIds: g.trackTagIds.filter((id) => tagIds.has(id)),
-    })),
-    core.allProjects,
-    core.allHabits,
-    allHabitEntries,
-    core.allTasks,
-  );
+  const goalsWithProgress = withLiveGoals(core, goals);
 
   const habitIds = new Set(habits.map((h) => h.id));
   const habitEntries = allHabitEntries.filter((e) => habitIds.has(e.habitId));
