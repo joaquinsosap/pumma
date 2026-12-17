@@ -2033,6 +2033,8 @@ select:hover:not(:disabled) {
  * accessibility loss to fix a layout annoyance.
  */
 @media (pointer: coarse) {
+  /* EditableTitle measures a hidden copy to set the field width. */
+  .editable-title-mirror,
   input:not([type="checkbox"]):not([type="radio"]):not([type="range"]),
   textarea,
   select {
@@ -2381,3 +2383,71 @@ svg.text-primary > path[fill="#fff"] {
   --pick-l: 0.92;
   --pick-c: 0.09;
 }
+
+/* On short phones the fixed headers and project rail can consume the entire
+   list. Let them scroll away, keeping space for the board and floating dock. */
+@media (width < 64rem) {
+  .app-shell {
+    padding-inline: max(0.75rem, env(safe-area-inset-left)) max(0.75rem, env(safe-area-inset-right));
+  }
+}
+@media (width < 64rem) and (height < 46rem) {
+  .app-shell {
+    overflow-y: auto;
+  }
+  .app-shell > * {
+    flex-shrink: 0;
+  }
+  .app-page {
+    min-height: 35rem;
+  }
+}
+
+.tour-exit {
+  top: calc(max(env(safe-area-inset-top), var(--tour-top, 0px)) + 8px);
+  right: calc(env(safe-area-inset-right) + 8px);
+}
+.tour-banner {
+  flex-shrink: 0;
+  margin-top: auto;
+}
+@media (pointer: fine) {
+  .tour-exit { display: none; }
+}
+@media (pointer: coarse), (width < 64rem) {
+  .tour-count { min-height: 40px; }
+  .tour-count > :nth-child(2) { display: none; }
+  .tour-content { gap: 12px; padding-block: 8px; }
+  .tour-ask { min-height: 52px; }
+  .tour-ask p { font-size: 23px; }
+  .tour-detail { min-height: 0; }
+  .stage-frame {
+    animation: none;
+    height: auto;
+    min-height: min(var(--stage-h), 54dvh);
+    padding: 12px;
+  }
+}
+@media (pointer: coarse) {
+  .tour-tokens { visibility: hidden; }
+  .tour-input {
+    font-size: 16px;
+    color: var(--ink);
+    caret-color: var(--ink);
+  }
+}
+@media (height < 42rem) {
+  .tour-steps, .tour-detail { display: none; }
+  .tour-hint { min-height: 32px; }
+}
+.tour-keyboard .tour-detail,
+.tour-keyboard .tour-steps,
+.tour-keyboard .tour-examples,
+.tour-keyboard .tour-hint { display: none; }
+.tour-keyboard .stage-frame {
+  animation: none;
+  height: auto;
+  min-height: 0;
+}
+.tour-keyboard .tour-ask { min-height: 0; }
+.tour-keyboard .tour-count { margin-bottom: 0; }

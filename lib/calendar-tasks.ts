@@ -50,3 +50,30 @@ export function sortCalendarDayTasks(tasks: Task[]): Task[] {
     return 0;
   });
 }
+
+/**
+ * Today is already in the account's zone. Count calendar days without
+ * converting device midnight back to that zone, which can move a tap to
+ * yesterday when the device and account disagree.
+ */
+export function calendarMonth(today: string, offset: number) {
+  const [year, month] = today.split("-").map(Number);
+  const first = new Date(Date.UTC(year, month - 1 + offset, 1));
+  if (!Number.isFinite(first.getTime())) first.setTime(Date.UTC(year, month - 1, 1));
+  const label = first.toLocaleDateString("en-US", {
+    month: "long",
+    year: "numeric",
+    timeZone: "UTC",
+  });
+  const leading = (first.getUTCDay() + 6) % 7;
+  const days = Array.from({ length: 42 }, (_, index) => {
+    const date = new Date(first);
+    date.setUTCDate(1 - leading + index);
+    return {
+      ds: date.toISOString().slice(0, 10),
+      day: date.getUTCDate(),
+      inM: date.getUTCMonth() === first.getUTCMonth(),
+    };
+  });
+  return { label, days };
+}

@@ -88,3 +88,11 @@ describe("capturePlaceholder", () => {
     expect(capturePlaceholder(notes, "task")).toContain("Capture a task");
   });
 });
+
+describe("selected day", () => {
+  it.each(["/", "/tasks", "/calendar"])("keeps the day on %s when capturing a task", (path) => {
+    const context = getCaptureContext(path, new URLSearchParams("day=2027-01-12"));
+    expect(context.due).toBe("2027-01-12");
+    expect(context.placeholder).toContain("Jan 12");
+  });
+});

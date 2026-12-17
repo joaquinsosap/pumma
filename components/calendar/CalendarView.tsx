@@ -3,7 +3,7 @@ import { DeleteButton } from "@/components/ui/delete-button";
 import { ALL_DAY_LABEL, isLinked, type AgendaEntry } from "@/lib/linked-agenda";
 import { Link2 } from "@/components/icons";
 
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useMemo, useState } from "react";
 import { useQueryState, parseAsInteger } from "nuqs";
 import { Repeat } from "@/components/icons";
 import type { AgendaItem, Task, HabitEntry } from "@/lib/schemas";
@@ -19,6 +19,7 @@ import { AddMeetingButton } from "@/components/agenda/AddMeetingButton";
 import { useMeetingBodies } from "@/components/agenda/useMeetingBodies";
 import {
   CALENDAR_PRIO,
+  calendarMonth,
   calendarPrioBg,
   isMeetingPast,
   isMeetingTask,
@@ -99,14 +100,6 @@ export function CalendarView({
     "month",
     parseAsInteger.withDefault(0),
   );
-  // On small screens the month grid is taller than the viewport — land the
-  // user on today's row instead of the top of the month.
-  const todayCellRef = useRef<HTMLDivElement>(null);
-  useEffect(() => {
-    if (window.matchMedia("(max-width: 1023px)").matches) {
-      todayCellRef.current?.scrollIntoView({ block: "center" });
-    }
-  }, []);
   const [selected, setSelected] = useQueryState("day", {
     defaultValue: td,
   });
@@ -121,24 +114,8 @@ export function CalendarView({
       ),
     [agenda, bodies],
   );
-  const base = new Date();
-  base.setDate(1);
-  base.setMonth(base.getMonth() + offset);
-  const yy = base.getFullYear();
-  const mm = base.getMonth();
-  const monthLabel = base.toLocaleDateString("en-US", {
-    month: "long",
-    year: "numeric",
-  });
-  const firstDow = (new Date(yy, mm, 1).getDay() + 6) % 7;
-  const start = new Date(yy, mm, 1);
-  start.setDate(1 - firstDow);
-
-  const cells = [...Array(42)].map((_, i) => {
-    const d = new Date(start);
-    d.setDate(start.getDate() + i);
-    const ds = iso(d, timeZone);
-    const inM = d.getMonth() === mm;
+  const { label: monthLabel, days } = calendarMonth(td, offset);
+  const cells = days.map(({ ds, day, inM }) => {
     const dts = sortCalendarDayTasks(
       tasks.filter((t) => (t.due ?? "").slice(0, 10) === ds),
     );
@@ -152,7 +129,7 @@ export function CalendarView({
     const isTdy = ds === td;
     return {
       ds,
-      day: d.getDate(),
+      day,
       inM,
       dts,
       meetings,
@@ -182,15 +159,15 @@ export function CalendarView({
         birthDate={birthDate}
         lifeSpanYears={lifeSpanYears}
       />
-      <div className="flex min-h-0 flex-1 flex-col gap-3 overflow-hidden pb-6 animate-pumma-view lg:flex-row lg:gap-[18px]">
-        <div className="flex min-w-0 flex-1 flex-col overflow-hidden rounded-[14px] border border-border bg-surface">
-          <div className="flex items-center gap-3 px-5 py-4">
+      <div className="flex min-h-0 flex-1 flex-col gap-3 overflow-hidden pb-6 max-lg:overflow-y-auto max-lg:pb-28 animate-pumma-view lg:flex-row lg:gap-[18px]">
+        <div className="flex min-w-0 flex-1 flex-col overflow-hidden rounded-[14px] max-lg:flex-none border border-border bg-surface">
+          <div className="flex items-center gap-3 px-5 py-4 max-lg:flex-wrap max-lg:gap-1.5 max-lg:px-3 max-lg:py-2">
             {/* The label grows and shrinks with the month name, so anything
                 sitting immediately after it moves every time you navigate.
                 A 190px min-width used to hide that by parking the controls
                 far away; pinning them to the RIGHT fixes it properly, because
                 that edge does not depend on how long "September" is. */}
-            <h3 className="m-0 min-w-0 flex-1 truncate text-lg font-extrabold tracking-tight">
+            <h3 className="m-0 min-w-0 flex-1 truncate text-lg max-sm:text-[15px] font-extrabold tracking-tight">
               {monthLabel}
             </h3>
             <div className="flex shrink-0 gap-1">
@@ -221,7 +198,7 @@ export function CalendarView({
             >
               Today
             </button>
-            <div className="ml-auto flex items-center gap-3.5 font-mono text-[10px] text-faint">
+            <div className="ml-auto flex items-center gap-3.5 max-sm:w-full max-sm:justify-center font-mono text-[10px] text-faint">
               <span className="flex items-center gap-1.5">
                 <span
                   className="h-2.5 w-3 shrink-0 rounded-sm border-l-2 border-primary bg-primary/10"
@@ -252,11 +229,12 @@ export function CalendarView({
               </div>
             ))}
           </div>
-          <div className="grid grid-cols-7 gap-[5px] px-4 pb-4 max-lg:min-h-0 max-lg:flex-1 max-lg:auto-rows-[minmax(58px,auto)] max-lg:gap-1 max-lg:overflow-y-auto max-lg:px-3 max-lg:pb-3 lg:flex-1 lg:grid-rows-6">
+          <div className="grid grid-cols-7 gap-[5px] px-4 pb-4 max-lg:auto-rows-[42px] max-lg:gap-1 max-lg:px-3 max-lg:pb-3 lg:flex-1 lg:grid-rows-6">
             {cells.map((c) => (
               <div
                 key={c.ds}
-                ref={c.isTdy ? todayCellRef : undefined}
+                aria-label={c.ds}
+                aria-pressed={c.isSel}
                 role="button"
                 tabIndex={0}
                 onClick={() => setSelected(c.ds)}
@@ -267,7 +245,7 @@ export function CalendarView({
                   }
                 }}
                 className={cn(
-                  "flex min-h-0 cursor-pointer flex-col overflow-hidden rounded-lg border p-[6px_7px] text-left transition-[background-color,border-color,box-shadow] duration-150",
+                  "flex min-h-0 cursor-pointer flex-col overflow-hidden rounded-lg border p-[6px_7px] max-lg:p-0.5 text-left transition-[background-color,border-color,box-shadow] duration-150",
                   // The selected day paints its OWN background and does not
                   // also ask for bg-surface. A global rule in globals.css
                   // sets .bg-surface with !important, so a cell carrying both
@@ -282,7 +260,7 @@ export function CalendarView({
 
                 )}
               >
-                <div className="mb-0.5 flex items-center gap-1">
+                <div className="mb-0.5 flex items-center gap-1 max-lg:gap-0">
                   {/* Today wears a filled disc, at every size.
                       It used to be a coloured NUMBER on desktop and a ring
                       only below lg, so on a wide screen the one date everybody
@@ -415,7 +393,7 @@ export function CalendarView({
             ))}
           </div>
         </div>
-        <div className="flex shrink-0 flex-col overflow-hidden rounded-[14px] border border-border bg-surface max-lg:h-[38dvh] max-lg:shrink-0 lg:w-[300px]">
+        <div className="flex shrink-0 flex-col overflow-hidden rounded-[14px] border border-border bg-surface max-lg:flex-none lg:w-[300px]">
           <div className="flex items-start justify-between gap-2 border-b border-border2 px-[18px] py-4">
             <div className="min-w-0">
               <div className="mb-0.5 font-mono text-[10px] text-faint">
@@ -431,7 +409,7 @@ export function CalendarView({
               linkOffered={calendarLinkOffered}
               />
           </div>
-          <div className="flex flex-1 flex-col gap-1 overflow-y-auto px-[18px] py-3.5 max-lg:pb-24">
+          <div className="flex flex-1 flex-col gap-1 overflow-y-auto px-[18px] py-3.5 max-lg:overflow-visible">
             {meetingsFor(selected).length > 0 && (
               <div className="mb-2 flex flex-col gap-0.5">
                 {meetingsFor(selected).map((m) => (

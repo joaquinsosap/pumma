@@ -272,14 +272,16 @@ export function HabitsView({
                     key={h.id}
                     id={h.id}
                     className={cn(
-                      "flex min-h-[168px] flex-col gap-3 rounded-[13px] border border-border bg-surface p-4 hover:border-faint2",
+                      "flex min-h-[168px] flex-col gap-3 rounded-[13px] border border-border bg-surface p-4 hover:border-faint2 max-[360px]:px-2",
                       h.archived && "opacity-45",
                       habitId === h.id && "ring-2 ring-habits/35",
                     )}
                   >
-                    <div className="flex items-start gap-2.5">
+                    <div className="flex items-start gap-2.5 max-[360px]:gap-2">
                       <button
                         type="button"
+                        aria-label={h.name}
+                        aria-pressed={doneToday}
                         onClick={() =>
                           togglePeriod(h.id, { ...period, markDate: td })
                         }
@@ -296,9 +298,10 @@ export function HabitsView({
                         )}
                       </button>
                       <div className="min-w-0 flex-1">
-                        <div className="flex items-center gap-2">
+                        <div className="flex items-center gap-2 max-[440px]:flex-col max-[440px]:items-stretch">
                           <HabitName id={h.id} name={h.name} />
                           <select
+                            aria-label="Habit frequency"
                             className="shrink-0 rounded-md border border-border bg-surface px-2 py-1 font-mono text-[10px] text-muted outline-none focus:border-faint"
                             value={frequency}
                             onChange={(e) =>
@@ -480,7 +483,7 @@ function HabitName({ id, name }: { id: string; name: string }) {
       onCancel={cancel}
       maxLength={200}
       ariaLabel="Habit name"
-      wrapperClassName="min-w-0 flex-1"
+      wrapperClassName="min-w-0 flex-1 max-[440px]:flex-none"
       className="py-0.5 text-[14.5px] font-semibold text-ink"
       iconClassName="h-3 w-3"
     />

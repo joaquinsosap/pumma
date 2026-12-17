@@ -1,5 +1,7 @@
 "use client";
 
+import { useVisualViewport } from "@/lib/use-visual-viewport";
+
 import {
   createContext,
   useCallback,
@@ -145,7 +147,7 @@ export function FindButton({
       {shortcut && (
         <kbd
           className={cn(
-            "rounded px-1 font-mono text-[10px] text-faint ring-1 ring-border",
+            "rounded px-1 font-mono text-[10px] text-faint ring-1 ring-border max-lg:hidden",
             variant === "row" && "ml-auto",
           )}
         >
@@ -294,6 +296,7 @@ function QuickFindPanel({
   const pathname = usePathname();
   const [life] = useLifeView();
   const shortcut = useFindShortcut();
+  const viewport = useVisualViewport();
   const inputRef = useRef<HTMLInputElement>(null);
   const listRef = useRef<HTMLDivElement>(null);
   const rowRefs = useRef(new Map<string, HTMLElement>());
@@ -615,6 +618,10 @@ function QuickFindPanel({
         style={
           {
             "--find-accent": accent,
+            ...(viewport?.keyboardOpen && {
+              top: viewport.top + 8,
+              maxHeight: viewport.height - 16,
+            }),
             // The floating ground every look gives its menus: some looks make --surface see-through.
             background: "var(--floating)",
             borderColor: "var(--rim)",

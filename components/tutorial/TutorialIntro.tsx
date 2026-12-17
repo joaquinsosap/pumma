@@ -1,8 +1,9 @@
 "use client";
 
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { Play, X } from "@/components/icons";
 import { cn } from "@/lib/utils";
+import { QuitButton } from "@/components/tutorial/TutorialChrome";
 import { PummaMark } from "@/components/shell/PummaMark";
 
 /**
@@ -18,10 +19,16 @@ import { PummaMark } from "@/components/shell/PummaMark";
  * accepts the skip, says so, and starts the tour anyway. A gag with no exit
  * stops being a gag somewhere around the third attempt.
  */
-export function TutorialIntro({ onStart }: { onStart: () => void }) {
+export function TutorialIntro({ onStart, onQuit }: { onStart: () => void; onQuit: () => void }) {
   // 0 — untouched · 1 — buttons have swapped · 2 — the fake-out is playing
   const [stage, setStage] = useState<0 | 1 | 2>(0);
   const swapped = stage >= 1;
+
+  useEffect(() => {
+    if (stage !== 2) return;
+    const timer = window.setTimeout(onStart, 1500);
+    return () => window.clearTimeout(timer);
+  }, [stage, onStart]);
 
   const onSkip = () => {
     if (stage === 0) {
@@ -30,7 +37,6 @@ export function TutorialIntro({ onStart }: { onStart: () => void }) {
     }
     if (stage === 1) {
       setStage(2);
-      window.setTimeout(onStart, 1500);
     }
   };
 
@@ -44,15 +50,15 @@ export function TutorialIntro({ onStart }: { onStart: () => void }) {
     }) as React.CSSProperties;
 
   return (
-    <div className="fixed inset-0 z-[200] flex items-center justify-center bg-black/55 px-4 backdrop-blur-sm">
-      <div className="w-full max-w-[420px] rounded-[20px] border-2 border-ink bg-surface p-6 shadow-[0_1px_2px_var(--shadow),0_24px_60px_-12px_var(--shadow)]">
+    <div className="fixed inset-0 z-[200] flex flex-col items-center overflow-y-auto bg-black/55 px-4 py-4 backdrop-blur-sm">
+      <QuitButton mobile onQuit={onQuit} />
+      <div className="pumma-floating my-auto w-full max-w-[420px] rounded-[20px] border-2 border-ink bg-surface p-6 shadow-[0_1px_2px_var(--shadow),0_24px_60px_-12px_var(--shadow)]">
         <PummaMark className="h-11 w-11 shrink-0 rounded-[12px]" />
         <h2 className="m-0 mt-4 text-[22px] font-extrabold leading-tight tracking-tight text-ink">
           Sixty seconds, then it&apos;s yours.
         </h2>
         <p className="m-0 mt-2 text-[13.5px] leading-relaxed text-muted">
-          Tags, tasks, the bar at the top, getting around, shortcuts. Six of
-          them, and you press the keys.
+          Try capturing a task, filing it with a tag and changing several tasks at once.
         </p>
 
         <div className="mt-6 grid grid-cols-2 gap-2.5">

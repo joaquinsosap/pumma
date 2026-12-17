@@ -37,13 +37,13 @@ const DialogContent = React.forwardRef<
         // a dialog. Every dialog in the app shares this base, so every one of
         // them had it. calc keeps the gutter fixed at any width while max-w
         // still caps it on a desktop.
-        "pumma-floating fixed left-1/2 top-1/2 z-[80] w-[calc(100%-1.75rem)] max-w-md -translate-x-1/2 -translate-y-1/2 rounded-[13px] border border-border bg-surface p-6 shadow-lg",
+        "pumma-floating fixed left-1/2 top-1/2 z-[80] max-h-[calc(100dvh-2rem)] overflow-y-auto overscroll-contain w-[calc(100%-1.75rem)] max-w-md -translate-x-1/2 -translate-y-1/2 rounded-[13px] border border-border bg-surface p-6 shadow-lg",
         className,
       )}
       {...props}
     >
       {children}
-      <DialogPrimitive.Close className="absolute right-4 top-4 text-faint2 hover:text-ink">
+      <DialogPrimitive.Close aria-label="Close" className="absolute right-4 top-4 text-faint2 hover:text-ink after:absolute after:-inset-3">
         <X className="h-4 w-4" />
       </DialogPrimitive.Close>
     </DialogPrimitive.Content>

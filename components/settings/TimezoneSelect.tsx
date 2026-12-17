@@ -1,7 +1,7 @@
 "use client";
 
-import { useMemo } from "react";
-import { buildTimezoneOptions, getDefaultTimezone } from "@/lib/timezone";
+import { useEffect, useMemo, useState } from "react";
+import { buildTimezoneOptions, getDefaultTimezone, listTimezoneOptions } from "@/lib/timezone";
 
 type Props = {
   value: string;
@@ -9,12 +9,23 @@ type Props = {
 };
 
 export function TimezoneSelect({ value, onChange }: Props) {
-  const current = value || getDefaultTimezone();
-  const options = useMemo(() => buildTimezoneOptions(current), [current]);
+  // Intl can spell the same offset differently on the server and in WebKit
+  // (GMT+0 vs GMT). Add local offsets only after the first render.
+  const [mounted, setMounted] = useState(false);
+  useEffect(() => setMounted(true), []);
+  const current = value || (mounted ? getDefaultTimezone() : "UTC");
+  const options = useMemo(
+    () =>
+      mounted
+        ? buildTimezoneOptions(current)
+        : listTimezoneOptions(current).map((zone) => ({ value: zone, label: zone })),
+    [current, mounted],
+  );
 
   return (
     <div className="flex w-full max-w-md flex-col gap-2">
       <select
+        aria-label="Timezone"
         className="w-full rounded-lg border border-border bg-surface px-3 py-2 text-sm"
         value={current}
         onChange={(e) => onChange(e.target.value)}

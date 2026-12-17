@@ -17,6 +17,8 @@ import {
   Tag as TagIcon,
 } from "@/components/icons";
 import { nextHold, typedChars } from "@/lib/tutorial";
+import { useMenuPress } from "@/lib/use-menu-press";
+import { useTapKeepsFocus } from "@/lib/use-tap-keeps-focus";
 import { useVisualViewport } from "@/lib/use-visual-viewport";
 import { startTutorialClock } from "@/lib/tutorial-clock";
 import {
@@ -114,7 +116,7 @@ function Frame({
         // the moving — `stage-frame` overshoots its height slightly on mount
         // and settles, so every beat change gives the bottom edge a small
         // bounce instead of the card simply being replaced.
-        "stage-frame flex w-full max-w-[560px] flex-col overflow-hidden rounded-[16px] border bg-surface p-4 transition-shadow duration-300",
+        "stage-frame pumma-floating flex w-full max-w-[560px] flex-col overflow-hidden rounded-[16px] border bg-surface p-4 transition-shadow duration-300",
         // The ring used to be a hardcoded violet — `--primary` from two
         // themes ago — and the drop shadow a heavy black sized for a light
         // page. Both follow the tokens now, so the tour tracks the app.
@@ -442,8 +444,8 @@ function LandedMany({
                 title={it.title}
                 accent={landed ? accent : "var(--border)"}
                 className={cn(
-                  "!py-1.5 transition-opacity duration-300",
-                  landed ? "tutorial-pop" : "border-dashed opacity-45",
+                  "!py-1.5 transition-opacity duration-300 max-[440px]:flex-wrap max-[440px]:gap-y-1",
+                  landed ? "tutorial-pop" : "border-dashed opacity-70",
                 )}
                 style={
                   landed
@@ -464,7 +466,7 @@ function LandedMany({
                 </span>
                 {/* Day and tag are the two tokens the bar pulled out, shown as
                     the two chips they became. This is the "where it goes". */}
-                <span className="order-last flex shrink-0 items-center gap-1">
+                <span className="order-last flex min-w-0 items-center gap-1 max-[440px]:w-full max-[440px]:pl-6">
                   <span
                     className="rounded-[5px] px-[6px] py-px font-mono text-[11.5px] font-semibold"
                     style={{
@@ -480,7 +482,7 @@ function LandedMany({
                     {it.day}
                   </span>
                   <span
-                    className="rounded-[5px] px-[6px] py-px font-mono text-[11.5px]"
+                    className="truncate rounded-[5px] px-[6px] py-px font-mono text-[11.5px]"
                     style={{
                       color: landed ? it.tagColor : "var(--faint2)",
                       background: landed
@@ -759,7 +761,8 @@ export function SceneType({
 
   /** Tell the banner what to shout. */
   useEffect(() => {
-    onInstruction?.(askFor(step, text, done).ask);
+    const { ask, key } = askFor(step, text, done);
+    onInstruction?.(isTouch() && key?.key === "Enter" ? "Tap Done" : ask);
     // `text` is a dependency on purpose: the title step's ask changes as soon
     // as there is enough of a task to move on from.
   }, [step, text, done, onInstruction]);
@@ -898,6 +901,9 @@ export function SceneType({
    * exists to make — including the ones that reject.
    */
   function typeWord(word: string) {
+    // A suggestion replaces the unfinished word, including a wrong prefix.
+    const current = textRef.current;
+    commit(current.slice(0, current.length - tail(current).length));
     for (const ch of word) handleChar(ch);
   }
 
@@ -1042,6 +1048,7 @@ export function SceneType({
     if (stepRef.current !== "tagWord" || tail(textRef.current).length < 2) {
       return reject();
     }
+    inputRef.current?.blur();
     setCaptured((textRef.current + ghostRef.current).trim());
     setGuess("");
     commit("");
@@ -1077,7 +1084,7 @@ export function SceneType({
         <div className="relative min-w-0 flex-1">
           {/* whitespace-pre, or HTML eats the spaces between the tokens and
               "pay rent" is shown back as "payrent". */}
-          <div className="pointer-events-none flex items-center truncate whitespace-pre text-[15px] font-medium text-ink">
+          <div className="tour-tokens pointer-events-none flex items-center truncate whitespace-pre text-[15px] font-medium text-ink">
             {/* With nothing typed the caret goes FIRST — it is standing where
                 the next character will land, which is the whole instruction.
                 Parked after the placeholder it read as the end of a sentence
@@ -1124,6 +1131,7 @@ export function SceneType({
             // laptop and silently ignores half the ways people type.
             onChange={(e) => handleValue(e.target.value)}
             onKeyDown={(e) => {
+              if (e.nativeEvent.isComposing || e.keyCode === 229) return;
               // These two produce no text, so they can only be seen here.
               if (e.key === "Tab") {
                 e.preventDefault();
@@ -1137,7 +1145,12 @@ export function SceneType({
             }}
             disabled={done}
             aria-label="Capture a task"
-            className="absolute inset-0 w-full bg-transparent text-[15px] font-medium text-transparent caret-transparent outline-none"
+            autoComplete="off"
+            autoCorrect="off"
+            autoCapitalize="off"
+            enterKeyHint="done"
+            placeholder={isTouch() ? "start typing…" : undefined}
+            className="tour-input absolute inset-0 w-full bg-transparent text-[15px] font-medium text-transparent caret-transparent outline-none"
           />
         </div>
         {step === "tagWord" && tail(text).length >= 2 && (
@@ -1158,7 +1171,7 @@ export function SceneType({
           The height is reserved either way: the line changes on nearly every
           keystroke, and a block that resizes drags the card out from under
           whoever is reading it. */}
-      <div className="mt-3 flex min-h-[68px] flex-col items-center justify-center gap-1.5">
+      <div className="tour-hint mt-3 flex min-h-[68px] flex-col items-center justify-center gap-1.5">
         <p className="m-0 text-center font-mono text-[12px] text-faint">
           {shake
             ? "not that one. read the step"
@@ -1174,7 +1187,7 @@ export function SceneType({
           top of it — and none of it survived long enough to land. The picture
           below teaches the same thing without being read. */}
 
-      <div className="mt-3 flex-1">
+      <div className="tour-examples mt-3 flex-1">
         {/* On screen from the first keystroke, not just at the end. The top
             row is whatever is in the field right now, so you watch your own
             words arrive in the place they are going while you type them. */}
@@ -1184,7 +1197,7 @@ export function SceneType({
             {
               title: titleOf(captured ?? text) || "your task",
               day: dayOf(captured ?? text) ?? "day",
-              tag: (captured ?? text).match(/#([a-z0-9-]+)/i)?.[1] ?? "tag",
+              tag: (captured ?? text).split("#")[2] || "tag",
               tagColor: FINANCE_AMBER,
               section: "task",
               kind: "task",
@@ -1201,6 +1214,9 @@ export function SceneType({
         done={done}
         onChar={handleChar}
         onWord={typeWord}
+        field={inputRef}
+        onSubmit={now.key?.key === "Enter" ? submit : undefined}
+        space={now.key?.key === "space"}
       />
     </Frame>
   );
@@ -1226,13 +1242,20 @@ function CaptureKeyBar({
   done,
   onChar,
   onWord,
+  field,
+  onSubmit,
+  space,
 }: {
+  field: React.RefObject<HTMLInputElement | null>;
+  onSubmit?: () => void;
+  space: boolean;
   step: CaptureStep;
   done: boolean;
   onChar: (ch: string) => void;
   onWord: (word: string) => void;
 }) {
   const viewport = useVisualViewport();
+  const keepFocus = useTapKeepsFocus(field);
   if (!viewport?.keyboardOpen || done) return null;
 
   const words =
@@ -1246,6 +1269,7 @@ function CaptureKeyBar({
     <div
       className="fixed inset-x-0 z-[210]"
       style={{ bottom: viewport.inset }}
+      {...keepFocus}
       // Any press outside the field would blur it, the keyboard would start
       // closing, and this bar would chase it down the screen mid-tap.
       onPointerDown={(e) => e.preventDefault()}
@@ -1253,6 +1277,7 @@ function CaptureKeyBar({
       <div className="capture-dock flex items-center gap-1.5 px-3 py-2.5">
         <button
           type="button"
+          disabled={step !== "dayHash" && step !== "tagHash"}
           onClick={() => onChar("#")}
           aria-label="Type a hash"
           className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl border border-border bg-surface2 font-mono text-[17px] font-bold leading-none text-ink"
@@ -1270,12 +1295,21 @@ function CaptureKeyBar({
               {step === "tagWord" ? `#${w}` : w}
             </button>
           ))}
-          {words.length === 0 && (
+          {words.length === 0 && !space && (
             <span className="shrink-0 px-1 font-mono text-[10px] uppercase tracking-widest text-faint2">
               type # for tags
             </span>
           )}
         </div>
+        {(space || onSubmit) && (
+          <button
+            type="button"
+            onClick={onSubmit ?? (() => onChar(" "))}
+            className="h-9 shrink-0 rounded-lg bg-primary px-3 text-[13px] font-bold text-white"
+          >
+            {onSubmit ? "Done" : "Space"}
+          </button>
+        )}
       </div>
     </div>
   );
@@ -1880,7 +1914,7 @@ export function SceneTag({
 }: SceneProps) {
   const [menu, setMenu] = useState<{ x: number; y: number } | null>(null);
   const [picked, setPicked] = useState<TagOption | null>(null);
-  const pressTimer = useRef(0);
+  const menuPress = useMenuPress();
 
   const open = useCallback(
     (x: number, y: number) => {
@@ -1930,22 +1964,10 @@ export function SceneTag({
               title="Build hero section"
               accent={TASK_RED}
               className={cn(
-                "relative cursor-context-menu select-none",
+                "relative cursor-context-menu select-none [-webkit-touch-callout:none]",
                 !done && "tutorial-nudge",
               )}
-              onContextMenu={(e) => {
-                e.preventDefault();
-                open(e.clientX, e.clientY);
-              }}
-              onTouchStart={(e) => {
-                const t = e.touches[0];
-                pressTimer.current = window.setTimeout(
-                  () => open(t.clientX, t.clientY),
-                  450,
-                );
-              }}
-              onTouchEnd={() => window.clearTimeout(pressTimer.current)}
-              onTouchMove={() => window.clearTimeout(pressTimer.current)}
+              {...menuPress(open)}
             >
               <span className="h-4 w-4 shrink-0 rounded-[5px] border-[1.8px] border-border" />
               {!menu && (
@@ -2181,12 +2203,14 @@ function TargetBorder({ color }: { color: string }) {
 
 function BulkPanel({
   count,
+  touch = false,
   applied,
   previewing,
   armed,
   onPick,
 }: {
   count: number;
+  touch?: boolean;
   applied: boolean;
   previewing?: boolean;
   /** The rows are selected and the panel is now the thing to press. */
@@ -2210,12 +2234,12 @@ function BulkPanel({
       </p>
       <p className="m-0 mt-1 font-mono text-[10.5px] leading-relaxed text-faint2">
         {applied
-          ? "all four, at once"
+          ? `All ${count} updated`
           : armed
-            ? "one click changes all four"
+            ? `Change all ${count} at once`
             : previewing
               ? "release to take them"
-              : "shift-click a range"}
+              : touch ? "Hold a row to select a range" : "shift-click a range"}
       </p>
       <p className="m-0 mt-2.5 font-mono text-[10.5px] uppercase tracking-widest text-faint2">
         Priority
@@ -2288,10 +2312,11 @@ function BulkRow({
   /** Overlays the row draws on top of itself, e.g. the long-press cursor. */
   children?: React.ReactNode;
   /** Long-press and right-click, for the touch variant of this beat. */
-  onContextMenu?: (e: React.MouseEvent) => void;
-  onTouchStart?: (e: React.TouchEvent) => void;
-  onTouchEnd?: () => void;
-  onTouchMove?: () => void;
+  onContextMenu?: React.MouseEventHandler;
+  onTouchStart?: React.TouchEventHandler;
+  onTouchEnd?: React.TouchEventHandler;
+  onTouchMove?: React.TouchEventHandler;
+  onTouchCancel?: React.TouchEventHandler;
 }) {
   return (
     <Row
@@ -2301,7 +2326,7 @@ function BulkRow({
       onClick={onClick}
       onMouseEnter={onMouseEnter}
       className={cn(
-        "h-[44px] select-none transition-all duration-150",
+        "h-[44px] select-none [-webkit-touch-callout:none] transition-all duration-150",
         onClick && "cursor-pointer",
         picked &&
           !ghost &&
@@ -2579,7 +2604,7 @@ export function SceneBulkTouch({
   const [menu, setMenu] = useState<{ x: number; y: number; index: number } | null>(null);
   const [phase, setPhase] = useState<"select" | "raise" | "applied">("select");
   const [wrongTap, setWrongTap] = useState(false);
-  const pressTimer = useRef(0);
+  const menuPress = useMenuPress();
   const reported = useRef(false);
   const applied = phase === "applied";
 
@@ -2616,14 +2641,14 @@ export function SceneBulkTouch({
   useEffect(() => {
     onInstruction?.(
       applied || done
-        ? "Four rows, one tap"
+        ? `${sel.ids.length} rows, one tap`
         : phase === "raise"
           ? "Now set them all to high"
           : menu
             ? "Tap Select through"
             : "Long-press any row below",
     );
-  }, [applied, done, phase, menu, onInstruction]);
+  }, [applied, done, phase, menu, sel.ids.length, onInstruction]);
 
   return (
     <Frame glow={!done}>
@@ -2650,19 +2675,7 @@ export function SceneBulkTouch({
                   e.preventDefault();
                   if (i !== 0) refuse();
                 }}
-                onContextMenu={(e) => {
-                  e.preventDefault();
-                  openAt(i, e.clientX, e.clientY);
-                }}
-                onTouchStart={(e) => {
-                  const t = e.touches[0];
-                  pressTimer.current = window.setTimeout(
-                    () => openAt(i, t.clientX, t.clientY),
-                    450,
-                  );
-                }}
-                onTouchEnd={() => window.clearTimeout(pressTimer.current)}
-                onTouchMove={() => window.clearTimeout(pressTimer.current)}
+                {...menuPress((x, y) => openAt(i, x, y))}
               >
                 {i === 1 && phase === "select" && !menu && (
                   <GhostCursor label="long press" />
@@ -2673,6 +2686,7 @@ export function SceneBulkTouch({
         </div>
 
         <BulkPanel
+          touch
           count={sel.ids.length}
           applied={applied}
           armed={phase === "raise"}
@@ -2687,13 +2701,13 @@ export function SceneBulkTouch({
         )}
       >
         {done || applied
-          ? "\u2605 four rows, one tap"
+          ? `★ ${sel.ids.length} rows, one tap`
           : wrongTap
             ? phase === "raise"
               ? "high. the one on the right."
               : "long press, not a tap"
             : phase === "raise"
-              ? "all four are yours now. send them to high"
+              ? `Set all ${sel.ids.length} to High`
               : "first one's yours. long-press any row below it"}
       </p>
 
@@ -2848,11 +2862,11 @@ export function SceneSync({ p }: { p: number }) {
   return (
     <Frame>
       {/* The two sources, and the link leaving them. */}
-      <div className="mb-3 flex items-center gap-2">
+      <div className="mb-3 flex items-center gap-2 max-[420px]:gap-1">
         {["Google", "Outlook"].map((name, i) => (
           <span
             key={name}
-            className="flex items-center gap-1.5 rounded-lg border border-border bg-surface2 px-2.5 py-1.5 font-mono text-[11px] font-semibold text-muted"
+            className="flex items-center gap-1.5 rounded-lg border border-border bg-surface2 px-2.5 py-1.5 font-mono text-[11px] font-semibold text-muted max-[420px]:gap-1 max-[420px]:px-1"
             style={{
               opacity: 0.35 + 0.65 * ease(phase(p, 0.02 + i * 0.05, 0.2)),
             }}
@@ -2873,7 +2887,8 @@ export function SceneSync({ p }: { p: number }) {
           <span
             className="absolute top-1/2 flex -translate-y-1/2 items-center gap-1 whitespace-nowrap rounded-full border border-border bg-surface px-2 py-0.5 font-mono text-[9.5px] text-faint"
             style={{
-              left: `${linkTravel * 48}%`,
+              left: `${linkTravel * 100}%`,
+              transform: `translateX(-${linkTravel * 100}%)`,
               opacity:
                 ease(phase(p, 0.06, 0.13)) * (1 - phase(p, 0.26, 0.34)),
             }}
@@ -2991,7 +3006,7 @@ export function SceneAssistant({
           <Sparkles className="h-3 w-3" />
           assistant
         </span>
-        <span className="min-w-0 flex-1 truncate text-[15px] font-medium text-ink">
+        <span className="min-w-0 flex-1 text-[15px] font-medium text-ink">
           {asking ? q : cmd}
           <Caret />
         </span>
@@ -3000,8 +3015,8 @@ export function SceneAssistant({
       <div className="mt-3 min-h-[128px]">
         {asking
           ? chartIn > 0 && (
-              <div className="flex items-center gap-4 rounded-lg border border-border bg-surface p-3">
-                <svg width="96" height="96" viewBox="0 0 42 42" aria-hidden>
+              <div className="flex items-center gap-4 rounded-lg border border-border bg-surface p-3 max-[430px]:gap-2">
+                <svg className="max-[430px]:w-14" width="96" height="96" viewBox="0 0 42 42" aria-hidden>
                   <circle
                     cx="21"
                     cy="21"
@@ -3031,7 +3046,7 @@ export function SceneAssistant({
                         className="h-2 w-2 shrink-0 rounded-[2px]"
                         style={{ background: a.color }}
                       />
-                      <span className="min-w-0 flex-1 truncate text-[11.5px] text-muted">
+                      <span className="min-w-0 flex-1 text-[11.5px] text-muted">
                         {a.label}
                       </span>
                       <span className="shrink-0 font-mono text-[12px] text-ink">

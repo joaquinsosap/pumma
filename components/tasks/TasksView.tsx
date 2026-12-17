@@ -565,7 +565,7 @@ export function TasksView({
               />
             )}
           </div>
-          <div className="ml-auto flex min-w-0 items-center gap-2 max-lg:ml-0 max-lg:w-full">
+          <div className="ml-auto flex min-w-0 items-center gap-2 max-lg:ml-0 max-lg:w-full max-lg:flex-wrap">
             {/* Quick find (⌘F) replaced the field that lived here; its ⌘↵ narrows this list, shown as the chip beside it. */}
             <FindButton variant="pill" scope="task" />
             {searching && (

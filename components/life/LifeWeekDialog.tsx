@@ -14,7 +14,7 @@ import {
   weekStatusLabel,
 } from "@/lib/life-calendar";
 import { Star } from "@/components/icons";
-import { Dialog, DialogContent } from "@/components/ui/dialog";
+import { Dialog, DialogContent, DialogTitle } from "@/components/ui/dialog";
 import { cn } from "@/lib/utils";
 import { trySave } from "@/lib/try-save";
 import { toast } from "sonner";
@@ -107,9 +107,9 @@ export function LifeWeekDialog({
             {ageLabel ?? "·"}
           </div>
           <div className="min-w-0 flex-1">
-            <div className="text-[17px] font-extrabold tracking-tight text-ink">
+            <DialogTitle className="pr-4 text-[17px] font-extrabold tracking-tight text-ink">
               Age {ageLabel ?? "-"} · Week {week.weekIndex.toLocaleString()}
-            </div>
+            </DialogTitle>
             <div className="mt-0.5 font-mono text-[11px] text-faint">
               {rangeLabel} · {status}
             </div>

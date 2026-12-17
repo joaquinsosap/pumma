@@ -65,6 +65,12 @@ describe("progressAt", () => {
     expect(progressAt(3)).toBeCloseTo(3 / BEATS.length);
   });
 
+  it("reaches the end without a Tab mission on touchscreens", () => {
+    const touch = BEATS.filter((beat) => beat.id !== "tab");
+    expect(progressAt(touch.length - 1, touch)).toBeLessThan(1);
+    expect(progressAt(touch.length, touch)).toBe(1);
+  });
+
   it("never reports more than done, however far it's pushed", () => {
     expect(progressAt(99)).toBe(1);
     expect(progressAt(-1)).toBe(0);

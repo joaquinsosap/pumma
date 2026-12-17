@@ -36,7 +36,7 @@ function ShellFallback() {
   return (
     <div className="flex h-dvh overflow-hidden bg-background text-ink">
       <aside className="hidden w-16 shrink-0 border-r border-border bg-surface2 lg:block xl:w-[236px]" />
-      <main className="flex min-w-0 flex-1 flex-col overflow-hidden px-3 pt-3 lg:px-6 lg:pt-5">
+      <main className="app-shell flex min-w-0 flex-1 flex-col overflow-hidden px-3 pt-3 lg:px-6 lg:pt-5">
         <div className="mb-[18px] h-[88px] shrink-0 rounded-xl border border-border bg-surface2" />
         <div className="flex-1 rounded-xl border border-border bg-surface2" />
       </main>
@@ -115,7 +115,7 @@ async function AppShell({ children }: { children: React.ReactNode }) {
           <div className="flex h-dvh overflow-hidden bg-background text-ink">
             <div className="hidden lg:contents">{sidebar}</div>
             <AssistantProvider>
-              <main className="flex min-w-0 flex-1 flex-col overflow-hidden px-3 pt-3 lg:px-6 lg:pt-5">
+              <main className="app-shell flex min-w-0 flex-1 flex-col overflow-hidden px-3 pt-3 lg:px-6 lg:pt-5">
                 <SpaceShortcuts enabled={s?.spaceShortcuts ?? true} />
                 <MobileShell demo={demo} />
                 <TagAutoCleanRunner enabled={s?.tagAutoClean ?? false} />
@@ -152,6 +152,7 @@ async function AppShell({ children }: { children: React.ReactNode }) {
                   />
                 </div>
                 <MobileCapture
+                  defaultDueToday={s?.defaultDueToday ?? true}
                   tags={data.tags}
                   tasks={shellTasks}
                   notes={shellNotes}
@@ -159,7 +160,7 @@ async function AppShell({ children }: { children: React.ReactNode }) {
                   defaultType={data.settings?.defaultCaptureType ?? "task"}
                   dateOrder={data.settings?.dateOrder}
                 />
-                <div className="flex min-h-0 flex-1 flex-col overflow-hidden">
+                <div className="app-page flex min-h-0 flex-1 flex-col overflow-hidden">
                   {children}
                 </div>
                 <MobileDock lifeAuto={lifeAuto} />

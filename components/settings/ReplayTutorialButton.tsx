@@ -1,6 +1,7 @@
 "use client";
 
 import { Play } from "@/components/icons";
+import { trySave } from "@/lib/try-save";
 import { replayTutorial } from "@/lib/actions/settings";
 import { requestTutorialReplay } from "@/lib/tutorial-replay";
 
@@ -20,7 +21,7 @@ export function ReplayTutorialButton() {
       type="button"
       onClick={() => {
         requestTutorialReplay();
-        void replayTutorial();
+        void trySave(replayTutorial);
       }}
       className="flex items-center gap-2 rounded-lg border border-border bg-surface px-3 py-2 text-[12.5px] font-semibold text-ink transition-colors hover:border-faint"
     >

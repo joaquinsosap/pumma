@@ -70,11 +70,10 @@ export function EditableTitle({
       <div className="relative -mx-1 min-w-0 max-w-full overflow-hidden">
         <span
           aria-hidden
-          // Same padding *and* border as the input below it, or the two
-          // pixels the input's transparent border takes come off the end of
-          // the title.
+          // Mirror the input border and padding with two extra pixels for
+          // WebKit’s caret.
           className={cn(
-            "invisible block whitespace-pre border border-transparent px-1",
+            "editable-title-mirror invisible block whitespace-pre border border-transparent pl-1 pr-1.5",
             className,
           )}
         >

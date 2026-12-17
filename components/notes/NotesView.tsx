@@ -436,7 +436,7 @@ export function NotesView({
         birthDate={birthDate}
         lifeSpanYears={lifeSpanYears}
       />
-      <div className="flex min-h-0 flex-1 flex-col gap-3 overflow-hidden pb-6 md:flex-row md:gap-[18px]">
+      <div className="flex min-h-0 flex-1 flex-col gap-3 overflow-hidden pb-6 max-lg:pb-[calc(5rem+env(safe-area-inset-bottom))] md:flex-row md:gap-[18px]">
         {/* The list, and folded, a strip of one tile per note. On a wide screen the column's width is what folds, so the open note grows as the list goes. */}
         <div
           className={cn(
@@ -598,7 +598,7 @@ export function NotesView({
           )}
           <div
             key={grouped ? groupMode : "list"}
-            className="animate-pumma-view flex flex-1 flex-col gap-2 overflow-y-auto max-lg:pb-24"
+            className="animate-pumma-view flex flex-1 flex-col gap-2 overflow-y-auto"
           >
             {grouped ? (
               <NoteGroups
@@ -719,7 +719,7 @@ function NoteEditor({
           style={{ background: paint(color) }}
         />
       )}
-      <div className="flex items-center gap-2.5 border-b border-border2 px-5 py-4">
+      <div className="flex items-center gap-2.5 border-b border-border2 px-5 py-4 max-sm:flex-wrap max-sm:px-3 max-sm:py-2">
         {note.hidden && (
           <EyeOff
             className="h-4 w-4 shrink-0 text-faint"
@@ -733,7 +733,7 @@ function NoteEditor({
           onCancel={cancelTitle}
           placeholder="Untitled"
           ariaLabel="Note title"
-          wrapperClassName="flex-1"
+          wrapperClassName="flex-1 max-sm:basis-full"
           className="text-xl font-bold tracking-tight text-ink max-lg:text-lg"
         />
         <NotePinButton
@@ -784,7 +784,7 @@ function NoteEditor({
         </button>
       </div>
       <textarea
-        className="flex-1 resize-none border-none bg-transparent px-5 py-4 text-[14.5px] leading-relaxed text-ink outline-none"
+        className="min-h-0 flex-1 resize-none border-none bg-transparent px-5 py-4 text-[14.5px] leading-relaxed text-ink outline-none"
         value={body}
         onChange={(e) => setBody(e.target.value)}
         onBlur={flushBody}

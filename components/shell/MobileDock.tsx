@@ -23,21 +23,15 @@ import {
   useLifeView,
 } from "@/components/shell/LifeAreaToggle";
 import { hrefWithLife } from "@/lib/life-area";
+import { CAPTURE_SHEET_EVENT } from "@/lib/ask-capture";
 import { cn } from "@/lib/utils";
 
-/** Section accent + capture type for the current path — shared with the
- *  top-bar twin button so both + buttons always look and act identically. */
-export function sectionMetaFor(pathname: string): {
-  color: string;
-  captureType: "task" | "note" | "goal" | "habit";
-} {
-  const item = DOCK.find((d) =>
-    d.href === "/" ? pathname === "/" : pathname.startsWith(d.href),
+/** Both shortcuts share the section accent. MobileCapture resolves the kind. */
+export function sectionMetaFor(pathname: string) {
+  const item = [...DOCK, ...MORE].find(
+    (d) => pathname === d.href || pathname.startsWith(d.href + "/"),
   );
-  return {
-    color: item?.color ?? "var(--ink)",
-    captureType: item?.captureType ?? "task",
-  };
+  return { color: item?.color ?? "var(--ink)" };
 }
 
 type DockItem = {
@@ -45,7 +39,6 @@ type DockItem = {
   label: string;
   icon: typeof House;
   color: string;
-  captureType?: "task" | "note" | "goal" | "habit";
 };
 
 const DOCK: DockItem[] = [
@@ -54,37 +47,28 @@ const DOCK: DockItem[] = [
     label: "Home",
     icon: House,
     color: "var(--primary)",
-    captureType: "task",
   },
   {
     href: "/tasks",
     label: "Tasks",
     icon: ListTodo,
     color: "oklch(0.64 0.18 25)",
-    captureType: "task",
   },
   {
     href: "/calendar",
     label: "Calendar",
     icon: Calendar,
     color: "oklch(0.58 0.14 245)",
-    captureType: "task",
   },
   {
     href: "/notes",
     label: "Notes",
     icon: FileText,
     color: "oklch(0.7 0.12 70)",
-    captureType: "note",
   },
 ];
 
-const MORE: {
-  href: string;
-  label: string;
-  icon: typeof House;
-  color: string;
-}[] = [
+const MORE: DockItem[] = [
   {
     href: "/habits",
     label: "Habits",
@@ -131,10 +115,10 @@ export function MobileDock({ lifeAuto }: { lifeAuto?: LifeAutoConfig }) {
   // Any capture opening (dock +, top-bar twin, keyboard) dismisses the menu.
   useEffect(() => {
     const close = () => setMoreOpen(false);
-    window.addEventListener("pumma:capture", close);
+    window.addEventListener(CAPTURE_SHEET_EVENT, close);
     window.addEventListener("pumma:capture-opening", close);
     return () => {
-      window.removeEventListener("pumma:capture", close);
+      window.removeEventListener(CAPTURE_SHEET_EVENT, close);
       window.removeEventListener("pumma:capture-opening", close);
     };
   }, []);
@@ -146,11 +130,7 @@ export function MobileDock({ lifeAuto }: { lifeAuto?: LifeAutoConfig }) {
   const moreActive =
     !activeItem && MORE.some((m) => pathname.startsWith(m.href));
 
-  const openCapture = (type?: string) => {
-    window.dispatchEvent(
-      new CustomEvent("pumma:capture", { detail: { type: type ?? "task" } }),
-    );
-  };
+  const { color } = sectionMetaFor(pathname);
 
   return (
     <>
@@ -166,7 +146,7 @@ export function MobileDock({ lifeAuto }: { lifeAuto?: LifeAutoConfig }) {
         className="pointer-events-none fixed inset-x-0 z-40 flex justify-center lg:hidden"
         style={{ bottom: "calc(0.75rem + env(safe-area-inset-bottom))" }}
       >
-        <div className="relative flex w-full max-w-[440px] items-center justify-between px-3">
+        <div className="relative flex w-full max-w-[440px] items-center justify-between px-3 max-[400px]:px-1.5">
           {/* The "More" bloom: a floating glass panel above the dock — fixed
             height on purpose (it's a menu, not a sheet). */}
           {moreOpen && (
@@ -233,7 +213,7 @@ export function MobileDock({ lifeAuto }: { lifeAuto?: LifeAutoConfig }) {
             onClick={() => setMoreOpen(false)}
             aria-label="Settings"
             className={cn(
-              "pointer-events-auto flex h-10 w-10 items-center justify-center rounded-full border bg-surface/80 shadow-[0_4px_14px_rgba(0,0,0,0.18)] backdrop-blur-md transition-colors",
+              "pointer-events-auto flex h-10 w-10 shrink-0 items-center justify-center rounded-full border bg-surface/80 shadow-[0_4px_14px_rgba(0,0,0,0.18)] backdrop-blur-md transition-colors",
               pathname.startsWith("/settings")
                 ? "border-faint2 text-ink"
                 : "border-border text-muted",
@@ -251,9 +231,11 @@ export function MobileDock({ lifeAuto }: { lifeAuto?: LifeAutoConfig }) {
                   href={hrefWithLife(item.href, life)}
                   onClick={() => setMoreOpen(false)}
                   aria-label={item.label}
+                  aria-current={active ? "page" : undefined}
                   className={cn(
                     "flex items-center gap-1.5 rounded-full transition-all duration-200",
-                    active ? "px-3.5 py-2.5" : "p-2.5 text-muted",
+                    active ? "px-3.5 py-2.5 max-[400px]:px-2" : "p-2.5 text-muted",
+                    "max-[350px]:px-2",
                   )}
                   style={
                     active
@@ -276,7 +258,7 @@ export function MobileDock({ lifeAuto }: { lifeAuto?: LifeAutoConfig }) {
                     strokeWidth={active ? 2.4 : 2}
                   />
                   {active && (
-                    <span className="text-[12px] font-bold">{item.label}</span>
+                    <span className="text-[12px] font-bold max-[400px]:hidden">{item.label}</span>
                   )}
                 </Link>
               );
@@ -284,9 +266,10 @@ export function MobileDock({ lifeAuto }: { lifeAuto?: LifeAutoConfig }) {
             <button
               type="button"
               aria-label="More"
+              aria-expanded={moreOpen}
               onClick={() => setMoreOpen((v) => !v)}
               className={cn(
-                "group flex items-center rounded-full p-2.5 transition-all duration-200 active:scale-90",
+                "group flex items-center rounded-full p-2.5 max-[350px]:px-2 transition-all duration-200 active:scale-90",
                 moreOpen
                   ? "bg-primary/15 text-primary shadow-[inset_0_0_0_1.5px_var(--primary)]"
                   : moreActive
@@ -305,15 +288,15 @@ export function MobileDock({ lifeAuto }: { lifeAuto?: LifeAutoConfig }) {
           </div>
           {/* Standalone capture shortcut — twin of the one next to the top bar */}
           <button
-            key={activeItem?.color ?? "ink"}
+            key={color}
             type="button"
             aria-label="Capture"
             onClick={() => {
               setMoreOpen(false);
-              openCapture(activeItem?.captureType ?? "task");
+              window.dispatchEvent(new Event(CAPTURE_SHEET_EVENT));
             }}
-            className="pointer-events-auto group flex h-10 w-10 animate-pumma-pop items-center justify-center rounded-full border-2 border-background text-background shadow-[0_4px_14px_rgba(0,0,0,0.25)] transition-all duration-300 hover:scale-105 active:scale-90"
-            style={{ background: activeItem?.color ?? "var(--ink)" }}
+            className="pointer-events-auto group flex h-10 w-10 shrink-0 animate-pumma-pop items-center justify-center rounded-full border-2 border-background text-background shadow-[0_4px_14px_rgba(0,0,0,0.25)] transition-all duration-300 hover:scale-105 active:scale-90"
+            style={{ background: color }}
           >
             <Plus
               className="h-[18px] w-[18px] transition-transform duration-200 group-active:rotate-90"

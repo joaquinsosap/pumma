@@ -209,7 +209,7 @@ export function MeetingDialog({
             />
           </div>
 
-          <div className="grid grid-cols-2 gap-2.5">
+          <div className="grid grid-cols-2 gap-2.5 max-[400px]:grid-cols-1">
             <div>
               <label htmlFor="m-date" className={labelClass}>
                 {repeats ? "Starts" : "Date"}
@@ -268,7 +268,7 @@ export function MeetingDialog({
               <Repeat className="h-3 w-3" />
               Repeat
             </span>
-            <div className="grid grid-cols-4 gap-1.5">
+            <div className="grid grid-cols-4 gap-1.5 max-[400px]:grid-cols-2">
               {FREQS.map((f) => (
                 <button
                   key={f.key}

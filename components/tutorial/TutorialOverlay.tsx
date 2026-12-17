@@ -1,9 +1,6 @@
 "use client";
 
-// The projector. Watch beats run on a clock; missions wait for the user and
-// have no clock at all — which is why progress is counted in beats rather than
-// seconds. The tour can't be skipped once it starts; that's the joke the intro
-// card sets up, and it's short enough to be one.
+// Watch beats run on a clock. Missions wait for the user.
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
 import {
@@ -12,6 +9,7 @@ import {
   isFloundering,
   progressAt,
 } from "@/lib/tutorial";
+import { trySave } from "@/lib/try-save";
 import { markTutorialSeen } from "@/lib/actions/settings";
 import { ChevronRight } from "@/components/icons";
 import { setTutorialActive } from "@/lib/tutorial-lock";
@@ -85,16 +83,14 @@ export function TutorialOverlay({ seen }: { seen: boolean }) {
   /** Watch beats only: 0–1 through the current scene. */
   const [p, setP] = useState(0);
 
-  // …but a replay from Settings has to get through. That flips `seen` back to
-  // false, and it is the one direction worth reacting to: the other direction
-  // is the tour recording itself as it starts, which must not close it.
-  //
-  // Without this, "Play the tour again" navigated home and nothing happened —
-  // the overlay was already mounted on the settings page with the old value,
-  // and only a full reload gave it a new one.
+  // Settings can replay the tour without remounting the app shell.
   const rearm = useCallback(() => {
     setHidden(false);
     setFinished(false);
+    setInstruction(undefined);
+    setDismissedFlounder(false);
+    setFloundering(false);
+    setP(0);
     setPlaying(false);
     setIndex(0);
     setCleared(false);
@@ -104,33 +100,18 @@ export function TutorialOverlay({ seen }: { seen: boolean }) {
   // The button says so directly, without waiting for the server to agree.
   useEffect(() => onTutorialReplay(rearm), [rearm]);
 
-  // Development only, and only once: jump straight to the beat being worked
-  // on, skipping the intro and every mission before it.
-  useEffect(() => {
-    if (devTour.current) return;
-    const override = readTourOverride();
-    if (!override) return;
-    devTour.current = override;
-    setHidden(false);
-    setFinished(false);
-    setCleared(false);
-    setOutro(false);
-    setIndex(override.index);
+  // A replay is already open locally. Its delayed server response must
+  // never restart a mission the user has entered or bring back a closed tour.
+  const start = useCallback(() => {
     setPlaying(true);
+    void trySave(markTutorialSeen);
+  }, []);
+  const dismiss = useCallback(() => {
+    setHidden(true);
+    setPlaying(false);
+    void trySave(markTutorialSeen);
   }, []);
 
-  useEffect(() => {
-    if (seen) return;
-    setHidden(false);
-    setFinished(false);
-    setPlaying(false);
-    setIndex(0);
-    setCleared(false);
-    setOutro(false);
-  }, [seen]);
-
-  // ⌘ and shift are the whole point of one mission, and neither exists on a
-  // touch screen — so there it plays instead of being asked for.
   const canModifierClick = useMemo(
     () =>
       typeof window !== "undefined" &&
@@ -151,15 +132,24 @@ export function TutorialOverlay({ seen }: { seen: boolean }) {
     [canModifierClick],
   );
 
+  // Development only, and only once: jump straight to the beat being worked
+  // on, skipping the intro and every mission before it.
+  useEffect(() => {
+    if (devTour.current) return;
+    const override = readTourOverride();
+    if (!override) return;
+    devTour.current = override;
+    setHidden(false);
+    setFinished(false);
+    setCleared(false);
+    setOutro(false);
+    const id = BEATS[override.index]?.id;
+    setIndex(Math.max(0, beats.findIndex((item) => item.id === id)));
+    setPlaying(true);
+  }, [beats]);
+
   const beat = beats[index] ?? beats[beats.length - 1];
-  // ⌘ and shift are the point of the bulk beat and neither exists on a touch
-  // screen, so there it plays itself instead of being asked for. (The Tab
-  // beat is not in `beats` at all on touch — see above.)
-  // Only Tab still needs a keyboard. The bulk beat has a real gesture on a
-  // phone — long-press, then "Select through" — so it is a mission there too
-  // rather than a scene that plays itself at you.
-  const isMission =
-    beat.kind === "do" && (beat.id === "tab" ? canModifierClick : true);
+  const isMission = beat.kind === "do";
 
   const advance = useCallback(() => {
     setIndex((i) => {
@@ -167,6 +157,7 @@ export function TutorialOverlay({ seen }: { seen: boolean }) {
       return i + 1;
     });
     setCleared(false);
+    setInstruction(undefined);
     setP(0);
   }, [beats.length]);
 
@@ -175,7 +166,7 @@ export function TutorialOverlay({ seen }: { seen: boolean }) {
   // between two frames reads as a glitch rather than an ending.
   const finish = useCallback(() => {
     setOutro(true);
-    void markTutorialSeen();
+    void trySave(markTutorialSeen);
     // (the start already recorded it — this just moves the timestamp to the
     // moment it actually ended)
     window.setTimeout(() => {
@@ -184,14 +175,15 @@ export function TutorialOverlay({ seen }: { seen: boolean }) {
     }, OUTRO_MS);
   }, [router]);
 
-  /** A mission reports itself done; hold on the payoff, then move on. */
-  const onDone = useCallback(() => {
-    setCleared(true);
-    window.setTimeout(() => {
+  const onDone = useCallback(() => setCleared(true), []);
+  useEffect(() => {
+    if (!playing || !cleared || outro) return;
+    const timer = window.setTimeout(() => {
       if (index + 1 >= beats.length) finish();
       else advance();
     }, CLEARED_HOLD_MS);
-  }, [index, advance, finish, beats.length]);
+    return () => window.clearTimeout(timer);
+  }, [playing, cleared, outro, index, advance, finish, beats.length]);
 
   // The clock, for watch beats only.
   //
@@ -203,7 +195,7 @@ export function TutorialOverlay({ seen }: { seen: boolean }) {
   // someone is looking straight at it — without it the tour simply stops, and
   // a watch beat is not a mission, so nothing else would ever offer a way out.
   useEffect(() => {
-    if (!playing || finished || isMission) return;
+    if (!playing || finished || outro || isMission) return;
     const ms = beat.ms ?? 9_000;
     let elapsed = 0;
     let stop = () => {};
@@ -229,6 +221,7 @@ export function TutorialOverlay({ seen }: { seen: boolean }) {
   }, [
     playing,
     finished,
+    outro,
     isMission,
     beat.ms,
     index,
@@ -246,9 +239,6 @@ export function TutorialOverlay({ seen }: { seen: boolean }) {
     beatOpenedAt.current = performance.now();
     strayKeys.current = 0;
     setFloundering(false);
-    // Belt and braces: a beat whose scene forgets to report an ask should
-    // fall back to its own caption rather than shouting the last one's.
-    setInstruction(undefined);
   }, [index]);
 
   // Progress within a beat counts too: a seven-step mission shouldn't accuse
@@ -336,71 +326,33 @@ export function TutorialOverlay({ seen }: { seen: boolean }) {
   }, [playing, finished, beat.id, isMission]);
 
   if (hidden || finished) return null;
-  if (!playing)
-    return (
-      <TutorialIntro
-        onStart={() => {
-          setPlaying(true);
-          // Recorded on START, not only on finish. The only ways it used to be
-          // written were reaching the outro, "Give up", or the ✕ — so anyone
-          // who began the tour and then reloaded, navigated away or closed the
-          // tab was greeted by it all over again next time, for ever. Whether
-          // they saw it through is not the question the flag answers; "has this
-          // account been shown the tour" is.
-          void markTutorialSeen();
-        }}
-      />
-    );
+  if (!playing) return <TutorialIntro onStart={start} onQuit={dismiss} />;
 
-  // The badge counts each kind against its own total — "3 of 6" is no use when
-  // four of the six want something from you and two do not. Scoped to the kind
-  // a beat ACTUALLY plays as: on touch two missions become watch beats, so a
-  // count taken off `beat.kind` would promise gestures the device can't make.
-  const playsAsMission = (b: (typeof BEATS)[number]) =>
-    b.kind === "do" && (b.id === "tab" ? canModifierClick : true);
-  const sameKind = (b: (typeof BEATS)[number]) =>
-    playsAsMission(b) === isMission;
+  const sameKind = (b: (typeof BEATS)[number]) => b.kind === beat.kind;
+  const progress = outro ? 1 : progressAt(index + (cleared ? 1 : p), beats);
+  const caption = !canModifierClick && beat.id === "type"
+    ? "Put a day and a #tag on the same line."
+    : beat.caption;
   const kindTotal = beats.filter(sameKind).length;
   const kindIndex = beats.slice(0, index + 1).filter(sameKind).length;
 
   return (
     <div
       className={cn(
-        "fixed inset-0 z-[200] flex flex-col bg-black/70 backdrop-blur-[3px]",
+        "tour-overlay fixed inset-0 z-[200] flex flex-col bg-black/85 backdrop-blur-[3px]",
         outro && "tutorial-outro",
+        viewport?.keyboardOpen && "tour-keyboard",
       )}
-      // The backdrop always covers the whole window; only the CONTENT is
-      // moved out of the keyboard's way.
-      //
-      // This was the other way round, sizing the overlay itself to the
-      // visible box, and it left a strip of the live app showing between the
-      // tour and the keyboard on iOS. Both directions of that arithmetic have
-      // now been wrong in production — subtracting over-reserved by about a
-      // hundred pixels, matching the visible box under-reserved — because the
-      // numbers iOS reports shift while the keyboard animates and while its
-      // accessory bars come and go.
-      //
-      // So the backdrop stops depending on them. `inset-0` is exact whatever
-      // the keyboard is doing, and if the padding below is a little off the
-      // worst case is content sitting slightly high, not a hole revealing the
-      // page underneath.
-      //
-      // The stage also shrinks while the keyboard is up: a 430px stage plus a
-      // 175px banner does not fit in what a phone has left. The floor stops
-      // it collapsing on a short screen; below that the scene would rather
-      // clip than vanish.
-      style={
-        viewport?.keyboardOpen
-          ? ({
-              paddingTop: viewport.top,
-              paddingBottom: viewport.inset,
-              "--stage-h": `${Math.max(190, viewport.height - 270)}px`,
-            } as React.CSSProperties)
-          : beat.stage
-            ? ({ "--stage-h": `${beat.stage}px` } as React.CSSProperties)
-            : undefined
-      }
+      style={{
+        "--stage-h": beat.stage ? `${beat.stage}px` : undefined,
+        "--tour-top": viewport?.keyboardOpen ? `${viewport.top}px` : undefined,
+        paddingTop: "max(env(safe-area-inset-top), var(--tour-top, 0px))",
+        paddingBottom: viewport?.keyboardOpen
+          ? viewport.inset + 58
+          : "env(safe-area-inset-bottom)",
+      } as React.CSSProperties}
     >
+      {!outro && <QuitButton mobile onQuit={dismiss} />}
       {outro && (
         <span
           className="tutorial-sweep pointer-events-none absolute inset-0"
@@ -410,20 +362,20 @@ export function TutorialOverlay({ seen }: { seen: boolean }) {
       <div className="h-[3px] w-full shrink-0 bg-white/15">
         <div
           className="h-full bg-primary transition-[width] duration-500"
-          style={{ width: `${progressAt(index + (cleared ? 1 : 0)) * 100}%` }}
+          style={{ width: `${progress * 100}%` }}
         />
       </div>
 
-      <div className="flex min-h-0 flex-1 flex-col items-center justify-center gap-5 px-4 py-4">
+      <div key={beat.id} className="tour-content flex min-h-0 flex-1 flex-col items-center gap-5 overflow-y-auto px-4 py-4">
         <MissionBanner
-          beat={{ ...beat, kind: isMission ? "do" : "watch" }}
+          beat={{ ...beat, caption }}
           kindIndex={kindIndex}
           kindTotal={kindTotal}
           cleared={cleared}
           instruction={isMission ? instruction : undefined}
         />
 
-        <div key={beat.id} className="tutorial-in flex w-full justify-center">
+        <div className="tutorial-in mb-auto flex w-full shrink-0 justify-center">
           <Scene
             id={beat.id}
             p={p}
@@ -445,7 +397,7 @@ export function TutorialOverlay({ seen }: { seen: boolean }) {
           so the wait is visible rather than indefinite, and pressing it early
           is the same as reaching the end. */}
       {!isMission && !outro && !cleared && (
-        <div className="-mt-2 flex shrink-0 justify-center px-4">
+        <div className="flex shrink-0 justify-center px-4 pb-1">
           <button
             type="button"
             onClick={() => {
@@ -489,7 +441,7 @@ export function TutorialOverlay({ seen }: { seen: boolean }) {
         index={index}
         className="pointer-events-none absolute left-5 top-1/2 hidden -translate-y-1/2 lg:flex"
       />
-      <div className="shrink-0 px-4 pb-4 lg:hidden">
+      <div className="tour-steps shrink-0 px-2 pb-2 lg:hidden">
         <TutorialChecklist
           beats={beats}
           index={index}
@@ -499,7 +451,7 @@ export function TutorialOverlay({ seen }: { seen: boolean }) {
 
       {/* Offered once and turned down: from then on the door stays visible
           rather than making someone get stuck again to be asked twice. */}
-      {dismissedFlounder && !outro && <QuitButton onQuit={finish} />}
+      {dismissedFlounder && !outro && canModifierClick && <QuitButton onQuit={finish} />}
 
       {floundering && !outro && (
         <FlounderCard

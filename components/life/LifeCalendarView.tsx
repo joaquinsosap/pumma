@@ -202,7 +202,7 @@ export function LifeCalendarView({
                 className="shrink-0 rounded-[14px] border border-border bg-surface px-5 py-3 max-lg:order-3 max-lg:px-4"
                 style={{ boxShadow: "2px 2px 0 var(--shadow)" }}
               >
-                <div className="mb-2.5 flex flex-wrap gap-x-10 gap-y-2 max-lg:mb-2 max-lg:grid max-lg:grid-cols-2 max-lg:gap-x-6 max-lg:gap-y-3 sm:gap-x-14">
+                <div className="mb-2.5 flex flex-wrap gap-x-10 gap-y-2 max-lg:mb-2 max-lg:grid max-lg:grid-cols-2 max-[390px]:grid-cols-1 max-lg:gap-x-6 max-lg:gap-y-3 sm:gap-x-14">
                   <StatLine
                     label="Days"
                     lived={lifeStats.livedDays}

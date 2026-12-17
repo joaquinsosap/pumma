@@ -29,7 +29,7 @@ export function MissionBanner({
   return (
     <div
       key={beat.id}
-      className="tutorial-in mx-auto w-full max-w-[620px] text-center"
+      className="tour-banner tutorial-in mx-auto w-full max-w-[620px] text-center"
     >
       {/* The two kinds of beat, told apart at a glance.
 
@@ -43,7 +43,7 @@ export function MissionBanner({
           The count is scoped to its own kind: there is no use knowing you are
           on 3 of 6 when four of them want something from you and two do not.
           Four to do and two to watch is the shape of the thing. */}
-      <div className="mb-2 flex items-center justify-center gap-2">
+      <div className="tour-count mb-2 flex items-center justify-center gap-2">
         <span
           className={cn(
             "rounded-full px-3 py-1 font-mono text-[11px] font-bold uppercase tracking-[0.16em] text-background",
@@ -77,7 +77,7 @@ export function MissionBanner({
           banner at the exact moment the scene below was growing — the two
           compounded into the card leaping up the screen. The type still
           changes size; the room it sits in does not. */}
-      <div className="flex min-h-[70px] items-center justify-center sm:min-h-[96px]">
+      <div className="tour-ask flex min-h-[70px] items-center justify-center sm:min-h-[96px]">
         <p
           className={cn(
             "m-0 font-black leading-[1.06] tracking-tight text-white",
@@ -99,7 +99,7 @@ export function MissionBanner({
         </p>
       </div>
 
-      <div className="mt-1 flex min-h-[42px] items-start justify-center">
+      <div className="tour-detail mt-1 flex min-h-[42px] items-start justify-center">
         <p
           className={cn(
             "m-0 leading-relaxed transition-colors",
@@ -140,7 +140,7 @@ export function TutorialChecklist({
           <li
             key={b.id}
             className={cn(
-              "flex items-center gap-2 rounded-lg px-2 py-1.5 transition-colors",
+              "flex items-center gap-2 rounded-lg px-2 py-1.5 transition-colors max-lg:gap-1 max-lg:px-1",
               now && "bg-white/10",
             )}
           >
@@ -161,7 +161,8 @@ export function TutorialChecklist({
             </span>
             <span
               className={cn(
-                "font-mono text-[10.5px] uppercase tracking-wider transition-colors",
+                "whitespace-nowrap font-mono text-[10.5px] uppercase tracking-wider transition-colors",
+                !now && "max-sm:sr-only",
                 done
                   ? "text-white/45 line-through"
                   : now
@@ -282,16 +283,21 @@ export function FlounderCard({
  * got this" and then changed their mind shouldn't have to get stuck a second
  * time to be asked again.
  */
-export function QuitButton({ onQuit }: { onQuit: () => void }) {
+export function QuitButton({ onQuit, mobile = false }: { onQuit: () => void; mobile?: boolean }) {
   return (
     <button
       type="button"
       onClick={onQuit}
       aria-label="Leave the tour"
       title="Leave the tour"
-      className="absolute right-4 top-6 z-10 flex h-9 w-9 items-center justify-center rounded-full border border-white/20 text-white/50 transition-colors hover:border-white/50 hover:text-white"
+      className={cn(
+        "z-10 items-center justify-center rounded-full border transition-colors",
+        mobile
+          ? "tour-exit fixed flex h-10 w-10 border-white bg-tasks text-white shadow-lg"
+          : "absolute right-4 top-6 flex h-9 w-9 border-white/20 text-white/50 hover:border-white/50 hover:text-white",
+      )}
     >
-      <X className="h-4 w-4" />
+      <X className={mobile ? "h-6 w-6" : "h-4 w-4"} />
     </button>
   );
 }

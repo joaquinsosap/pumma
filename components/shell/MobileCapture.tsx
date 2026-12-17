@@ -23,6 +23,7 @@ import type { EntityLifeArea, OmniType } from "@/lib/types";
 import type { Note, Project, Tag, Task } from "@/lib/schemas";
 import { addDays, iso } from "@/lib/date";
 import {
+  defaultDue,
   parseOmni,
   tagBg,
   taskTitleEnd,
@@ -54,6 +55,7 @@ import {
 import { deriveLifeAreaFromTags, withLifeTags } from "@/lib/life-area-sync";
 import { useAssistant } from "@/components/assistant/AssistantProvider";
 import { isTutorialActive } from "@/lib/tutorial-lock";
+import { CAPTURE_SHEET_EVENT } from "@/lib/ask-capture";
 import { sectionMetaFor } from "@/components/shell/MobileDock";
 import { useTimezone } from "@/components/shell/TimeZoneProvider";
 import { cn } from "@/lib/utils";
@@ -127,6 +129,7 @@ type Props = {
   notes: Note[];
   projects: Project[];
   defaultType?: OmniType;
+  defaultDueToday: boolean;
   /** How "5/12" reads, from settings; the server reads the same when it saves. */
   dateOrder?: DateOrder;
 };
@@ -173,6 +176,7 @@ export function MobileCapture({
   tags,
   projects,
   defaultType = "task",
+  defaultDueToday,
   dateOrder = "dmy",
 }: Props) {
   const fieldRef = useRef<HTMLTextAreaElement | null>(null);
@@ -214,7 +218,7 @@ export function MobileCapture({
     [pathname, searchParams, defaultType, projects],
   );
 
-  const openWith = (t: OmniType, project = false) => {
+  const openWith = useCallback((t: OmniType, project = false) => {
     // Tell the shell a capture is opening (the dock closes its More menu).
     window.dispatchEvent(new CustomEvent("pumma:capture-opening"));
     setType(t);
@@ -224,10 +228,16 @@ export function MobileCapture({
     setMode(pathname === "/assistant" ? "assistant" : "capture");
     setText("");
     setSelectedTagIds([]);
-    setPickedDue(null);
+    setPickedDue(
+      defaultDue(
+        capture.due?.slice(0, 10) ?? null,
+        defaultDueToday,
+        iso(new Date(), timeZone),
+      ),
+    );
     setPickedPriority("med");
     setOpen(true);
-  };
+  }, [pathname, capture.due, defaultDueToday, timeZone]);
 
   useEffect(() => {
     const onCapture = (e: Event) => {
@@ -240,13 +250,13 @@ export function MobileCapture({
       if (isTutorialActive()) return;
       if (e.key === "Escape") setOpen(false);
     };
-    window.addEventListener("pumma:capture", onCapture);
+    window.addEventListener(CAPTURE_SHEET_EVENT, onCapture);
     window.addEventListener("keydown", onKey);
     return () => {
-      window.removeEventListener("pumma:capture", onCapture);
+      window.removeEventListener(CAPTURE_SHEET_EVENT, onCapture);
       window.removeEventListener("keydown", onKey);
     };
-  }, [capture.type]);
+  }, [capture.type, openWith]);
 
   useEffect(() => {
     if (!open) return;
@@ -455,7 +465,7 @@ export function MobileCapture({
   const submit = (options?: { keepOpen?: boolean }) => {
     const keepOpen = options?.keepOpen ?? false;
     const trimmed = text.trim();
-    if (!trimmed) return;
+    if (!trimmed || pending || (mode === "assistant" && busy)) return;
     if (mode === "assistant") {
       setText("");
       close();
@@ -627,6 +637,7 @@ export function MobileCapture({
           <div className="shrink-0 px-4 pt-1">
             <div className="relative">
               <textarea
+                readOnly={pending}
                 autoFocus
                 ref={fieldRef}
                 value={text}
@@ -925,7 +936,7 @@ export function MobileCapture({
                     <p className="mb-2 font-mono text-[10px] font-semibold uppercase tracking-widest text-faint2">
                       Due
                     </p>
-                    <div className="mb-5 flex items-center gap-2">
+                    <div className="mb-5 flex flex-wrap items-center gap-2">
                       {(
                         [
                           [td, "Today"],
@@ -937,7 +948,8 @@ export function MobileCapture({
                           <button
                             key={value}
                             type="button"
-                            onClick={() => setPickedDue(active ? null : value)}
+                            aria-pressed={active}
+                            onClick={() => setPickedDue(active && !defaultDueToday ? null : value)}
                             className={cn(
                               "rounded-xl border px-4 py-2.5 font-mono text-[13px] font-semibold transition-colors",
                               active
@@ -953,6 +965,7 @@ export function MobileCapture({
                         <CalendarDays className="h-4 w-4" />
                         <input
                           type="date"
+                          aria-label="Due date"
                           value={
                             pickedDue &&
                             pickedDue !== td &&
@@ -960,7 +973,7 @@ export function MobileCapture({
                               ? pickedDue
                               : ""
                           }
-                          onChange={(e) => setPickedDue(e.target.value || null)}
+                          onChange={(e) => setPickedDue(e.target.value || (defaultDueToday ? td : null))}
                           className="w-[7.5rem] border-none bg-transparent text-[13px] text-ink outline-none"
                         />
                       </label>
@@ -973,7 +986,7 @@ export function MobileCapture({
                     <p className="mb-2 font-mono text-[10px] font-semibold uppercase tracking-widest text-faint2">
                       Priority
                     </p>
-                    <div className="mb-5 flex items-center gap-2">
+                    <div className="mb-5 flex flex-wrap items-center gap-2">
                       {PRIORITY_OPTIONS.map(({ value, label }) => {
                         const active = pickedPriority === value;
                         return (
@@ -1082,7 +1095,7 @@ export function MobileCapture({
             <button
               type="button"
               onClick={() => submit()}
-              disabled={pending || busy || !text.trim()}
+              disabled={pending || (mode === "assistant" && busy) || !text.trim()}
               className={cn(
                 "w-full rounded-2xl py-3.5 text-[15px] font-bold text-background transition-opacity disabled:opacity-40",
                 mode === "assistant" ? "bg-primary" : "bg-ink",

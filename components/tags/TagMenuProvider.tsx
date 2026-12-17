@@ -1,5 +1,7 @@
 "use client";
 
+import { useMenuPress } from "@/lib/use-menu-press";
+
 import {
   createContext,
   useCallback,
@@ -779,19 +781,7 @@ export function Taggable({
   // act on THIS one", not "this is selected". Two states that look the same
   // would be worse than no marker at all.
   const menuTarget = activeId === id;
-  // A long press, spelled out, because `contextmenu` is not a gesture on a
-  // phone. Android fires it; iOS mostly does not, and what happens there
-  // instead is the text under your finger gets selected and the system
-  // offers to copy it. That is the blue smear across half a task list, with
-  // our own menu nowhere in sight.
-  const press = useRef<{ timer: number; x: number; y: number } | null>(null);
-  const longPressed = useRef(false);
-
-  const cancelPress = () => {
-    if (press.current) window.clearTimeout(press.current.timer);
-    press.current = null;
-  };
-
+  const menuPress = useMenuPress();
   const openAt = (x: number, y: number) => {
     onContextSelect?.();
     open({ entity, id, tagIds, lifeArea, x, y, selection, actions });
@@ -810,55 +800,8 @@ export function Taggable({
       )}
       style={style}
       data-task-id={entity === "task" ? id : undefined}
-      onClick={(e) => {
-        // The tap that ends a long press is not a tap on the row.
-        if (longPressed.current) {
-          longPressed.current = false;
-          e.preventDefault();
-          e.stopPropagation();
-          return;
-        }
-        onClick?.(e);
-      }}
-      onContextMenu={(e) => {
-        e.preventDefault();
-        e.stopPropagation();
-        cancelPress();
-        // A real right-click carries a point. A long press synthesised into
-        // `contextmenu` sometimes carries 0,0, which would pin the menu to a
-        // corner — fall back to where the finger actually was.
-        const x = e.clientX || press.current?.x || 0;
-        const y = e.clientY || press.current?.y || 0;
-        openAt(x, y);
-      }}
-      onTouchStart={(e) => {
-        const t = e.touches[0];
-        if (!t) return;
-        const x = t.clientX;
-        const y = t.clientY;
-        press.current = {
-          x,
-          y,
-          timer: window.setTimeout(() => {
-            longPressed.current = true;
-            press.current = null;
-            openAt(x, y);
-          }, 450),
-        };
-      }}
-      onTouchMove={(e) => {
-        const t = e.touches[0];
-        if (!t || !press.current) return;
-        // A press that travels is a scroll, not a hold.
-        if (
-          Math.abs(t.clientX - press.current.x) > 10 ||
-          Math.abs(t.clientY - press.current.y) > 10
-        ) {
-          cancelPress();
-        }
-      }}
-      onTouchEnd={cancelPress}
-      onTouchCancel={cancelPress}
+      onClick={onClick}
+      {...menuPress(openAt)}
     >
       {children}
     </div>
