@@ -219,7 +219,7 @@ export function Sidebar({
             : undefined
         }
         className={cn(
-          "h-full min-h-0 w-[236px] shrink-0 flex-col border-r border-border bg-surface2 px-3 py-4 xl:flex",
+          "h-full min-h-0 w-[236px] shrink-0 flex-col overflow-y-auto border-r border-border bg-surface2 px-3 py-4 xl:flex",
           showMenu
             ? "flex animate-menu-slide max-xl:fixed max-xl:inset-y-0 max-xl:left-0 max-xl:z-[60] max-xl:bg-[var(--floating)] max-xl:shadow-[0_18px_60px_rgba(0,0,0,0.28)]"
             : "hidden",

@@ -135,6 +135,40 @@ a.paper-row:hover {
   color: var(--muted);
   padding: 0 2px;
 }
+/* WebKit paints a sample time even when the deadline is empty. Keep
+   the native control as the tap target and reveal it on keyboard focus. */
+.paper-time {
+  position: relative;
+  display: grid;
+  align-items: center;
+  min-height: 36px;
+}
+.paper-time input {
+  height: 36px;
+  transition: opacity 0.16s;
+}
+.paper-time[data-empty="true"]:not(:focus-within)::before {
+  content: "+ Time";
+  position: absolute;
+  inset-inline: 0;
+  text-align: center;
+  font-size: 13px;
+  font-weight: 500;
+  color: var(--primary);
+  pointer-events: none;
+}
+.paper-time[data-empty="true"] input:not(:focus) {
+  opacity: 0;
+  cursor: pointer;
+}
+.paper-time[data-empty="true"] input::-webkit-calendar-picker-indicator {
+  position: absolute;
+  inset: 0;
+  width: auto;
+  height: auto;
+  opacity: 0;
+  cursor: pointer;
+}
 .paper-form button {
   display: grid;
   place-items: center;
@@ -260,12 +294,14 @@ a.paper-row:hover {
     width: 82px;
   }
 }
-@container (max-width: 358px) {
+@container (max-width: 330px) {
   .paper-form input[type="text"] {
     flex-basis: 100%;
   }
   .paper-form input[type="time"] {
     width: 112px;
+  }
+  .paper-time {
     margin-right: auto;
   }
 }

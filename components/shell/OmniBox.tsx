@@ -812,7 +812,7 @@ export function OmniBox({
   return (
     <div
       ref={omniRef}
-      hidden={pathname === "/daily"}
+      hidden={pathname === "/daily" || (pathname === "/" && searchParams.get("edition") === "daily")}
       className="omni-box group mb-3 shrink-0 rounded-[14px] border-2 border-ink bg-surface p-[10px_12px] transition-colors lg:mb-[18px] lg:p-[13px_16px]"
       style={
         {

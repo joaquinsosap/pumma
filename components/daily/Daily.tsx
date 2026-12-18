@@ -258,14 +258,16 @@ function Capture({ day }: { day: Day }) {
         aria-label="New task for today"
         maxLength={4000}
       />
-      <input
-        type="time"
-        value={time}
-        onChange={(e) => setTime(e.target.value)}
-        readOnly={pending}
-        aria-label="Optional deadline today"
-        title="Optional deadline today"
-      />
+      <span className="paper-time" data-empty={!time}>
+        <input
+          type="time"
+          value={time}
+          onChange={(e) => setTime(e.target.value)}
+          readOnly={pending}
+          aria-label="Optional deadline today"
+          title="Optional deadline today"
+        />
+      </span>
       <button
         className="bg-primary text-background"
         type="submit"
@@ -504,6 +506,13 @@ export function Daily({
     });
   };
   useEffect(() => {
+    // Home renders the first edition directly. Keep it selected during
+    // action refreshes without a second navigation racing hydration.
+    const url = new URL(window.location.href);
+    if (url.pathname === "/" && !url.searchParams.has("edition")) {
+      url.searchParams.set("edition", "daily");
+      window.history.replaceState(null, "", url);
+    }
     if (automatic) remember(cookieName, today);
     const refresh = () => {
       if (

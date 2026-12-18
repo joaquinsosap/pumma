@@ -231,7 +231,7 @@ export function HabitsView({
         birthDate={birthDate}
         lifeSpanYears={lifeSpanYears}
       />
-      <div className="glow-room min-h-0 flex-1 overflow-y-auto pb-6 animate-pumma-view">
+      <div className="min-h-0 flex-1 overflow-y-auto px-0.5 pb-6 animate-pumma-view">
         <div className="mb-4 hidden items-center gap-3 lg:flex">
           <span className="font-mono text-[11px] text-faint">
             {stats.habitsLabel} done today · best streak {stats.topStreak}🔥

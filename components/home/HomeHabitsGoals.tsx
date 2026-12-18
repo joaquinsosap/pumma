@@ -94,8 +94,8 @@ export function HomeHabitsGoals({
   };
 
   return (
-    <div className="flex flex-col gap-4 max-xl:shrink-0 xl:min-h-0">
-      <section className="flex min-h-0 flex-col rounded-[13px] border border-border bg-surface px-[18px] py-[15px] max-xl:flex-none xl:flex-1 xl:overflow-hidden">
+    <div className="flex flex-col gap-4 max-xl:shrink-0 xl:min-h-0 xl:overflow-y-auto">
+      <section className="flex min-h-0 flex-col rounded-[13px] border border-border bg-surface px-[18px] py-[15px] max-xl:flex-none xl:min-h-[205px] xl:flex-1 xl:overflow-hidden">
         <WidgetHeader accent="habits">
           <WidgetHeaderLink href={hrefWithLife("/habits", lifeView)}>
             <span className="h-2.5 w-2.5 rounded-full bg-habits" />
@@ -227,7 +227,7 @@ export function HomeHabitsGoals({
         </div>
       </section>
 
-      <section className="rounded-[13px] border border-border bg-surface px-[18px] py-[15px]">
+      <section className="flex flex-col rounded-[13px] border border-border bg-surface px-[18px] py-[15px] xl:min-h-[152px] xl:max-h-[250px] xl:flex-1">
         <WidgetHeader accent="goals">
           <WidgetHeaderLink href={hrefWithLife("/goals", lifeView)}>
             <span className="h-2.5 w-2.5 rotate-45 bg-goals" />
@@ -239,7 +239,7 @@ export function HomeHabitsGoals({
           </WidgetHeaderLink>
           <CaptureButton type="goal" compact />
         </WidgetHeader>
-        <div className="flex flex-col gap-3">
+        <div className="flex flex-col gap-3 xl:min-h-0 xl:overflow-y-auto">
           {goals.slice(0, 3).map((g) => {
             const personal = g.category === "personal";
             return (
@@ -291,7 +291,7 @@ export function HomeHabitsGoals({
 
       <Link
         href={hrefWithLife("/habits", lifeView)}
-        className="flex items-center gap-3.5 rounded-[13px] border border-border bg-[#1b1a18] p-[16px_18px] text-white transition-opacity hover:opacity-95"
+        className="flex shrink-0 items-center gap-3.5 rounded-[13px] border border-border bg-[#1b1a18] p-[16px_18px] text-white transition-opacity hover:opacity-95"
       >
         <div className="text-[34px] leading-none">🔥</div>
         <div className="flex-1">

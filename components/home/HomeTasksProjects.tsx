@@ -39,7 +39,7 @@ export function HomeTasksProjects({
   // Plain calendar arithmetic on a date that is already the account's own day.
   const yesterday = addDaysToIsoDate(td, -1, "UTC");
   return (
-    <div className="flex flex-col gap-4 max-xl:shrink-0 xl:min-h-0">
+    <div className="flex flex-col gap-4 max-xl:shrink-0 xl:min-h-0 xl:overflow-y-auto">
       <TodayTasksCard
         allTasks={allTasks}
         carryover={carryover}
@@ -52,7 +52,7 @@ export function HomeTasksProjects({
         yesterdayHabits={dayHabitSummary(habits, habitEntries, yesterday)}
       />
 
-      <section className="flex min-h-0 flex-col rounded-[13px] border border-border bg-surface px-[18px] py-[15px] max-xl:flex-none xl:flex-1 xl:overflow-hidden">
+      <section className="flex min-h-0 flex-col rounded-[13px] border border-border bg-surface px-[18px] py-[15px] max-xl:flex-none xl:min-h-[180px] xl:flex-1 xl:overflow-hidden">
         <WidgetHeader accent="projects">
           <WidgetHeaderLink href={hrefWithLife("/projects", lifeView)}>
             <span className="h-2.5 w-2.5 rounded-[3px] bg-projects" />

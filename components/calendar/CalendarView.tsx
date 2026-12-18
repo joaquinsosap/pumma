@@ -233,7 +233,7 @@ export function CalendarView({
               </div>
             ))}
           </div>
-          <div ref={monthMotion} className="grid grid-cols-7 gap-[5px] px-4 pb-4 max-lg:shrink-0 max-lg:auto-rows-[42px] max-lg:gap-1 max-lg:px-3 max-lg:pb-3 lg:flex-1 lg:grid-rows-6">
+          <div ref={monthMotion} className="month-grid grid grid-cols-7 gap-[5px] px-4 pb-4 max-lg:shrink-0 max-lg:auto-rows-[42px] max-lg:gap-1 max-lg:px-3 max-lg:pb-3 lg:min-h-0 lg:flex-1 lg:grid-rows-[repeat(6,minmax(42px,1fr))] lg:overflow-y-auto">
             {cells.map((c) => (
               <div
                 key={c.ds}
@@ -249,7 +249,7 @@ export function CalendarView({
                   }
                 }}
                 className={cn(
-                  "flex min-h-0 cursor-pointer flex-col overflow-hidden rounded-lg border p-[6px_7px] max-lg:p-0.5 text-left transition-[background-color,border-color,box-shadow] duration-150",
+                  "month-cell flex min-h-0 cursor-pointer flex-col overflow-hidden rounded-lg border p-[6px_7px] max-lg:p-0.5 text-left transition-[background-color,border-color,box-shadow] duration-150",
                   // The selected day paints its OWN background and does not
                   // also ask for bg-surface. A global rule in globals.css
                   // sets .bg-surface with !important, so a cell carrying both
@@ -288,7 +288,7 @@ export function CalendarView({
                     <span className="ml-auto h-[5px] w-[5px] rounded-full bg-habits" />
                   )}
                 </div>
-                <div className="flex flex-col gap-0.5 overflow-hidden max-lg:hidden">
+                <div className="cell-items flex flex-col gap-0.5 overflow-hidden max-lg:hidden">
                   {c.meetings.slice(0, c.shownMeetings).map((m) => (
                     <span
                       key={m.id}
@@ -368,9 +368,9 @@ export function CalendarView({
                     </span>
                   )}
                 </div>
-                {/* Phone cells are too narrow for text — one colored dot per
+                {/* Small cells have no room for text — one colored dot per
                     meeting/task, tap the day to read them in the panel. */}
-                <div className="mt-auto flex flex-wrap content-end items-center gap-[3px] pt-0.5 lg:hidden">
+                <div className="cell-markers mt-auto flex flex-wrap content-end items-center gap-[3px] pt-0.5 lg:hidden">
                   {[
                     ...c.meetings.map((m) => paint(m.color)),
                     ...c.dts.map((t) =>

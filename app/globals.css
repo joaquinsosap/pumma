@@ -2492,4 +2492,31 @@ svg.text-primary > path[fill="#fff"] {
   .nav-pending { animation: none; }
 }
 
-.app-shell:has(.daily-opening) .omni-box { display: none; }
+.app-shell:has(.daily-page) .omni-box { display: none; }
+
+/* A short window can run out of height before it runs out of columns.
+   Keep the editor reachable when the capture controls wrap. */
+@media (width >= 64rem) {
+  .app-shell { overflow-y: auto; }
+  .app-page { min-height: 25rem; }
+  .month-cell { container: month-cell / size; }
+}
+
+/* Count actual space in each date, including any extra capture rows.
+   Keep a single preview plus activity dots until the full stack fits. */
+@container month-cell (height < 84px) {
+  .cell-items > :not(:first-child) { display: none; }
+  .cell-markers { display: flex; }
+}
+@container month-cell (height < 48px) {
+  .cell-items { display: none; }
+}
+
+@media (width >= 64rem) and (height < 44rem) {
+  .month-grid {
+    grid-template-rows: repeat(6, minmax(36px, 1fr));
+    row-gap: 3px;
+    padding-bottom: 4px;
+  }
+  .month-cell { padding-block: 2px; }
+}

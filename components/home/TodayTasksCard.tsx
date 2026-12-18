@@ -114,7 +114,7 @@ export function TodayTasksCard({
 
   const content = useContentMotion(`${day}:${view}`);
   return (
-    <section className="@container/tasks flex min-h-0 flex-col rounded-[13px] border border-border bg-surface px-[18px] py-[15px] max-xl:flex-none xl:flex-[1.15]">
+    <section className="@container/tasks flex min-h-0 flex-col rounded-[13px] border border-border bg-surface px-[18px] py-[15px] max-xl:flex-none xl:min-h-[248px] xl:flex-[1.25]">
       <WidgetHeader accent="tasks">
         <div className="flex min-w-0 flex-1 items-center gap-2">
           <span className="hidden h-2.5 w-2.5 shrink-0 rounded-[3px] bg-tasks @[410px]/tasks:block" />
