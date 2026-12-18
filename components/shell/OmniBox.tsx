@@ -13,7 +13,7 @@ import { usePathname, useRouter, useSearchParams } from "next/navigation";
 import { toast } from "sonner";
 import type { EntityLifeArea, OmniType } from "@/lib/types";
 import type { Project, Tag, Task, Note } from "@/lib/schemas";
-import { iso } from "@/lib/date";
+import { formatDay, iso } from "@/lib/date";
 import { parseOmni, taskTitleEnd } from "@/lib/parse";
 import {
   PROJECT_PLACEHOLDER,
@@ -155,7 +155,7 @@ export function OmniBox({
   notes,
   projects,
   defaultType = "task",
-  defaultDueToday = true,
+  defaultDueToday: settingDueToday = true,
   dateOrder = "dmy",
 }: Props) {
   const router = useRouter();
@@ -167,7 +167,19 @@ export function OmniBox({
   const [pickedDue, setPickedDue] = useState<string | null>(null);
   const nudge = useNudgeOffer();
   const [pickedPriority, setPickedPriority] = useState<TaskPriority>("med");
-  const [type, setType] = useState<OmniType>(defaultType);
+  const capture = useMemo(
+    () =>
+      getCaptureContext(
+        pathname,
+        searchParams,
+        defaultType,
+        projects.map((p) => ({ id: p.id, title: p.title })),
+      ),
+    [pathname, searchParams, defaultType, projects],
+  );
+
+  const defaultDueToday = capture.presetToday || settingDueToday;
+  const [type, setType] = useState<OmniType>(capture.type);
   const [mode, setMode] = useState<OmniMode>("capture");
   // A project is made from the task side of the bar: same place, same typing,
   // and what is typed becomes the project's name instead of a task's.
@@ -231,26 +243,20 @@ export function OmniBox({
     setSelectedTagIds((prev) => prev.filter((id) => id !== tagId));
   };
 
-  const capture = useMemo(
-    () =>
-      getCaptureContext(
-        pathname,
-        searchParams,
-        defaultType,
-        projects.map((p) => ({ id: p.id, title: p.title })),
-      ),
-    [pathname, searchParams, defaultType, projects],
-  );
+  // Drop a previous quick pick on entering or leaving a dated view.
+  useLayoutEffect(() => {
+    setPickedDue(null);
+  }, [capture.presetToday, capture.due]);
 
-  useEffect(() => {
+  useLayoutEffect(() => {
     setType(capture.type);
   }, [capture.type, pathname, searchParams]);
 
   // On the Assistant page the bar IS the assistant's input — there is no
   // second field there to type into. Leaving it takes you back to capture.
-  useEffect(() => {
+  useLayoutEffect(() => {
     setMode(pathname === "/assistant" ? "assistant" : "capture");
-  }, [pathname]);
+  }, [pathname, capture.presetToday]);
 
   useEffect(() => {
     if (!taggable) setSelectedTagIds([]);
@@ -267,10 +273,10 @@ export function OmniBox({
   useEffect(() => {
     const onKeyDown = (e: KeyboardEvent) => {
       // The tour owns the keyboard while it's up (see lib/tutorial-lock).
-      if (isTutorialActive() || omniRef.current?.hidden) return;
+      if (isTutorialActive() || !omniRef.current?.getClientRects().length) return;
       if (e.defaultPrevented || e.isComposing) return;
       if (e.metaKey || e.ctrlKey || e.altKey) return;
-      if (e.key.length !== 1) return;
+      if (e.key.length !== 1 || document.querySelector('[role="dialog"]')) return;
       if (isEditableTarget(document.activeElement)) return;
 
       e.preventDefault();
@@ -335,7 +341,7 @@ export function OmniBox({
   // against the chips: what was written is the more deliberate of the two.
   useEffect(() => {
     const onAsk = (e: Event) => {
-      if (isTutorialActive() || omniRef.current?.hidden) return;
+      if (isTutorialActive() || !omniRef.current?.getClientRects().length) return;
       const detail = (e as CustomEvent).detail as
         | { type?: OmniType; project?: boolean }
         | undefined;
@@ -394,7 +400,7 @@ export function OmniBox({
   useEffect(() => {
     const onKeyDown = (e: KeyboardEvent) => {
       // The tour owns the keyboard while it's up (see lib/tutorial-lock).
-      if (isTutorialActive() || omniRef.current?.hidden) return;
+      if (isTutorialActive() || !omniRef.current?.getClientRects().length) return;
       if (e.key !== "Tab") {
         // Any other key ends a hold: with Cmd down the app switcher eats Tab's key-up.
         if (e.key !== "Shift" && hold.down()) hold.release();
@@ -580,8 +586,13 @@ export function OmniBox({
 
     const onKeyDown = (e: KeyboardEvent) => {
       // The tour owns the keyboard while it's up (see lib/tutorial-lock).
-      if (isTutorialActive() || omniRef.current?.hidden) return;
+      if (isTutorialActive() || !omniRef.current?.getClientRects().length) return;
       if (e.key !== "Escape" || e.defaultPrevented) return;
+      // The second Escape clears a draft only while the bar still owns it.
+      if (document.querySelector('[role="dialog"]')) {
+        omniEscBlurredAtRef.current = null;
+        return;
+      }
       const root = omniRef.current;
       if (!root) return;
 
@@ -648,9 +659,7 @@ export function OmniBox({
   const showLifeSignal =
     mode === "capture" && (life !== "both" || captureArea !== baseArea);
 
-  // Only fall back to today when the setting says so — this used to hardcode
-  // today, which silently overrode "default due today: off" (the capture bar
-  // sent an explicit date, so the server never got to apply the setting).
+  // The Daily presets today. Other pages follow the selected date or setting.
   const defaultTaskDue =
     capture.due?.slice(0, 10) ??
     agendaDay ??
@@ -754,7 +763,7 @@ export function OmniBox({
       // when it came from the quick-pick: a typed "#friday" is a decision
       // about one task, not a preference.
       nudge.record("captureType", type);
-      if (type === "task" && !parsed.due) {
+      if (type === "task" && !parsed.due && !capture.presetToday) {
         const today = iso(new Date(), timeZone);
         const tmr = new Date();
         tmr.setDate(tmr.getDate() + 1);
@@ -791,7 +800,7 @@ export function OmniBox({
       });
       setText("");
       setSelectedTagIds([]);
-      setPickedDue(defaultTaskDue);
+      setPickedDue(null);
       setPickedPriority("med");
       router.refresh();
     });
@@ -812,7 +821,6 @@ export function OmniBox({
   return (
     <div
       ref={omniRef}
-      hidden={pathname === "/daily" || (pathname === "/" && searchParams.get("edition") === "daily")}
       className="omni-box group mb-3 shrink-0 rounded-[14px] border-2 border-ink bg-surface p-[10px_12px] transition-colors lg:mb-[18px] lg:p-[13px_16px]"
       style={
         {
@@ -826,7 +834,19 @@ export function OmniBox({
       {/* Empty on purpose: the hold Tab colour is drawn into it by hand (see OmniHold). */}
       <div ref={hold.layerRef} className="omni-hold" aria-hidden />
       {/* Its width decides the foot: under 1180 the tags take a line of their own, and both feet grow to match. */}
-      <div className="relative z-[1] @container/omni">
+      <div
+        className="omni-body relative z-[1] @container/omni"
+        onMouseDown={(event) => {
+          // Safari blurs the input without focusing the clicked button.
+          // Keep the controls open while setting the date and priority.
+          if (!capture.presetToday || event.defaultPrevented || event.button !== 0) return;
+          const button = (event.target as Element).closest("button");
+          if (button && !button.disabled) {
+            event.preventDefault();
+            button.focus({ preventScroll: true });
+          }
+        }}
+      >
         {/* Both rows of the bar are pinned, not just the foot.
               Capture puts a type chip in here and the assistant does not, and
               the chip is two pixels taller than everything beside it, so the
@@ -897,6 +917,7 @@ export function OmniBox({
           {mode === "capture" ? (
             <OmniHighlightInput
               ref={inputRef}
+              aria-label="Capture"
               tags={tags}
               showTags={!makingProject}
               showPriority={taskFields}
@@ -948,6 +969,18 @@ export function OmniBox({
               disabled={pending || busy}
             />
           )}
+          {capture.presetToday && !aiMode && taskFields && !parsed.dateLabel && (
+            <button
+              type="button"
+              onClick={() => inputRef.current?.focus()}
+              className="shrink-0 rounded-lg bg-primary/10 px-2.5 py-1 font-mono text-xs font-semibold text-primary"
+              aria-label="Show task options"
+            >
+              {pickedDue && pickedDue !== iso(new Date(), timeZone)
+                ? formatDay(pickedDue, timeZone)
+                : "Today"}
+            </button>
+          )}
           {mode === "capture" && parsed.dateLabel && (
             <span className="shrink-0 whitespace-nowrap rounded-md bg-primary/10 px-2 py-0.5 font-mono text-[11px] text-primary">
               📅 {parsed.dateLabel}
@@ -958,130 +991,132 @@ export function OmniBox({
             {mode === "assistant" ? "send" : "add"}
           </span>
         </div>
-        {aiMode ? (
-          <div className={cn(OMNI_FOOT, "items-center")}>
-            <span className="shrink-0 font-mono text-[10px] text-faint2">
-              A question gets an answer · a request gets a draft you can edit
-            </span>
-            <button
-              type="button"
-              onClick={onAiSubmit}
-              disabled={busy}
-              className="ml-auto cursor-pointer rounded-lg border-none bg-primary px-4 py-1 text-[12px] font-bold text-background disabled:cursor-not-allowed disabled:opacity-50"
-            >
-              {busy ? "Thinking…" : "Send"}
-            </button>
-          </div>
-        ) : (
-          <div
-            className={cn(
-              OMNI_FOOT,
-              "min-w-0 flex-wrap items-center overflow-x-auto [scrollbar-width:none] lg:overflow-visible",
-            )}
-            {...keepFocus}
-          >
-            {/* Below 1280 the tags need the room more than the hint does. */}
-            <span className="hidden shrink-0 font-mono text-[10px] text-faint2 xl:inline">
-              HOLD TAB →
-            </span>
-            <div className="flex shrink-0 items-center gap-1">
-              <TypeChip
-                label="Task"
-                dot="oklch(0.64 0.18 25)"
-                accent="oklch(0.64 0.18 25)"
-                textColor={TYPE_META.task.text}
-                square
-                active={type === "task"}
-                onClick={() => setType("task")}
-              />
-              <TypeChip
-                label="Habit"
-                dot="oklch(0.6 0.13 155)"
-                accent="oklch(0.6 0.13 155)"
-                textColor={TYPE_META.habit.text}
-                active={type === "habit"}
-                onClick={() => setType("habit")}
-              />
-              <TypeChip
-                label="Goal"
-                dot="oklch(0.58 0.17 300)"
-                accent="oklch(0.58 0.17 300)"
-                textColor={TYPE_META.goal.text}
-                diamond
-                active={type === "goal"}
-                onClick={() => setType("goal")}
-              />
-              <TypeChip
-                label="Note"
-                dot="var(--faint)"
-                accent="var(--ink)"
-                textColor="var(--ink)"
-                square
-                active={type === "note"}
-                onClick={() => setType("note")}
-              />
-            </div>
-            {taskFields && !parsed.dateLabel && (
-              <>
-                <span className="h-3.5 w-px shrink-0 bg-border" aria-hidden />
-                <DueQuickPick
-                  mode="capture"
-                  value={pickedDue}
-                  onChange={setPickedDue}
-                  disabled={pending}
-                  // With the setting off, nothing is due by default — so the picker
-                  // must be able to render "no date" instead of highlighting Today.
-                  nullable={!defaultDueToday}
-                  clearable={!defaultDueToday}
-                  clearLabel="No date"
-                />
-              </>
-            )}
-            {taskFields && !parsed.hasPriorityToken && (
-              <>
-                <span className="h-3.5 w-px shrink-0 bg-border" aria-hidden />
-                <PriorityQuickPick
-                  value={pickedPriority}
-                  onChange={setPickedPriority}
-                  disabled={pending}
-                />
-              </>
-            )}
-            {/* Beside the options while the bar leaves them room, on a line of their own under them once it does not.
-                By the bar's width alone, so a typed date hiding the due chips never pulls them back up mid-sentence. */}
-            {taggable && (
-              <div className="flex min-w-0 flex-1 items-center gap-2 @max-[1180px]/omni:order-last @max-[1180px]/omni:min-h-[39px] @max-[1180px]/omni:basis-full @max-[1180px]/omni:border-t @max-[1180px]/omni:border-border2 @max-[1180px]/omni:pt-2">
-                <span
-                  className="h-3.5 w-px shrink-0 bg-border @max-[1180px]/omni:hidden"
-                  aria-hidden
-                />
-                <TagQuickPick
-                  tags={tags}
-                  tasks={tasks}
-                  notes={notes}
-                  selectedTagIds={selectedTagIds}
-                  onToggle={toggleTag}
-                  showLabel={false}
-                />
-                <SelectedTagsTray
-                  selectedTagIds={selectedTagIds}
-                  allTags={tags}
-                  onRemove={removeTag}
-                />
-              </div>
-            )}
-            <div className="ml-auto flex shrink-0 items-center gap-2">
+        <div className="omni-foot">
+          {aiMode ? (
+            <div className={cn(OMNI_FOOT, "items-center")}>
+              <span className="shrink-0 font-mono text-[10px] text-faint2">
+                A question gets an answer · a request gets a draft you can edit
+              </span>
               <button
                 type="button"
-                onClick={submit}
-                disabled={pending}
-                className="cursor-pointer rounded-lg border-none bg-ink px-4 py-1 text-[12px] font-bold text-background"
+                onClick={onAiSubmit}
+                disabled={busy}
+                className="ml-auto cursor-pointer rounded-lg border-none bg-primary px-4 py-1 text-[12px] font-bold text-background disabled:cursor-not-allowed disabled:opacity-50"
               >
-                Add
+                {busy ? "Thinking…" : "Send"}
               </button>
             </div>
-          </div>
-        )}
+          ) : (
+            <div
+              className={cn(
+                OMNI_FOOT,
+                "min-w-0 flex-wrap items-center overflow-x-auto [scrollbar-width:none] lg:overflow-visible",
+              )}
+              {...keepFocus}
+            >
+              {/* Below 1280 the tags need the room more than the hint does. */}
+              <span className="hidden shrink-0 font-mono text-[10px] text-faint2 xl:inline">
+                HOLD TAB →
+              </span>
+              <div className="flex shrink-0 items-center gap-1">
+                <TypeChip
+                  label="Task"
+                  dot="oklch(0.64 0.18 25)"
+                  accent="oklch(0.64 0.18 25)"
+                  textColor={TYPE_META.task.text}
+                  square
+                  active={type === "task"}
+                  onClick={() => setType("task")}
+                />
+                <TypeChip
+                  label="Habit"
+                  dot="oklch(0.6 0.13 155)"
+                  accent="oklch(0.6 0.13 155)"
+                  textColor={TYPE_META.habit.text}
+                  active={type === "habit"}
+                  onClick={() => setType("habit")}
+                />
+                <TypeChip
+                  label="Goal"
+                  dot="oklch(0.58 0.17 300)"
+                  accent="oklch(0.58 0.17 300)"
+                  textColor={TYPE_META.goal.text}
+                  diamond
+                  active={type === "goal"}
+                  onClick={() => setType("goal")}
+                />
+                <TypeChip
+                  label="Note"
+                  dot="var(--faint)"
+                  accent="var(--ink)"
+                  textColor="var(--ink)"
+                  square
+                  active={type === "note"}
+                  onClick={() => setType("note")}
+                />
+              </div>
+              {taskFields && !parsed.dateLabel && (
+                <>
+                  <span className="h-3.5 w-px shrink-0 bg-border" aria-hidden />
+                  <DueQuickPick
+                    mode="capture"
+                    value={pickedDue ?? defaultTaskDue}
+                    onChange={setPickedDue}
+                    disabled={pending}
+                    // With the setting off, nothing is due by default — so the picker
+                    // must be able to render "no date" instead of highlighting Today.
+                    nullable={!defaultDueToday}
+                    clearable={!defaultDueToday}
+                    clearLabel="No date"
+                  />
+                </>
+              )}
+              {taskFields && !parsed.hasPriorityToken && (
+                <>
+                  <span className="h-3.5 w-px shrink-0 bg-border" aria-hidden />
+                  <PriorityQuickPick
+                    value={pickedPriority}
+                    onChange={setPickedPriority}
+                    disabled={pending}
+                  />
+                </>
+              )}
+              {/* Beside the options while the bar leaves them room, on a line of their own under them once it does not.
+                  By the bar's width alone, so a typed date hiding the due chips never pulls them back up mid-sentence. */}
+              {taggable && (
+                <div className="flex min-w-0 flex-1 items-center gap-2 @max-[1180px]/omni:order-last @max-[1180px]/omni:min-h-[39px] @max-[1180px]/omni:basis-full @max-[1180px]/omni:border-t @max-[1180px]/omni:border-border2 @max-[1180px]/omni:pt-2">
+                  <span
+                    className="h-3.5 w-px shrink-0 bg-border @max-[1180px]/omni:hidden"
+                    aria-hidden
+                  />
+                  <TagQuickPick
+                    tags={tags}
+                    tasks={tasks}
+                    notes={notes}
+                    selectedTagIds={selectedTagIds}
+                    onToggle={toggleTag}
+                    showLabel={false}
+                  />
+                  <SelectedTagsTray
+                    selectedTagIds={selectedTagIds}
+                    allTags={tags}
+                    onRemove={removeTag}
+                  />
+                </div>
+              )}
+              <div className="ml-auto flex shrink-0 items-center gap-2">
+                <button
+                  type="button"
+                  onClick={submit}
+                  disabled={pending}
+                  className="cursor-pointer rounded-lg border-none bg-ink px-4 py-1 text-[12px] font-bold text-background"
+                >
+                  Add
+                </button>
+              </div>
+            </div>
+          )}
+        </div>
       </div>
       {/* Below the bar, not over it: the capture stays usable while this
           sits there, and any click elsewhere dismisses it for good. */}

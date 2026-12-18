@@ -9,6 +9,7 @@ import {
 describe("captureButtonFor", () => {
   it.each([
     ["/", "task"],
+    ["/daily", "task"],
     ["/tasks", "task"],
     ["/projects", "project"],
     ["/calendar", "task"],
@@ -90,6 +91,16 @@ describe("capturePlaceholder", () => {
 });
 
 describe("selected day", () => {
+  it.each([["/daily", ""], ["/", "edition=daily"]])(
+    "presets a task for today on %s even with a different default",
+    (path, params) => {
+      const capture = getCaptureContext(path, new URLSearchParams(params), "note");
+      expect(capture.type).toBe("task");
+      expect(capture.presetToday).toBe(true);
+      expect(getCaptureContext("/", new URLSearchParams("home=1")).presetToday).toBeUndefined();
+    },
+  );
+
   it.each(["/", "/tasks", "/calendar"])("keeps the day on %s when capturing a task", (path) => {
     const context = getCaptureContext(path, new URLSearchParams("day=2027-01-12"));
     expect(context.due).toBe("2027-01-12");

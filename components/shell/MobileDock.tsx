@@ -4,7 +4,8 @@ import { NavigationPending } from "@/components/shell/NavigationPending";
 import { usePresence } from "@/components/ui/use-presence";
 import { useEffect, useState } from "react";
 import Link from "next/link";
-import { usePathname } from "next/navigation";
+import { usePathname, useSearchParams } from "next/navigation";
+import { spacePath } from "@/lib/capture-context";
 import {
   Calendar,
   CheckCircle2,
@@ -115,7 +116,7 @@ const MORE: DockItem[] = [
  * Only the More menu floats above the content.
  */
 export function MobileDock({ lifeAuto }: { lifeAuto?: LifeAutoConfig }) {
-  const pathname = usePathname();
+  const pathname = spacePath(usePathname(), useSearchParams());
   const [life] = useLifeView();
   const [moreOpen, setMoreOpen] = useState(false);
 

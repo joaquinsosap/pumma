@@ -3,7 +3,8 @@
 import { NavigationPending } from "@/components/shell/NavigationPending";
 import { usePresence } from "@/components/ui/use-presence";
 import Link from "next/link";
-import { usePathname } from "next/navigation";
+import { usePathname, useSearchParams } from "next/navigation";
+import { spacePath } from "@/lib/capture-context";
 import { useEffect, useRef, useState, type RefObject } from "react";
 import {
   HomeTile,
@@ -138,9 +139,9 @@ export function Sidebar({
   spaceShortcuts = true,
   tagSort = "custom",
 }: Props) {
-  const pathname = usePathname();
+  const pathname = spacePath(usePathname(), useSearchParams());
   const [life] = useLifeView();
-  // Below 1280 wide the menu folds to a strip of icons; the full one opens over the page and stays open only on the page it was opened on.
+  // On tablets and The Daily the full menu opens over the icon rail.
   const [openOn, setOpenOn] = useState<string | null>(null);
   if (openOn !== null && openOn !== pathname) setOpenOn(null);
   const open = openOn !== null;
@@ -182,6 +183,15 @@ export function Sidebar({
     return () => window.removeEventListener("keydown", onKey);
   }, [open]);
 
+  // A tablet can grow into a desktop while the drawer is still open.
+  useEffect(() => {
+    if (!open || pathname === "/daily") return;
+    const wide = matchMedia("(min-width: 80rem)");
+    const close = () => { if (wide.matches) setOpenOn(null); };
+    wide.addEventListener("change", close);
+    return () => wide.removeEventListener("change", close);
+  }, [open, pathname]);
+
   const showMenu = usePresence(open);
   return (
     <>
@@ -200,7 +210,7 @@ export function Sidebar({
           inert={!open}
           aria-hidden
           onClick={() => setOpenOn(null)}
-          className="animate-pumma-fade fixed inset-0 z-[59] bg-black/25 xl:hidden"
+          className="sidebar-shade animate-pumma-fade fixed inset-0 z-[59] bg-black/25"
         />
       )}
       <aside
@@ -219,9 +229,9 @@ export function Sidebar({
             : undefined
         }
         className={cn(
-          "h-full min-h-0 w-[236px] shrink-0 flex-col overflow-y-auto border-r border-border bg-surface2 px-3 py-4 xl:flex",
+          "sidebar-full h-full min-h-0 w-[236px] shrink-0 flex-col overflow-y-auto border-r border-border bg-surface2 px-3 py-4",
           showMenu
-            ? "flex animate-menu-slide max-xl:fixed max-xl:inset-y-0 max-xl:left-0 max-xl:z-[60] max-xl:bg-[var(--floating)] max-xl:shadow-[0_18px_60px_rgba(0,0,0,0.28)]"
+            ? "flex animate-menu-slide fixed inset-y-0 left-0 z-[60] bg-[var(--floating)] shadow-[0_18px_60px_rgba(0,0,0,0.28)]"
             : "hidden",
         )}
       >
@@ -240,7 +250,7 @@ export function Sidebar({
               }}
               title="Fold the menu"
               aria-label="Fold the menu"
-              className="flex h-7 w-7 items-center justify-center rounded-[7px] text-faint transition-colors hover:bg-hover hover:text-ink xl:hidden"
+              className="sidebar-fold flex h-7 w-7 items-center justify-center rounded-[7px] text-faint transition-colors hover:bg-hover hover:text-ink"
             >
               <PanelLeftClose className="h-4 w-4" strokeWidth={2} />
             </button>
@@ -360,7 +370,7 @@ export function Sidebar({
   );
 }
 
-/** The menu from 1024 to 1279 wide (an iPad sideways): every space as an icon, the rest one tap away. */
+/** Every space as an icon, the rest one tap away. */
 function SidebarRail({
   counts,
   lifeAuto,
@@ -381,7 +391,7 @@ function SidebarRail({
   const railIcon =
     "flex h-9 w-9 shrink-0 items-center justify-center rounded-lg text-faint transition-colors hover:bg-hover hover:text-ink";
   return (
-    <div className="flex h-full min-h-0 w-16 shrink-0 flex-col items-center border-r border-border bg-surface2 py-3 xl:hidden">
+    <div className="sidebar-rail flex h-full min-h-0 w-16 shrink-0 flex-col items-center border-r border-border bg-surface2 py-3">
       <PummaMark className="h-7 w-7 shrink-0 rounded-lg" />
       <button
         ref={openButton}
@@ -393,7 +403,7 @@ function SidebarRail({
       >
         <PanelLeftOpen className="h-[17px] w-[17px]" strokeWidth={2} />
       </button>
-      <LifeAreaToggle auto={lifeAuto} variant="rail" className="mt-2 shrink-0" />
+      <LifeAreaToggle auto={lifeAuto} variant="rail" iconsOnly={pathname === "/daily"} className="mt-2 shrink-0" />
       <FindButton variant="icon" className={cn(railIcon, "mt-2 text-muted")} />
       <nav
         aria-label="Spaces"
@@ -414,7 +424,7 @@ function SidebarRail({
               aria-label={count ? `${item.label}, ${count}` : item.label}
               aria-current={active ? "page" : undefined}
               className={cn(
-                "group relative flex h-10 w-11 shrink-0 items-center justify-center rounded-lg transition-colors duration-150 hover:bg-hover",
+                "group relative flex h-10 min-h-8 w-11 items-center justify-center rounded-lg transition-colors duration-150 hover:bg-hover",
                 active && "bg-surface shadow-sm",
               )}
             >
@@ -427,7 +437,7 @@ function SidebarRail({
                 strokeWidth={2}
               />
               {/* Open tasks are the count worth a glance, so only they get a badge. */}
-              {count ? (
+              {count && pathname !== "/daily" ? (
                 <span
                   className={cn(
                     "absolute right-0 top-0.5 min-w-[15px] rounded-full px-[3px] text-center font-mono text-[9px] font-semibold leading-[14px]",

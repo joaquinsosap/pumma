@@ -113,8 +113,8 @@ async function AppShell({ children }: { children: React.ReactNode }) {
             habits={data.habits}
             lifeView={lifeView}
           >
-          <div className="flex h-dvh overflow-hidden bg-background text-ink">
-            <div className="hidden lg:contents">{sidebar}</div>
+          <div className="app-frame flex h-dvh overflow-hidden bg-background text-ink">
+            <div className="app-sidebar hidden shrink-0 lg:block">{sidebar}</div>
             <AssistantProvider>
               <main className="app-shell flex min-w-0 flex-1 flex-col overflow-hidden px-3 pt-3 lg:px-6 lg:pt-5">
                 <SpaceShortcuts enabled={s?.spaceShortcuts ?? true} />

@@ -23,7 +23,8 @@ import {
   useSendToJira,
   useStatusLock,
 } from "@/components/tasks/JiraLinkProvider";
-import { addTask, toggleTask, updateTaskDetail } from "@/lib/actions/tasks";
+import { askCapture } from "@/lib/ask-capture";
+import { toggleTask, updateTaskDetail } from "@/lib/actions/tasks";
 import { toggleHabitPeriod } from "@/lib/actions/habits";
 import { trySave } from "@/lib/try-save";
 import { hrefWithLife, type LifeView } from "@/lib/life-area";
@@ -220,66 +221,6 @@ function TaskLine({
   );
 }
 
-function Capture({ day }: { day: Day }) {
-  const [text, set] = useState("");
-  const [time, setTime] = useState("");
-  const [pending, start] = useTransition();
-  const ref = useRef<HTMLInputElement>(null);
-  return (
-    <form
-      className="paper-form"
-      onSubmit={(e) => {
-        e.preventDefault();
-        if (!text.trim() || pending) return;
-        const today = isoDateInTz(new Date(), day.timezone);
-        start(async () => {
-          const res = await trySave(() =>
-            addTask({
-              text: text.trim(),
-              lifeView: day.life,
-              due: today + (time ? "T" + time : ""),
-            }),
-          );
-          if (!res?.ok) return;
-          set("");
-          setTime("");
-          ref.current?.focus();
-          toast.success("Task added for today");
-        });
-      }}
-    >
-      <input
-        ref={ref}
-        type="text"
-        value={text}
-        onChange={(e) => set(e.target.value)}
-        readOnly={pending}
-        placeholder="Add a task for today"
-        aria-label="New task for today"
-        maxLength={4000}
-      />
-      <span className="paper-time" data-empty={!time}>
-        <input
-          type="time"
-          value={time}
-          onChange={(e) => setTime(e.target.value)}
-          readOnly={pending}
-          aria-label="Optional deadline today"
-          title="Optional deadline today"
-        />
-      </span>
-      <button
-        className="bg-primary text-background"
-        type="submit"
-        aria-label="Add for today"
-        disabled={pending || !text.trim()}
-      >
-        <Plus className="size-4" />
-      </button>
-    </form>
-  );
-}
-
 function Plan({ report: r, day }: { report: DailyReport; day: Day }) {
   const root = useRef<HTMLDivElement>(null);
   const positions = useRef(new Map<string, number>());
@@ -323,7 +264,15 @@ function Plan({ report: r, day }: { report: DailyReport; day: Day }) {
           </span>
         }
       >
-        <Capture day={day} />
+        <button
+          type="button"
+          onClick={() => askCapture("task")}
+          className="mb-3 flex min-h-11 w-full items-center gap-2 rounded-lg border border-border bg-surface2 px-3 text-sm font-medium text-muted transition-colors hover:bg-hover lg:hidden"
+        >
+          <Plus className="size-4 text-primary" />
+          Add a task
+          <span className="paper-label ml-auto text-primary">Today</span>
+        </button>
         {r.plan.length > 0 && (
           <div className="my-2 h-1 overflow-hidden rounded-full bg-border2">
             <div
@@ -540,7 +489,7 @@ export function Daily({
       ref={page}
       className="daily-page animate-pumma-view min-h-0 flex-1 overflow-y-auto pb-5"
     >
-      <div className="mx-auto max-w-[1400px]">
+      <div className="mx-auto max-w-[1800px]">
         <header className="paper-mast">
           <div>
             <div className="paper-label text-primary">{date}</div>

@@ -7,6 +7,7 @@ export type CaptureContext = {
   type: OmniType;
   projectId?: string | null;
   due?: string | null;
+  presetToday?: boolean;
   goalCategory?: GoalCategory;
   hint?: string;
   placeholder: string;
@@ -51,6 +52,7 @@ export type CaptureButtonKind = OmniType | "project";
 
 /** The pages whose title carries a "New ..." button, and what it makes there. */
 const BUTTON_PAGES: { path: string; type: CaptureButtonKind }[] = [
+  { path: "/daily", type: "task" },
   { path: "/tasks", type: "task" },
   // The board has its own New task, beside the open project's name. The title's button makes the project.
   { path: "/projects", type: "project" },
@@ -97,12 +99,27 @@ function withActiveProject(
   };
 }
 
+/** The first issue is rendered inside Home rather than on a second navigation. */
+export function spacePath(pathname: string, params: Pick<URLSearchParams, "get">) {
+  return pathname === "/" && params.get("edition") === "daily"
+    ? "/daily"
+    : pathname;
+}
+
 export function getCaptureContext(
   pathname: string,
   searchParams: URLSearchParams,
   defaultType: OmniType = "task",
   projects: ProjectRef[] = [],
 ): CaptureContext {
+  if (spacePath(pathname, searchParams) === "/daily") {
+    return {
+      type: "task",
+      presetToday: true,
+      placeholder: 'Add a task… try "review deploy #today 5pm #work !high"',
+    };
+  }
+
   if (pathname === "/habits") {
     return {
       type: "habit",

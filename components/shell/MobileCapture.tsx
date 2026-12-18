@@ -181,7 +181,7 @@ export function MobileCapture({
   tags,
   projects,
   defaultType = "task",
-  defaultDueToday,
+  defaultDueToday: settingDueToday,
   dateOrder = "dmy",
 }: Props) {
   const fieldRef = useRef<HTMLTextAreaElement | null>(null);
@@ -223,6 +223,8 @@ export function MobileCapture({
       ),
     [pathname, searchParams, defaultType, projects],
   );
+
+  const defaultDueToday = capture.presetToday || settingDueToday;
 
   const openWith = useCallback((t: OmniType, project = false) => {
     // Tell the shell a capture is opening (the dock closes its More menu).
@@ -509,7 +511,7 @@ export function MobileCapture({
       // After the save. Same rule as the desk bar: only a quick-picked due is
       // a preference worth learning from.
       nudge.record("captureType", type);
-      if (type === "task" && !parsed.due) {
+      if (type === "task" && !parsed.due && !capture.presetToday) {
         // td / tomorrow are already the user's own timezone; deriving them
         // from UTC here would misfile a late-evening capture.
         nudge.record(
@@ -553,6 +555,7 @@ export function MobileCapture({
       setSelectedTagIds([]);
       setCaret(0);
       if (keepOpen) {
+        if (capture.presetToday) setPickedDue(td);
         // Put the caret back in the field before the toast can take it.
         requestAnimationFrame(() => fieldRef.current?.focus());
       } else {
@@ -648,7 +651,9 @@ export function MobileCapture({
                     ? "Ask a question or describe a plan…"
                     : makingProject
                       ? "Try “Website redesign”"
-                      : EXAMPLES[type]
+                      : capture.presetToday && isTask
+                        ? 'Try “review deploy #today 5pm #work”'
+                        : EXAMPLES[type]
                 }
                 // Its own text is clear: the coloured copy laid over it is what shows.
                 className="block w-full resize-none rounded-2xl border-2 border-ink bg-surface px-4 py-3.5 text-[17px] font-medium leading-snug text-transparent caret-ink outline-none [-webkit-text-fill-color:transparent] placeholder:text-faint placeholder:[-webkit-text-fill-color:var(--faint)]"

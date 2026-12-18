@@ -492,7 +492,8 @@ body {
     transform: scale(1);
   }
   50% {
-    transform: scale(1.04);
+    /* Scaling across a wide bar pushes the halo past the page gutter. */
+    transform: scaleY(1.04);
   }
 }
 
@@ -2492,7 +2493,51 @@ svg.text-primary > path[fill="#fff"] {
   .nav-pending { animation: none; }
 }
 
-.app-shell:has(.daily-page) .omni-box { display: none; }
+/* The server can render the first edition before the URL marks it.
+   Follow the visible page so the full sidebar never flashes on that visit. */
+.app-sidebar {
+  width: 4rem;
+  transition: width 320ms var(--motion-ease);
+}
+@media (width >= 80rem) {
+  .app-frame:not(:has(.daily-page)) .app-sidebar {
+    width: 236px;
+    overflow: clip;
+  }
+  .app-frame:not(:has(.daily-page)) :is(.sidebar-rail, .sidebar-shade, .sidebar-fold) {
+    display: none;
+  }
+  .app-frame:not(:has(.daily-page)) .sidebar-full {
+    display: flex;
+    position: static;
+    animation: none;
+  }
+}
+
+/* Let the newspaper use the extra row until someone starts writing.
+   Opening the date picker moves focus to a portal outside the bar. */
+.app-shell:has(.daily-page) .omni-box {
+  padding-block: 8px;
+  max-width: 1800px;
+  margin: 0 auto 12px;
+}
+.app-shell:has(.daily-page) .omni-body {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  grid-template-rows: auto 0fr;
+  transition: grid-template-rows 280ms var(--motion-ease);
+}
+.app-shell:has(.daily-page) .omni-foot {
+  min-height: 0;
+  overflow: clip;
+  visibility: hidden;
+  opacity: 0;
+  transition: opacity 180ms, visibility 280ms;
+}
+.app-shell:has(.daily-page) .omni-box:is(:focus-within, :has([data-state="open"])) {
+  .omni-body { grid-template-rows: auto 1fr; }
+  .omni-foot { visibility: visible; opacity: 1; }
+}
 
 /* A short window can run out of height before it runs out of columns.
    Keep the editor reachable when the capture controls wrap. */
