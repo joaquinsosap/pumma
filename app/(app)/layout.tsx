@@ -9,7 +9,7 @@ import { RemovalProvider } from "@/components/shell/RemovalProvider";
 import { AssistantProvider } from "@/components/assistant/AssistantProvider";
 import { TaskTimerProvider } from "@/components/tasks/TaskTimerProvider";
 import { JiraLinkProvider } from "@/components/tasks/JiraLinkProvider";
-import { MobileShell } from "@/components/shell/MobileShell";
+import { DemoBanner } from "@/components/shell/DemoBanner";
 import { MobileDock } from "@/components/shell/MobileDock";
 import { TutorialOverlay } from "@/components/tutorial/TutorialOverlay";
 import { MobileCapture } from "@/components/shell/MobileCapture";
@@ -117,7 +117,7 @@ async function AppShell({ children }: { children: React.ReactNode }) {
             <AssistantProvider>
               <main className="app-shell flex min-w-0 flex-1 flex-col overflow-hidden px-3 pt-3 lg:px-6 lg:pt-5">
                 <SpaceShortcuts enabled={s?.spaceShortcuts ?? true} />
-                <MobileShell demo={demo} />
+                {demo && <DemoBanner expiresAt={demo.expiresAt} className="mb-2 self-end lg:hidden" />}
                 <TagAutoCleanRunner enabled={s?.tagAutoClean ?? false} />
                 <ServiceWorkerBridge />
                 <InstallNudge offered={s?.installOffered ?? false} />

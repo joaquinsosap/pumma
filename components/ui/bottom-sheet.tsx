@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useRef, useState, type ReactNode } from "react";
+import { X } from "@/components/icons";
 import { createPortal } from "react-dom";
 import { useIsDesktop } from "@/lib/use-media-query";
 import { cn } from "@/lib/utils";
@@ -61,7 +62,10 @@ export function BottomSheet({
   }, [open, isDesktop]);
 
   // Snap to full whenever an input inside the sheet gains focus (keyboard).
-  const onFocusCapture = () => setSnap("full");
+  const onFocusCapture = (e: React.FocusEvent) => {
+    if (e.target.matches("input, textarea, select, [contenteditable=true]"))
+      setSnap("full");
+  };
 
   // Natural content gestures: swipe up at peek → grow; pull down at top of a
   // fully-grown sheet → collapse (then dismiss from peek).
@@ -189,6 +193,14 @@ export function BottomSheet({
         >
           <div className="h-1.5 w-10 rounded-full bg-[color-mix(in_oklab,var(--primary)_45%,transparent)] shadow-[0_1px_4px_rgba(10,20,35,0.18)]" />
         </div>
+        <button
+          type="button"
+          aria-label="Close sheet"
+          onClick={onClose}
+          className="absolute right-1 top-0 z-30 flex size-9 items-center justify-center rounded-full text-muted hover:bg-hover"
+        >
+          <X className="size-4" />
+        </button>
         <div
           ref={contentRef}
           onTouchStart={onContentTouchStart}

@@ -58,15 +58,6 @@ const isTouch = () =>
   typeof window !== "undefined" &&
   window.matchMedia?.("(pointer: fine)").matches === false;
 
-/**
- * What to call the "open the menu on this row" gesture, in one place.
- *
- * The tour asks for it twice — filing a task, and selecting a range — and
- * they were naming it separately, so one beat could say "right-click" on a
- * device that has no right button while the other said "long press".
- */
-const menuGestureShort = () => (isTouch() ? "long press" : "right click");
-
 /** Missions report completion once; the overlay handles moving on. */
 export type SceneProps = {
   onDone: () => void;
@@ -1774,7 +1765,7 @@ const easeIn = (x: number) => x ** 3;
 const ENTER_X = 12;
 const ENTER_Y = 8;
 
-function GhostCursor({ label }: { label: string }) {
+function GhostCursor({ touch }: { touch: boolean }) {
   const wrapRef = useRef<HTMLSpanElement>(null);
   const armRef = useRef<HTMLSpanElement>(null);
   const burstRef = useRef<SVGSVGElement>(null);
@@ -1811,7 +1802,11 @@ function GhostCursor({ label }: { label: string }) {
       const inAt = easeOut(seg(t, 0, 0.18));
       const outAt = easeIn(seg(t, 0.84, 1));
       const away = 1 - inAt + outAt;
-      const press = Math.sin(Math.PI * seg(t, 0.34, 0.44));
+      // Hold the fingertip down through both waves, longer than the
+      // real 450 ms gesture. A quick bounce would teach a single tap.
+      const press = touch
+        ? easeOut(seg(t, 0.29, 0.36)) * (1 - easeIn(seg(t, 0.62, 0.7)))
+        : Math.sin(Math.PI * seg(t, 0.34, 0.44));
 
       wrap.style.transform = `translate(${(ENTER_X * away).toFixed(2)}px, ${(
         ENTER_Y * away
@@ -1823,8 +1818,12 @@ function GhostCursor({ label }: { label: string }) {
       ).toFixed(3)})`;
 
       // The strokes that fly off a click, out and gone.
-      const b = seg(t, 0.38, 0.68);
-      burst.style.opacity = String(b > 0 && b < 1 ? (1 - b) * 0.95 : 0);
+      const b = touch
+        ? t < 0.51
+          ? seg(t, 0.34, 0.51)
+          : seg(t, 0.51, 0.7)
+        : seg(t, 0.38, 0.68);
+      burst.style.opacity = String(b > 0 && b < 1 ? 1 - b * b : 0);
       burst.style.transform = `scale(${(0.35 + b * 1.15).toFixed(3)})`;
 
       const say = seg(t, 0.4, 0.5) * (1 - seg(t, 0.7, 0.84));
@@ -1840,66 +1839,96 @@ function GhostCursor({ label }: { label: string }) {
         play();
       }
     }, false);
-  }, [play]);
+  }, [play, touch]);
 
   return (
     <span
+      aria-hidden
       ref={wrapRef}
-      className="pointer-events-none absolute left-[38%] top-1/2 z-20"
+      className={cn(
+        "pointer-events-none absolute top-1/2 z-20",
+        touch ? "left-[55%]" : "left-[38%]",
+      )}
       style={{ opacity: 0 }}
     >
       <span className="relative block">
-        {/* The click, as the strokes it throws off — centred on the arrow tip
-            so it reads as coming out of the point rather than the cursor. */}
+        {/* Both gestures radiate from the point of contact. */}
         <svg
           ref={burstRef}
-          className="absolute left-[-10px] top-[-10px] h-6 w-6"
+          className={
+            touch
+              ? "absolute -left-5 -top-[18px] size-10 text-primary"
+              : "absolute left-[-10px] top-[-10px] size-6 text-white"
+          }
           viewBox="-12 -12 24 24"
           aria-hidden
           style={{ opacity: 0 }}
         >
-          {[0, 62, 124, 186, 298].map((a) => (
+          {touch && (
+            <circle r="6" fill="none" stroke="currentColor" strokeWidth="1" />
+          )}
+          {(touch
+            ? [-110, -72, -36, 0, 36, 72, 110]
+            : [0, 62, 124, 186, 298]
+          ).map((a) => (
             <line
               key={a}
               x1="0"
-              y1="-5.5"
+              y1={touch ? "-8" : "-5.5"}
               x2="0"
-              y2="-10"
+              y2={touch ? "-11" : "-10"}
               transform={`rotate(${a})`}
-              stroke="#fff"
-              strokeWidth="2"
+              stroke="currentColor"
+              strokeWidth={touch ? "1.4" : "2"}
               strokeLinecap="round"
             />
           ))}
         </svg>
 
-        <span ref={armRef} className="block">
-          <svg
-            width="20"
-            height="25"
-            viewBox="0 0 18 22"
-            aria-hidden
-            className="block"
-          >
-            {/* White, the way a cursor is — with a dark edge under it, or it
-                would vanish into the card it's pointing at. */}
-            <path
-              d="M2 1.5 L2 17 L6 13.4 L8.8 19.6 L11.6 18.3 L8.8 12.2 L14 12.2 Z"
-              fill="#fff"
-              stroke="var(--ink)"
-              strokeWidth="1.4"
+        <span ref={armRef} className="block origin-top-left">
+          {touch ? (
+            <svg
+              className="-ml-3 block drop-shadow-sm"
+              width="34"
+              height="39"
+              viewBox="0 0 34 39"
+              fill="white"
+              stroke="#172333"
+              strokeWidth="1.8"
               strokeLinejoin="round"
-            />
-          </svg>
+              strokeLinecap="round"
+            >
+              <path d="M9 22V4a3 3 0 0 1 6 0v10a3 3 0 0 1 6 0v2a3 3 0 0 1 6 0v2a2.8 2.8 0 0 1 5.6 0v6c0 5-3.6 8-4 13H13c-1-4-3.4-5-6-9l-5-8c-2.1-3.7 2.1-6 4.8-2.2Z" />
+              <path d="M15 14v4m6-2v3m6-1v3" />
+            </svg>
+          ) : (
+            <svg
+              width="20"
+              height="25"
+              viewBox="0 0 18 22"
+              aria-hidden
+              className="block"
+            >
+              {/* White, the way a cursor is — with a dark edge under it, or it
+                would vanish into the card it's pointing at. */}
+              <path
+                d="M2 1.5 L2 17 L6 13.4 L8.8 19.6 L11.6 18.3 L8.8 12.2 L14 12.2 Z"
+                fill="#fff"
+                stroke="var(--ink)"
+                strokeWidth="1.4"
+                strokeLinejoin="round"
+              />
+            </svg>
+          )}
         </span>
 
         {/* …and the word for it, drifting up as it fades. */}
         <span
           ref={labelRef}
-          className="absolute left-5 top-3 whitespace-nowrap rounded-md bg-ink px-2 py-1 font-mono text-[11.5px] font-bold text-background"
+          className="absolute left-6 top-3 whitespace-nowrap rounded-md bg-ink px-2 py-1 font-mono text-[11.5px] font-bold text-background"
           style={{ opacity: 0 }}
         >
-          ✳ {label}
+          {touch ? "long press" : "✳ right click"}
         </span>
       </span>
     </span>
@@ -1971,7 +2000,7 @@ export function SceneTag({
             >
               <span className="h-4 w-4 shrink-0 rounded-[5px] border-[1.8px] border-border" />
               {!menu && (
-                <GhostCursor label={menuGestureShort()} />
+                <GhostCursor touch={isTouch()} />
               )}
             </Row>
           )}
@@ -2326,7 +2355,7 @@ function BulkRow({
       onClick={onClick}
       onMouseEnter={onMouseEnter}
       className={cn(
-        "h-[44px] select-none [-webkit-touch-callout:none] transition-all duration-150",
+        "relative h-[44px] select-none [-webkit-touch-callout:none] transition-all duration-150",
         onClick && "cursor-pointer",
         picked &&
           !ghost &&
@@ -2678,7 +2707,7 @@ export function SceneBulkTouch({
                 {...menuPress((x, y) => openAt(i, x, y))}
               >
                 {i === 1 && phase === "select" && !menu && (
-                  <GhostCursor label="long press" />
+                  <GhostCursor touch />
                 )}
               </BulkRow>
             );

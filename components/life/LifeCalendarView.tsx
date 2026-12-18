@@ -13,11 +13,15 @@ import {
   LIFE_GRID_COLS,
   LIFE_MOODS,
   clampLifeSpanYears,
-  lifeViewStartAge,
   weekHoldsBirthday,
   type LifeWeekSlot,
 } from "@/lib/life-calendar";
-import { Star } from "@/components/icons";
+import {
+  Popover,
+  PopoverContent,
+  PopoverTrigger,
+} from "@/components/ui/popover";
+import { ChevronDown, Star } from "@/components/icons";
 import { LifeWeekCell, LifeWeekEmpty } from "@/components/life/LifeWeekCell";
 import { LifeWeekDialog } from "@/components/life/LifeWeekDialog";
 import { Topbar } from "@/components/shell/Topbar";
@@ -42,7 +46,6 @@ export function LifeCalendarView({
   lifeCalendarFullView,
   lifeDays,
   lifeWeeks,
-  tasks,
   stats,
 }: Props) {
   const router = useRouter();
@@ -53,7 +56,6 @@ export function LifeCalendarView({
   const [dialogOpen, setDialogOpen] = useState(false);
   const [fullView, setFullView] = useState(lifeCalendarFullView);
   const gridScrollRef = useRef<HTMLDivElement>(null);
-  const didInitialScrollRef = useRef(false);
 
   useEffect(() => {
     setFullView(lifeCalendarFullView);
@@ -97,18 +99,9 @@ export function LifeCalendarView({
 
   // Switching views rebuilds the grid at a different row height, so the
   // position that was centred is not centred any more — re-aim after either.
+  const currentAge = lifeStats?.ageYears;
   useEffect(() => {
-    didInitialScrollRef.current = false;
-  }, [birthDate, span, fullView]);
-
-  useEffect(() => {
-    if (
-      fullView ||
-      didInitialScrollRef.current ||
-      !gridScrollRef.current ||
-      !lifeStats
-    )
-      return;
+    if (fullView || !gridScrollRef.current || currentAge == null) return;
     const root = gridScrollRef.current;
     // The week you are in, CENTRED — not fifteen years above it pinned to the
     // top. That older aim put the current row roughly a screen down, which was
@@ -116,17 +109,31 @@ export function LifeCalendarView({
     // two lines on a phone: the one row the page exists to show sat below the
     // fold on open.
     const target = root.querySelector<HTMLElement>(
-      `[data-life-age="${lifeStats.ageYears}"]`,
+      `[data-life-age="${currentAge}"]`,
     );
     if (!target) return;
     // offsetTop against the scroller rather than scrollIntoView: that walks up
     // and scrolls every ancestor it can, which on the phone layout drags the
     // whole page instead of the grid.
-    const centred =
-      target.offsetTop - root.clientHeight / 2 + target.offsetHeight / 2;
-    root.scrollTop = Math.max(0, centred);
-    didInitialScrollRef.current = true;
-  }, [grid.rows.length, lifeStats, fullView]);
+    const centre = () => {
+      root.scrollTop = Math.max(
+        0,
+        target.offsetTop - (root.clientHeight - target.offsetHeight) / 2,
+      );
+    };
+    centre();
+    // On rotation a year changes between one row and two. Preserve the
+    // reader's position when browsing away from the current year.
+    const observer = new ResizeObserver(() => {
+      if (
+        root.scrollTop < target.offsetTop + target.offsetHeight &&
+        root.scrollTop + root.clientHeight > target.offsetTop
+      )
+        centre();
+    });
+    observer.observe(root);
+    return () => observer.disconnect();
+  }, [birthDate, grid.rows.length, currentAge, fullView]);
 
   const memoryCount = useMemo(() => {
     let n = 0;
@@ -165,10 +172,148 @@ export function LifeCalendarView({
     setDialogOpen(true);
   };
 
+  const fullViewControl = (
+    <label className="ml-auto flex cursor-pointer items-center gap-2 text-faint">
+      <span className="select-none">Full view</span>
+      <Switch checked={fullView} onCheckedChange={setFullViewPersisted} />
+    </label>
+  );
+
+  const report = lifeStats && (
+    <>
+      <div className="shrink-0 rounded-[14px] border border-border bg-surface px-5 py-3 max-lg:border-0 max-lg:p-0 lg:shadow-[2px_2px_0_var(--shadow)]">
+        <div className="mb-2.5 flex flex-wrap gap-x-10 gap-y-2 max-lg:mb-2 max-lg:flex-col max-lg:gap-1 sm:gap-x-14">
+          <StatLine
+            label="Days"
+            lived={lifeStats.livedDays}
+            left={lifeStats.leftDays}
+          />
+          <StatLine
+            label="Weeks"
+            lived={lifeStats.livedWeeks}
+            left={lifeStats.leftWeeks}
+          />
+          <StatLine
+            label="Age"
+            lived={lifeStats.ageYears}
+            left={lifeStats.ageLeftYears}
+            suffix="y"
+          />
+          <StatLine
+            label="Of life"
+            lived={lifeStats.livedPct}
+            left={100 - lifeStats.livedPct}
+            suffix="%"
+            livedClassName="text-primary"
+          />
+          <StatLine
+            label="Memories"
+            lived={memoryCount}
+            hideLeft
+            livedClassName="text-tasks"
+          />
+        </div>
+        <div className="mb-2 h-[9px] overflow-hidden rounded-full bg-border2">
+          <div
+            className="h-full rounded-full bg-primary transition-all"
+            style={{ width: `${lifeStats.livedPct}%` }}
+          />
+        </div>
+        <div className="flex flex-wrap justify-between gap-2 font-mono text-[11px] text-faint">
+          <span>
+            {lifeStats.livedPct}% of life behind you ·{" "}
+            {100 - lifeStats.livedPct}% ahead
+          </span>
+          <span>
+            {lifeStats.birthDate} → {lifeStats.endDate}
+          </span>
+        </div>
+      </div>
+
+      <div className="flex shrink-0 flex-wrap items-center gap-x-3 gap-y-1 font-mono text-[10px] text-faint max-lg:mt-2">
+        {fullView ? (
+          <>
+            <LegendSwatch className="bg-lived" label="lived" />
+            <LegendSwatch className="bg-ahead" label="ahead" />
+            <LegendSwatch className="bg-[var(--life-now)]" label="this week" />
+            <LegendSwatch className="bg-amber-500" label="birthday" />
+            <span className="h-3 w-px bg-border" />
+            {LIFE_MOODS.map((m) => (
+              <LegendSwatch
+                key={m.value}
+                className="border-0"
+                style={{ background: m.color }}
+                label={m.label}
+              />
+            ))}
+            <span className="text-faint2">
+              full life · {span} years · select a week for details
+            </span>
+          </>
+        ) : (
+          <>
+            <LegendSwatch className="bg-lived" label="lived" />
+            <LegendSwatch
+              className="border border-border2 bg-transparent"
+              label="ahead"
+            />
+            <LegendSwatch className="bg-[var(--life-now)]" label="this week" />
+            <span className="flex items-center gap-1.5">
+              <Star
+                aria-hidden
+                fill="currentColor"
+                strokeWidth={0}
+                className="h-[11px] w-[11px] shrink-0 text-amber-500"
+              />
+              birthday
+            </span>
+            <span className="h-3 w-px bg-border" />
+            {LIFE_MOODS.map((m) => (
+              <LegendSwatch
+                key={m.value}
+                className="border-0"
+                style={{ background: m.color }}
+                label={m.label}
+              />
+            ))}
+            <span className="text-faint2">
+              each box = one week · select to add a memory + mood
+            </span>
+          </>
+        )}
+        <div className="ml-auto hidden lg:flex">{fullViewControl}</div>
+      </div>
+    </>
+  );
+
   return (
     <>
       <Topbar
         title="Life calendar"
+        mobileAction={
+          lifeStats && (
+            <Popover>
+              <PopoverTrigger asChild>
+                <button
+                  type="button"
+                  className="flex h-9 items-center gap-1 rounded-lg border border-border bg-surface px-2 text-xs font-semibold"
+                  aria-label="Life report"
+                >
+                  <span className="text-primary">{lifeStats.livedPct}%</span>{" "}
+                  lived
+                  <ChevronDown className="size-3.5" />
+                </button>
+              </PopoverTrigger>
+              <PopoverContent
+                align="end"
+                collisionPadding={12}
+                className="max-h-[var(--radix-popover-content-available-height)] w-[min(340px,calc(100vw-24px))] overflow-y-auto"
+              >
+                {report}
+              </PopoverContent>
+            </Popover>
+          )
+        }
         dayPct={stats.dayPct}
         habitsLabel={stats.habitsLabel}
         topStreak={stats.topStreak}
@@ -179,7 +324,7 @@ export function LifeCalendarView({
       <div className="flex min-h-0 flex-1 flex-col overflow-hidden pb-0 animate-pumma-view">
         {!birthDate ? (
           <div
-            className="rounded-[14px] border-2 border-dashed border-border bg-surface2/50 px-6 py-12 text-center"
+            className="overflow-y-auto rounded-[14px] border-2 border-dashed border-border bg-surface2/50 px-6 py-12 text-center"
             style={{ boxShadow: "2px 2px 0 var(--shadow)" }}
           >
             <p className="m-0 text-sm font-semibold text-ink">
@@ -197,127 +342,21 @@ export function LifeCalendarView({
           </div>
         ) : (
           lifeStats && (
-            <div className="flex min-h-0 flex-1 flex-col gap-1.5 overflow-hidden max-lg:overflow-y-auto max-lg:pb-28">
-              <div
-                className="shrink-0 rounded-[14px] border border-border bg-surface px-5 py-3 max-lg:order-3 max-lg:px-4"
-                style={{ boxShadow: "2px 2px 0 var(--shadow)" }}
-              >
-                <div className="mb-2.5 flex flex-wrap gap-x-10 gap-y-2 max-lg:mb-2 max-lg:grid max-lg:grid-cols-2 max-[390px]:grid-cols-1 max-lg:gap-x-6 max-lg:gap-y-3 sm:gap-x-14">
-                  <StatLine
-                    label="Days"
-                    lived={lifeStats.livedDays}
-                    left={lifeStats.leftDays}
-                  />
-                  <StatLine
-                    label="Weeks"
-                    lived={lifeStats.livedWeeks}
-                    left={lifeStats.leftWeeks}
-                  />
-                  <StatLine
-                    label="Age"
-                    lived={lifeStats.ageYears}
-                    left={lifeStats.ageLeftYears}
-                    suffix="y"
-                  />
-                  <StatLine
-                    label="Of life"
-                    lived={lifeStats.livedPct}
-                    left={100 - lifeStats.livedPct}
-                    suffix="%"
-                    livedClassName="text-primary"
-                  />
-                  <StatLine
-                    label="Memories"
-                    lived={memoryCount}
-                    hideLeft
-                    livedClassName="text-tasks"
+            <div className="flex min-h-0 flex-1 flex-col gap-1.5 overflow-hidden">
+              <div className="hidden lg:contents">{report}</div>
+              <div className="order-last flex shrink-0 items-center gap-3 text-[11px] text-muted lg:hidden">
+                <div className="flex items-center gap-3">
+                  <LegendSwatch className="bg-lived" label="lived" />
+                  <LegendSwatch
+                    className="bg-[var(--life-now)]"
+                    label="this week"
                   />
                 </div>
-                <div className="mb-2 h-[9px] overflow-hidden rounded-full bg-border2">
-                  <div
-                    className="h-full rounded-full bg-primary transition-all"
-                    style={{ width: `${lifeStats.livedPct}%` }}
-                  />
-                </div>
-                <div className="flex flex-wrap justify-between gap-2 font-mono text-[11px] text-faint">
-                  <span>
-                    {lifeStats.livedPct}% of life behind you ·{" "}
-                    {100 - lifeStats.livedPct}% ahead
-                  </span>
-                  <span>
-                    {lifeStats.birthDate} → {lifeStats.endDate}
-                  </span>
-                </div>
-              </div>
-
-              <div className="flex shrink-0 flex-wrap items-center gap-x-3 gap-y-1 font-mono text-[10px] text-faint max-lg:order-2">
-                {fullView ? (
-                  <>
-                    <LegendSwatch className="bg-lived" label="lived" />
-                    <LegendSwatch className="bg-ahead" label="ahead" />
-                    <LegendSwatch
-                      className="bg-[var(--life-now)]"
-                      label="this week"
-                    />
-                    <LegendSwatch className="bg-amber-500" label="birthday" />
-                    <span className="h-3 w-px bg-border" />
-                    {LIFE_MOODS.map((m) => (
-                      <LegendSwatch
-                        key={m.value}
-                        className="border-0"
-                        style={{ background: m.color }}
-                        label={m.label}
-                      />
-                    ))}
-                    <span className="text-faint2">
-                      full life · {span} years · click a week for details
-                    </span>
-                  </>
-                ) : (
-                  <>
-                    <LegendSwatch className="bg-lived" label="lived" />
-                    <LegendSwatch
-                      className="border border-border2 bg-transparent"
-                      label="ahead"
-                    />
-                    <LegendSwatch
-                      className="bg-[var(--life-now)]"
-                      label="this week"
-                    />
-                    <span className="flex items-center gap-1.5">
-                      <Star
-                        aria-hidden
-                        fill="currentColor"
-                        strokeWidth={0}
-                        className="h-[11px] w-[11px] shrink-0 text-amber-500"
-                      />
-                      birthday
-                    </span>
-                    <span className="h-3 w-px bg-border" />
-                    {LIFE_MOODS.map((m) => (
-                      <LegendSwatch
-                        key={m.value}
-                        className="border-0"
-                        style={{ background: m.color }}
-                        label={m.label}
-                      />
-                    ))}
-                    <span className="text-faint2">
-                      each box = one week · click to add a memory + mood
-                    </span>
-                  </>
-                )}
-                <label className="ml-auto flex cursor-pointer items-center gap-2 text-faint">
-                  <span className="select-none">Full view</span>
-                  <Switch
-                    checked={fullView}
-                    onCheckedChange={setFullViewPersisted}
-                  />
-                </label>
+                {fullViewControl}
               </div>
 
               <div
-                className="flex min-h-0 flex-1 flex-col overflow-hidden rounded-[14px] border border-border bg-surface px-4 py-3 max-lg:order-1 max-lg:h-[56dvh] max-lg:flex-none max-lg:px-2 sm:px-5"
+                className="flex min-h-0 flex-1 flex-col overflow-hidden rounded-[14px] border border-border bg-surface px-4 py-3 max-lg:px-2 max-lg:py-2 sm:px-5"
                 style={{ boxShadow: "2px 2px 0 var(--shadow)" }}
               >
                 <div className="mb-2.5 flex shrink-0 items-center justify-between font-mono text-[10px] tracking-wide text-faint2">
@@ -347,9 +386,9 @@ export function LifeCalendarView({
                 <div
                   ref={gridScrollRef}
                   className={cn(
-                    "min-h-0 flex-1",
+                    "relative min-h-0 flex-1",
                     fullView
-                      ? "flex flex-col overflow-hidden"
+                      ? "flex flex-col overflow-y-auto"
                       : "overflow-y-auto overflow-x-hidden",
                   )}
                 >
@@ -357,7 +396,7 @@ export function LifeCalendarView({
                     className={cn(
                       "flex flex-col",
                       fullView
-                        ? "h-full flex-1 gap-px"
+                        ? "h-full flex-1 gap-px max-lg:min-h-[260px]"
                         : "gap-[3px] max-sm:gap-[5px]",
                     )}
                   >
@@ -401,12 +440,12 @@ export function LifeCalendarView({
                             "flex min-h-0 min-w-0 flex-1",
                             fullView
                               ? "h-full gap-px"
-                              // 1px BETWEEN the two lines of a year, while
-                              // the stacks above use 5px BETWEEN years — a
-                              // year has to read as one block or wrapping it
-                              // turns the grid into an undifferentiated wall
-                              // and the "one row, one year" idea is lost.
-                              : "gap-[3px] max-sm:flex-wrap max-sm:gap-[1px]",
+                              : // 1px BETWEEN the two lines of a year, while
+                                // the stacks above use 5px BETWEEN years — a
+                                // year has to read as one block or wrapping it
+                                // turns the grid into an undifferentiated wall
+                                // and the "one row, one year" idea is lost.
+                                "gap-[3px] max-sm:flex-wrap max-sm:gap-[1px]",
                           )}
                         >
                           {row.cells.map((week, col) => {
@@ -510,8 +549,8 @@ function StatLine({
   );
 
   return (
-    <div>
-      <div className="mb-1.5 font-mono text-[10px] tracking-widest text-faint2">
+    <div className="max-lg:flex max-lg:items-center max-lg:justify-between">
+      <div className="lg:mb-1.5 font-mono text-[10px] tracking-widest text-faint2">
         {label}
       </div>
       <div className="text-[21px] font-extrabold tracking-tight text-ink max-lg:text-[15px]">

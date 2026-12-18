@@ -83,7 +83,7 @@ export function AssistantView({
         birthDate={birthDate}
         lifeSpanYears={lifeSpanYears}
       />
-      <div className="flex min-h-0 flex-1 flex-col overflow-y-auto pb-6 max-lg:pb-28 animate-pumma-view">
+      <div className="flex min-h-0 flex-1 flex-col overflow-y-auto pb-6 animate-pumma-view">
         {!aiReady ? (
           <ApiKeyNeeded />
         ) : status === "pending" ? (
@@ -175,12 +175,12 @@ export function AssistantView({
 
 function EmptyState({ onSubmit }: { onSubmit: (text: string) => void }) {
   return (
-    <div className="flex flex-1 flex-col px-4 pt-8">
+    <div className="flex flex-1 flex-col px-4 pt-8 max-lg:px-1 max-lg:pt-2">
       <div className="mx-auto w-full max-w-[560px] text-center">
-        <span className="inline-grid h-9 w-9 place-items-center rounded-[9px] bg-primary font-mono text-[15px] font-extrabold text-background">
+        <span className="hidden lg:inline-grid h-9 w-9 place-items-center rounded-[9px] bg-primary font-mono text-[15px] font-extrabold text-background">
           A
         </span>
-        <p className="m-0 mt-4 text-[20px] font-bold tracking-tight text-ink">
+        <p className="m-0 lg:mt-4 text-[20px] font-bold tracking-tight text-ink">
           Ask about your data, or describe what to build.
         </p>
         <p className="m-0 mt-2 text-[13.5px] leading-relaxed text-muted">
@@ -189,7 +189,7 @@ function EmptyState({ onSubmit }: { onSubmit: (text: string) => void }) {
         </p>
       </div>
 
-      <div className="mx-auto mt-8 grid w-full max-w-[720px] grid-cols-1 gap-6 sm:grid-cols-2">
+      <div className="mx-auto mt-8 max-lg:mt-4 grid w-full max-w-[720px] grid-cols-1 gap-6 sm:grid-cols-2">
         <ExampleColumn label="Ask" examples={ASK_EXAMPLES} onPick={onSubmit} />
         <ExampleColumn
           label="Build"

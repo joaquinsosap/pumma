@@ -687,7 +687,7 @@ export function TaskList({
           "task-row group grid items-center transition-[opacity,background-color,filter] duration-150",
           compact
             ? cn(
-                "cursor-pointer gap-x-2.5 border-b px-3 py-2 last:border-b-0",
+                "cursor-pointer gap-x-2.5 border-b px-3 py-2 last:border-b-0 max-sm:gap-x-1.5 max-sm:px-2",
                 showDelete
                   ? "grid-cols-[20px_34px_minmax(0,1fr)_72px_28px] max-sm:grid-cols-[20px_18px_minmax(0,1fr)_46px_24px]"
                   : "grid-cols-[20px_34px_minmax(0,1fr)_72px] max-sm:grid-cols-[20px_18px_minmax(0,1fr)_46px]",
@@ -904,7 +904,7 @@ export function TaskList({
                 </Link>
               ) : (
                 <>
-                  <span className={cn(titleClass, "block truncate")}>
+                  <span className={cn(titleClass, "block truncate", compact && "max-lg:line-clamp-2 max-lg:whitespace-normal max-lg:break-words")}>
                     {t.title}
                   </span>
                   {compact && subtaskTotal > 0 && (

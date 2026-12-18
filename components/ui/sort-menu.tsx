@@ -37,6 +37,7 @@ export function SortMenu<T extends string>({
   reversed = false,
   onReversedChange,
   className,
+  compact = false,
 }: {
   options: readonly T[];
   value: T;
@@ -46,6 +47,7 @@ export function SortMenu<T extends string>({
   /** Omitted = this menu has no direction (nothing changes for the caller). */
   onReversedChange?: (next: boolean) => void;
   className?: string;
+  compact?: boolean;
 }) {
   const [open, setOpen] = useState(false);
   const flippable = Boolean(onReversedChange);
@@ -60,6 +62,8 @@ export function SortMenu<T extends string>({
           }`}
           className={cn(
             "flex shrink-0 items-center gap-1.5 rounded-lg border border-border bg-surface2 px-2.5 py-1.5 text-[12px] font-semibold text-muted transition-colors hover:border-faint hover:text-ink",
+            compact &&
+              "max-sm:h-10 max-sm:w-10 max-sm:justify-center max-sm:px-0 max-sm:[&>svg]:size-4",
             className,
           )}
         >
@@ -68,10 +72,12 @@ export function SortMenu<T extends string>({
           ) : (
             <ArrowUpDown className="h-3.5 w-3.5" />
           )}
-          {SORT_LABELS[value] ?? value}
+          <span className={compact ? "max-sm:hidden" : undefined}>
+            {SORT_LABELS[value] ?? value}
+          </span>
         </button>
       </PopoverTrigger>
-      <PopoverContent className="w-44 p-1.5">
+      <PopoverContent className="max-h-[var(--radix-popover-content-available-height)] w-44 overflow-y-auto p-1.5">
         <p className="px-2 pb-1 pt-0.5 font-mono text-[10px] uppercase tracking-widest text-faint2">
           Sort by
         </p>
@@ -98,7 +104,7 @@ export function SortMenu<T extends string>({
                 onReversedChange?.(!reversed);
               }}
               className={cn(
-                "flex w-full items-center justify-between rounded-md px-2 py-1.5 text-left text-[13px] transition-colors hover:bg-hover",
+                "flex w-full items-center justify-between rounded-md px-2 py-1.5 max-lg:min-h-10 text-left text-[13px] transition-colors hover:bg-hover",
                 current ? "font-semibold text-ink" : "text-muted",
               )}
             >

@@ -8,6 +8,7 @@ import { TaskList } from "@/components/tasks/TaskList";
 import { CarryoverSection } from "@/components/tasks/CarryoverSection";
 import { WidgetHeader } from "@/components/home/WidgetLink";
 import { CaptureButton } from "@/components/shell/CaptureButton";
+import { addDaysToIsoDate } from "@/lib/timezone";
 import { addDays, iso } from "@/lib/date";
 import { type LifeView } from "@/lib/life-area";
 import { taskDetailHref, tasksListHref } from "@/lib/task-links";
@@ -65,9 +66,7 @@ export function TodayTasksCard({
   const onToday = day === td;
 
   const stepDay = (delta: number) =>
-    setDay((d) =>
-      iso(addDays(delta, new Date(d + "T00:00"), timeZone), timeZone),
-    );
+    setDay((d) => addDaysToIsoDate(d, delta, timeZone));
 
   // Highest priority first: this is the "what should I do next" glance, so
   // the answer belongs at the top rather than wherever capture order put it.
@@ -95,9 +94,9 @@ export function TodayTasksCard({
     todayHasAnything ? "today" : "pending",
   );
 
-  const dayLabel = (d: string) =>
+  const dayLabel = (d: string, compact = false) =>
     new Date(d + "T00:00").toLocaleDateString("en-US", {
-      weekday: "short",
+      weekday: compact ? undefined : "short",
       month: "short",
       day: "numeric",
     });
@@ -109,17 +108,29 @@ export function TodayTasksCard({
   ];
 
   const pagerButton =
-    "flex h-6 w-6 items-center justify-center rounded-md border border-border text-muted transition-colors hover:border-faint2 hover:text-ink";
+    "flex h-6 w-6 max-lg:size-8 items-center justify-center rounded-md border border-border text-muted transition-colors hover:border-faint2 hover:text-ink";
 
   return (
     <section className="@container/tasks flex min-h-0 flex-col rounded-[13px] border border-border bg-surface px-[18px] py-[15px] max-xl:flex-none xl:flex-[1.15]">
       <WidgetHeader accent="tasks">
         <div className="flex min-w-0 flex-1 items-center gap-2">
-          <span className="h-2.5 w-2.5 shrink-0 rounded-[3px] bg-tasks" />
+          <span className="hidden h-2.5 w-2.5 shrink-0 rounded-[3px] bg-tasks @[410px]/tasks:block" />
+          <select
+            aria-label="Tasks on Home"
+            className="h-9 min-w-0 truncate rounded-md border border-border bg-surface px-1 font-semibold @[410px]/tasks:hidden"
+            value={view}
+            onChange={(e) => setView(e.target.value as View)}
+          >
+            {tabs.map(({ id, label }) => (
+              <option key={id} value={id}>
+                {id === "today" && !onToday ? dayLabel(day, true) : label}
+              </option>
+            ))}
+          </select>
           <div
             role="tablist"
             aria-label="Tasks on Home"
-            className="flex shrink-0 items-center gap-2.5"
+            className="hidden shrink-0 items-center gap-2.5 @[410px]/tasks:flex"
           >
             {tabs.map((t) => (
               <button
@@ -170,7 +181,7 @@ export function TodayTasksCard({
           )}
         </div>
         <div className="flex shrink-0 items-center gap-1">
-          <CaptureButton type="task" compact />
+          <CaptureButton type="task" compact className="max-lg:size-8" />
           {view === "today" && !onToday && (
             <button
               type="button"
@@ -254,8 +265,8 @@ export function TodayTasksCard({
             />
           ) : (
             <Empty>
-              Nothing pending. A task you add with no date and no project
-              lands here.
+              Nothing pending. A task you add with no date and no project lands
+              here.
             </Empty>
           ))}
         {view === "yesterday" && (

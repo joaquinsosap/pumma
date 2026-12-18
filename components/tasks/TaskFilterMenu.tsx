@@ -39,10 +39,12 @@ const PRIORITY_DOTS: Record<TaskPriority, string> = {
 
 export function TaskFilterMenu({
   filters,
+  mobileGrouping,
   onChange,
   tags,
 }: {
   filters: TaskFilters;
+  mobileGrouping: React.ReactNode;
   onChange: (next: TaskFilters) => void;
   tags: Tag[];
 }) {
@@ -66,16 +68,17 @@ export function TaskFilterMenu({
           type="button"
           aria-label={active ? `Filters, ${active} active` : "Filters"}
           className={cn(
-            "flex shrink-0 items-center gap-1.5 rounded-lg border px-2.5 py-1.5 text-[12px] font-semibold transition-all",
+            "relative flex shrink-0 items-center gap-1.5 rounded-lg border px-2.5 py-1.5 text-[12px] font-semibold transition-all max-lg:h-10 max-lg:px-2",
             active
               ? "border-ink bg-ink text-background shadow-[1px_1px_0_var(--shadow)]"
               : "border-border bg-surface2 text-muted hover:bg-hover hover:text-ink",
           )}
         >
           <SlidersHorizontal className="h-3.5 w-3.5" strokeWidth={2.2} />
-          Filter
+          <span className="max-lg:hidden">Filter</span>
+          <span className="lg:hidden">View</span>
           {active > 0 && (
-            <span className="rounded bg-background/25 px-1.5 font-mono text-[10px] font-bold">
+            <span className="rounded bg-background/25 max-lg:absolute max-lg:-right-1 max-lg:-top-1 max-lg:bg-tasks max-lg:text-white px-1.5 font-mono text-[10px] font-bold">
               {active}
             </span>
           )}
@@ -85,8 +88,11 @@ export function TaskFilterMenu({
       <PopoverContent
         align="end"
         collisionPadding={12}
-        className="max-h-[min(65vh,440px)] w-[248px] max-w-[calc(100vw-24px)] overflow-y-auto p-0"
+        className="max-h-[min(65vh,440px,var(--radix-popover-content-available-height))] w-[248px] max-lg:w-[288px] max-w-[calc(100vw-24px)] overflow-y-auto p-0"
       >
+        <div className="border-b border-border2 p-3 lg:hidden">
+          {mobileGrouping}
+        </div>
         <div className="flex items-center justify-between border-b border-border2 px-3 py-2">
           <span className="font-mono text-[10px] font-semibold uppercase tracking-widest text-faint2">
             Filter
@@ -267,7 +273,7 @@ export function TaskFilterChips({
   ];
 
   return (
-    <div className="flex flex-wrap items-center gap-1.5 max-lg:mb-2.5 lg:mb-3">
+    <div className="flex flex-wrap items-center gap-1.5 max-lg:mb-2 max-lg:shrink-0 max-lg:flex-nowrap max-lg:overflow-x-auto max-lg:whitespace-nowrap max-lg:[&>button]:shrink-0 lg:mb-3">
       {chips.map((chip) => (
         <button
           key={chip.key}
@@ -337,7 +343,7 @@ function Row({
       aria-checked={checked}
       onClick={onToggle}
       className={cn(
-        "flex w-full items-center gap-2 rounded-lg px-1.5 py-1.5 text-left text-[12.5px] transition-colors hover:bg-hover",
+        "flex w-full items-center gap-2 rounded-lg px-1.5 py-1.5 max-lg:min-h-10 text-left text-[12.5px] transition-colors hover:bg-hover",
         checked ? "font-semibold text-ink" : "text-muted",
       )}
     >

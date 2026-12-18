@@ -190,9 +190,9 @@ export function NotificationCenter() {
             aria-label={
               unread ? `Notifications, ${unread} unread` : "Notifications"
             }
-            className="relative flex h-8 w-8 shrink-0 items-center justify-center rounded-lg border border-border bg-surface2 text-faint transition-colors hover:border-faint hover:text-ink"
+            className="relative flex h-8 w-8 shrink-0 items-center justify-center rounded-lg border border-border bg-surface2 text-faint transition-colors hover:border-faint hover:text-ink max-lg:h-10 max-lg:w-10 max-lg:rounded-xl max-lg:text-muted"
           >
-            <Bell className="h-3.5 w-3.5" />
+            <Bell className="h-3.5 w-3.5 max-lg:h-4 max-lg:w-4" />
             {unread > 0 && (
               <span
                 className="absolute -right-1 -top-1 flex h-4 min-w-4 items-center justify-center rounded-full px-1 font-mono text-[9px] font-bold text-white"

@@ -14,7 +14,6 @@ import {
   CalendarDays,
   Pencil,
   Plus,
-  Search,
   Sparkles,
   X,
 } from "@/components/icons";
@@ -56,7 +55,6 @@ import { deriveLifeAreaFromTags, withLifeTags } from "@/lib/life-area-sync";
 import { useAssistant } from "@/components/assistant/AssistantProvider";
 import { isTutorialActive } from "@/lib/tutorial-lock";
 import { CAPTURE_SHEET_EVENT } from "@/lib/ask-capture";
-import { sectionMetaFor } from "@/components/shell/MobileDock";
 import { useTimezone } from "@/components/shell/TimeZoneProvider";
 import { cn } from "@/lib/utils";
 import { classifyDue } from "@/lib/nudge";
@@ -568,33 +566,6 @@ export function MobileCapture({
 
   return (
     <div className="lg:hidden">
-      <div className="mb-3 flex items-center gap-2">
-        <button
-          type="button"
-          onClick={() => openWith(capture.type)}
-          className="flex min-w-0 flex-1 items-center gap-2.5 rounded-full border-2 border-ink bg-surface px-4 py-2.5 text-left"
-        >
-          <Search className="h-4 w-4 shrink-0 text-faint" strokeWidth={2.2} />
-          <span className="truncate text-[14px] font-medium text-faint">
-            Capture or ask the assistant…
-          </span>
-        </button>
-        {/* Twin of the bottom-right dock shortcut — same button, same action */}
-        <button
-          key={sectionMetaFor(pathname).color}
-          type="button"
-          aria-label="Capture"
-          onClick={() => openWith(capture.type)}
-          className="group flex h-10 w-10 shrink-0 animate-pumma-pop items-center justify-center rounded-full border-2 border-background text-background shadow-[0_4px_14px_rgba(0,0,0,0.25)] transition-all duration-300 hover:scale-105 active:scale-90"
-          style={{ background: sectionMetaFor(pathname).color }}
-        >
-          <Plus
-            className="h-[18px] w-[18px] transition-transform duration-200 group-active:rotate-90"
-            strokeWidth={2.6}
-          />
-        </button>
-      </div>
-
       {open && (
         <div
           className="pumma-floating fixed inset-0 z-[70] flex flex-col bg-background"

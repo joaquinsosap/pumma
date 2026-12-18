@@ -29,7 +29,7 @@ import {
 } from "@dnd-kit/sortable";
 import { CSS } from "@dnd-kit/utilities";
 import { useQueryState } from "nuqs";
-import { Check } from "@/components/icons";
+import { Check, ChevronDown } from "@/components/icons";
 import { toast } from "sonner";
 import type { Goal, Habit, HabitEntry, Tag } from "@/lib/schemas";
 import { iso, type WeekStart } from "@/lib/date";
@@ -204,8 +204,7 @@ export function HabitsView({
     period: { start: string; end: string; markDate: string },
   ) => {
     const done = !optimisticEntries.some(
-      (e) =>
-        e.habitId === id && e.date >= period.start && e.date <= period.end,
+      (e) => e.habitId === id && e.date >= period.start && e.date <= period.end,
     );
     startTransition(async () => {
       applyToggle({ habitId: id, ...period, done });
@@ -220,6 +219,8 @@ export function HabitsView({
       ?.scrollIntoView({ behavior: "smooth", block: "center" });
   }, [habitId, habits]);
 
+  const [expandedId, setExpandedId] = useState<string | null>(null);
+
   return (
     <>
       <Topbar
@@ -230,8 +231,8 @@ export function HabitsView({
         birthDate={birthDate}
         lifeSpanYears={lifeSpanYears}
       />
-      <div className="glow-room min-h-0 flex-1 overflow-y-auto pb-6 max-lg:pb-28 animate-pumma-view">
-        <div className="mb-4 flex items-center gap-3">
+      <div className="glow-room min-h-0 flex-1 overflow-y-auto pb-6 animate-pumma-view">
+        <div className="mb-4 hidden items-center gap-3 lg:flex">
           <span className="font-mono text-[11px] text-faint">
             {stats.habitsLabel} done today · best streak {stats.topStreak}🔥
           </span>
@@ -246,8 +247,9 @@ export function HabitsView({
             items={ordered.map((h) => h.id)}
             strategy={rectSortingStrategy}
           >
-            <div className="grid grid-cols-1 gap-3 lg:grid-cols-2">
+            <div className="grid grid-cols-1 items-start gap-3 md:grid-cols-2">
               {ordered.map((h) => {
+                const expanded = expandedId === h.id;
                 const set = entriesFor(h.id);
                 const frequency = normalizeHabitFrequency(h.frequency.type);
                 // The checkbox reflects the habit's OWN period, not just today —
@@ -272,12 +274,17 @@ export function HabitsView({
                     key={h.id}
                     id={h.id}
                     className={cn(
-                      "flex min-h-[168px] flex-col gap-3 rounded-[13px] border border-border bg-surface p-4 hover:border-faint2 max-[360px]:px-2",
+                      "flex min-h-[168px] flex-col gap-3 rounded-[13px] border border-border bg-surface p-4 hover:border-faint2 max-lg:min-h-0 max-lg:gap-1.5 max-lg:p-3",
                       h.archived && "opacity-45",
                       habitId === h.id && "ring-2 ring-habits/35",
                     )}
                   >
-                    <div className="flex items-start gap-2.5 max-[360px]:gap-2">
+                    <div
+                      className={cn(
+                        "flex items-start gap-2.5",
+                        !expanded && "max-lg:items-center",
+                      )}
+                    >
                       <button
                         type="button"
                         aria-label={h.name}
@@ -286,7 +293,7 @@ export function HabitsView({
                           togglePeriod(h.id, { ...period, markDate: td })
                         }
                         className={cn(
-                          "mt-0.5 flex h-[22px] w-[22px] shrink-0 items-center justify-center rounded-md border-2",
+                          "mt-0.5 flex h-[22px] max-lg:mt-0 w-[22px] shrink-0 items-center justify-center rounded-md border-2",
                           doneToday ? "border-none bg-habits" : "border-border",
                         )}
                       >
@@ -298,11 +305,14 @@ export function HabitsView({
                         )}
                       </button>
                       <div className="min-w-0 flex-1">
-                        <div className="flex items-center gap-2 max-[440px]:flex-col max-[440px]:items-stretch">
+                        <div className="flex items-center gap-2 max-lg:flex-col max-lg:items-stretch">
                           <HabitName id={h.id} name={h.name} />
                           <select
                             aria-label="Habit frequency"
-                            className="shrink-0 rounded-md border border-border bg-surface px-2 py-1 font-mono text-[10px] text-muted outline-none focus:border-faint"
+                            className={cn(
+                              "shrink-0 rounded-md border border-border bg-surface px-2 py-1 font-mono text-[10px] text-muted outline-none focus:border-faint",
+                              !expanded && "max-lg:hidden",
+                            )}
                             value={frequency}
                             onChange={(e) =>
                               startTransition(async () => {
@@ -325,83 +335,105 @@ export function HabitsView({
                             </option>
                           </select>
                         </div>
-                        {frequency === "daily" && (
+                        <div className={expanded ? undefined : "max-lg:hidden"}>
+                          {frequency === "daily" && (
+                            <div className="mt-2">
+                              <HabitDayPicker
+                                days={h.frequency.days}
+                                weekStart={weekStart}
+                                disabled={pending}
+                                onChange={(days) =>
+                                  startTransition(async () => {
+                                    await trySave(() =>
+                                      updateHabitFrequencyAction(h.id, {
+                                        type: "daily",
+                                        days,
+                                      }),
+                                    );
+                                  })
+                                }
+                              />
+                            </div>
+                          )}
                           <div className="mt-2">
-                            <HabitDayPicker
-                              days={h.frequency.days}
-                              weekStart={weekStart}
-                              disabled={pending}
-                              onChange={(days) =>
+                            <GoalMultiLinkField
+                              label="Goals"
+                              items={linkedGoals.map((g) => ({
+                                id: g.id,
+                                title: g.title,
+                              }))}
+                              available={availableGoals.map((g) => ({
+                                id: g.id,
+                                title: g.title,
+                              }))}
+                              dotShape="diamond"
+                              onAttach={(goalId) =>
                                 startTransition(async () => {
                                   await trySave(() =>
-                                    updateHabitFrequencyAction(h.id, {
-                                      type: "daily",
-                                      days,
-                                    }),
+                                    attachHabitToGoal(h.id, goalId),
+                                  );
+                                })
+                              }
+                              onDetach={(goalId) =>
+                                startTransition(async () => {
+                                  await trySave(() =>
+                                    detachHabitFromGoal(h.id, goalId),
                                   );
                                 })
                               }
                             />
                           </div>
-                        )}
-                        <div className="mt-2">
-                          <GoalMultiLinkField
-                            label="Goals"
-                            items={linkedGoals.map((g) => ({
-                              id: g.id,
-                              title: g.title,
-                            }))}
-                            available={availableGoals.map((g) => ({
-                              id: g.id,
-                              title: g.title,
-                            }))}
-                            dotShape="diamond"
-                            onAttach={(goalId) =>
-                              startTransition(async () => {
-                                await trySave(() =>
-                                  attachHabitToGoal(h.id, goalId),
-                                );
-                              })
-                            }
-                            onDetach={(goalId) =>
-                              startTransition(async () => {
-                                await trySave(() =>
-                                  detachHabitFromGoal(h.id, goalId),
-                                );
-                              })
-                            }
-                          />
-                        </div>
-                        <div className="mt-2">
-                          <EntityTagRow
-                            entity="habit"
-                            entityId={h.id}
-                            tags={tags}
-                            selectedTagIds={h.tagIds}
-                          />
+                          <div className="mt-2">
+                            <EntityTagRow
+                              entity="habit"
+                              entityId={h.id}
+                              tags={tags}
+                              selectedTagIds={h.tagIds}
+                            />
+                          </div>
                         </div>
                       </div>
-                      <div className="flex shrink-0 flex-col items-center gap-1">
-                        <Switch
-                          checked={!h.archived}
-                          onCheckedChange={(active) => {
-                            if (active === !h.archived) return;
-                            startTransition(async () => {
-                              await trySave(() => archiveHabit(h.id, !active));
-                            });
-                          }}
-                          aria-label={
-                            h.archived ? "Enable habit" : "Disable habit"
-                          }
-                        />
-                        <span className="font-mono text-[9px] text-faint">
-                          {h.archived ? "off" : "on"}
-                        </span>
-                        <DeleteButton
-                          onClick={() => handleDelete(h, set.size)}
-                          label={`Delete habit ${h.name}`}
-                          className="mt-0.5"
-                        />
+                      <div className="flex shrink-0 flex-col items-center gap-1 self-start">
+                        <button
+                          type="button"
+                          className="flex size-9 items-center justify-center rounded-lg border border-border bg-surface2 text-muted lg:hidden"
+                          aria-label={`Options for ${h.name}`}
+                          aria-expanded={expanded}
+                          onClick={() => setExpandedId(expanded ? null : h.id)}
+                        >
+                          <ChevronDown
+                            className={cn("size-4", expanded && "rotate-180")}
+                          />
+                        </button>
+                        <div
+                          className={cn(
+                            "flex flex-col items-center gap-1",
+                            !expanded && "max-lg:hidden",
+                          )}
+                        >
+                          <Switch
+                            checked={!h.archived}
+                            onCheckedChange={(active) => {
+                              if (active === !h.archived) return;
+                              startTransition(async () => {
+                                await trySave(() =>
+                                  archiveHabit(h.id, !active),
+                                );
+                              });
+                            }}
+                            aria-label={
+                              h.archived ? "Enable habit" : "Disable habit"
+                            }
+                          />
+                          <span className="font-mono text-[9px] text-faint">
+                            {h.archived ? "off" : "on"}
+                          </span>
+                          <DeleteButton
+                            onClick={() => handleDelete(h, set.size)}
+                            label={`Delete habit ${h.name}`}
+                            className="mt-0.5"
+                          />
+                        </div>
                       </div>
                     </div>
 
@@ -417,10 +449,10 @@ export function HabitsView({
                           markDate: cell.toggleDate,
                         })
                       }
-                      className="min-h-[52px] flex-1 content-start"
+                      className="min-h-[52px] flex-1 content-start max-lg:min-h-0"
                     />
 
-                    <div className="flex items-center gap-5 border-t border-border2 pt-2.5">
+                    <div className="flex items-center gap-5 border-t border-border2 pt-2.5 max-lg:gap-3 max-lg:pt-1.5 max-lg:[&>div]:flex max-lg:[&>div]:items-center max-lg:[&>div]:gap-1 max-lg:[&_.text-lg]:text-sm">
                       <div className="text-center">
                         <div className="text-lg font-extrabold text-habits">
                           {habitStreak(
@@ -483,7 +515,7 @@ function HabitName({ id, name }: { id: string; name: string }) {
       onCancel={cancel}
       maxLength={200}
       ariaLabel="Habit name"
-      wrapperClassName="min-w-0 flex-1 max-[440px]:flex-none"
+      wrapperClassName="min-w-0 flex-1 max-lg:flex-none max-lg:min-h-9"
       className="py-0.5 text-[14.5px] font-semibold text-ink"
       iconClassName="h-3 w-3"
     />

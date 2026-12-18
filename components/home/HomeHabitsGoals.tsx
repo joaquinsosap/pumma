@@ -113,10 +113,10 @@ export function HomeHabitsGoals({
           <span />
           <HabitWeekStrip>
             {week.map((d, i) => {
-              const isToday = iso(d) === td;
+              const isToday = iso(d, timeZone) === td;
               return (
                 <span
-                  key={iso(d)}
+                  key={iso(d, timeZone)}
                   className={cn(
                     habitWeekCellClass,
                     "text-center font-mono text-[9px] leading-3",
@@ -170,7 +170,7 @@ export function HomeHabitsGoals({
                 {freq === "daily" ? (
                   <HabitWeekStrip>
                     {week.map((d) => {
-                      const ds = iso(d);
+                      const ds = iso(d, timeZone);
                       const on = set.has(ds);
                       const isToday = ds === td;
                       // A day this habit does not run on keeps its slot and
@@ -232,7 +232,7 @@ export function HomeHabitsGoals({
           <WidgetHeaderLink href={hrefWithLife("/goals", lifeView)}>
             <span className="h-2.5 w-2.5 rotate-45 bg-goals" />
             <h3 className="m-0 text-sm font-bold">Goals</h3>
-            <span className="font-mono text-[11px] text-faint">Q3</span>
+            <span className="font-mono text-[11px] text-faint">{goals.length}</span>
             <span className="ml-auto text-xs font-medium text-primary">
               View all →
             </span>

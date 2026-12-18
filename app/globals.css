@@ -2384,22 +2384,17 @@ svg.text-primary > path[fill="#fff"] {
   --pick-c: 0.09;
 }
 
-/* On short phones the fixed headers and project rail can consume the entire
-   list. Let them scroll away, keeping space for the board and floating dock. */
+/* Keep the dock clear of content even in standalone mode. The shell owns
+   the notch. Lists and boards own their remaining height in either orientation. */
 @media (width < 64rem) {
   .app-shell {
+    padding-top: max(0.5rem, env(safe-area-inset-top));
     padding-inline: max(0.75rem, env(safe-area-inset-left)) max(0.75rem, env(safe-area-inset-right));
-  }
-}
-@media (width < 64rem) and (height < 46rem) {
-  .app-shell {
+    padding-bottom: env(safe-area-inset-bottom);
     overflow-y: auto;
   }
-  .app-shell > * {
-    flex-shrink: 0;
-  }
   .app-page {
-    min-height: 35rem;
+    min-height: 14rem;
   }
 }
 

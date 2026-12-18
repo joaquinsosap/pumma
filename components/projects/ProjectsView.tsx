@@ -5,7 +5,6 @@ import { useSearchParams } from "next/navigation";
 import { Pencil } from "@/components/icons";
 import { useQueryState } from "nuqs";
 import type { Goal, Project, Task, Tag } from "@/lib/schemas";
-import { projectProgress } from "@/lib/metrics";
 import { parseLifeView } from "@/lib/life-area";
 import { Topbar } from "@/components/shell/Topbar";
 import { KanbanBoard, boardOrder } from "@/components/projects/KanbanBoard";
@@ -290,10 +289,42 @@ export function ProjectsView({
     if (taskId && !editingTask) void setTaskId(null);
   }, [taskId, editingTask, setTaskId]);
 
+  const boardActions = (
+    <>
+      {selected && jiraConnected && selectedHoldsTickets && (
+        <JiraSyncButton projectId={selected.id} />
+      )}
+      <SortMenu
+        compact={jiraConnected && selectedHoldsTickets}
+        options={PROJECT_TASK_SORTS}
+        value={taskSort}
+        onChange={changeTaskSort}
+        reversed={taskReversed}
+        onReversedChange={changeTaskReversed}
+      />
+    </>
+  );
+
   return (
     <>
       <Topbar
         title="Projects"
+        mobileAction={
+          !isDesktop &&
+          selected && (
+            <div className="flex items-center gap-2">
+              {boardActions}
+              <button
+                type="button"
+                onClick={() => setDetailsOpen(true)}
+                className="flex shrink-0 items-center gap-1 rounded-lg border border-border bg-surface px-2 py-2 text-xs font-semibold text-muted transition-all active:scale-95 lg:hidden"
+              >
+                <Pencil className="h-3 w-3" strokeWidth={2.2} />
+                Edit
+              </button>
+            </div>
+          )
+        }
         dayPct={stats.dayPct}
         habitsLabel={stats.habitsLabel}
         topStreak={stats.topStreak}
@@ -310,38 +341,40 @@ export function ProjectsView({
           ) : undefined
         }
       />
-      <div className="flex min-h-0 flex-1 flex-col pb-6 animate-pumma-view">
-        {projects.length > 1 && (
-          <div className="mb-2 flex shrink-0 items-center justify-between">
-            <span className="font-mono text-[10px] uppercase tracking-widest text-faint2">
-              {projects.length} projects
-            </span>
-            <SortMenu
-              options={PROJECT_SORTS}
-              value={sort}
-              onChange={changeSort}
-              reversed={reversed}
-              onReversedChange={changeReversed}
-            />
-          </div>
-        )}
-        {/* The rail renders in here, portaled from inside the board's
+      <div className="flex min-h-0 flex-1 flex-col lg:pb-6 animate-pumma-view">
+        <div className="mb-1.5 flex shrink-0 items-center gap-2 lg:contents">
+          {projects.length > 1 && (
+            <div className="flex shrink-0 items-center justify-between max-lg:order-last lg:mb-2">
+              <span className="hidden font-mono text-[10px] uppercase tracking-widest text-faint2 lg:inline">
+                {projects.length} projects
+              </span>
+              <SortMenu
+                compact
+                options={PROJECT_SORTS}
+                value={sort}
+                onChange={changeSort}
+                reversed={reversed}
+                onReversedChange={changeReversed}
+              />
+            </div>
+          )}
+          {/* The rail renders in here, portaled from inside the board's
             DndContext so its cards can receive dropped tasks. Without a board
             there's nothing to drag, so it renders plainly instead. */}
-        <div ref={setRailHost} className="contents">
-          {!selected && (
-            <ProjectRail
-              projects={projects}
-              tasks={tasks}
-              onSelect={(id) => void setProjectId(id)}
-              lifeArea={lifeAreaForCreate(lifeView)}
-              onFromJira={fromJira}
-            />
-          )}
+          <div ref={setRailHost} className="min-w-0 flex-1 lg:contents">
+            {!selected && (
+              <ProjectRail
+                projects={projects}
+                tasks={tasks}
+                onSelect={(id) => void setProjectId(id)}
+                lifeArea={lifeAreaForCreate(lifeView)}
+                onFromJira={fromJira}
+              />
+            )}
+          </div>
         </div>
-
         {selected ? (
-          <div className="flex min-h-0 flex-1 flex-col gap-4 max-lg:gap-0 max-lg:overflow-hidden max-lg:pb-14 lg:grid lg:grid-cols-[1fr_minmax(280px,320px)] lg:overflow-hidden">
+          <div className="flex min-h-0 flex-1 flex-col gap-4 max-lg:gap-0 max-lg:overflow-hidden lg:grid lg:grid-cols-[1fr_minmax(280px,320px)] lg:overflow-hidden">
             {/* Clicking the board's empty space — a column's blank area, the
                 gap between cards — closes the task editor and puts the project
                 back in the right panel. Anything interactive is left alone, so
@@ -361,7 +394,7 @@ export function ProjectsView({
               }}
               className="flex min-h-0 flex-col overflow-hidden rounded-[14px] border border-border bg-surface max-lg:min-h-0 max-lg:flex-1"
             >
-              <div className="flex shrink-0 items-center gap-2 border-b border-border2 px-4 py-3">
+              <div className="hidden shrink-0 items-center gap-2 border-b border-border2 px-4 py-3 lg:flex">
                 <span
                   className="h-2.5 w-2.5 shrink-0 rounded-[3px]"
                   style={{ background: paint(selected.color) }}
@@ -372,33 +405,9 @@ export function ProjectsView({
                 {/* Wide screens only, like the title's New button: a phone has the dock's plus. */}
                 <CaptureButton type="task" className="max-lg:hidden" />
                 <span className="min-w-0 flex-1" />
-                {/* Only on a project that holds tickets: elsewhere there is nothing for it to read. */}
-                {jiraConnected && selectedHoldsTickets && (
-                  <JiraSyncButton projectId={selected.id} />
-                )}
-                <SortMenu
-                  options={PROJECT_TASK_SORTS}
-                  value={taskSort}
-                  onChange={changeTaskSort}
-                  reversed={taskReversed}
-                  onReversedChange={changeTaskReversed}
-                />
-                <span
-                  className="font-mono text-[10px] font-bold lg:hidden"
-                  style={{ color: paint(selected.color) }}
-                >
-                  {projectProgress(selected.id, tasks).progress}%
-                </span>
-                <button
-                  type="button"
-                  onClick={() => setDetailsOpen(true)}
-                  className="flex shrink-0 items-center gap-1 px-1 py-1 text-[11px] font-semibold text-muted transition-all active:scale-95 lg:hidden"
-                >
-                  <Pencil className="h-3 w-3" strokeWidth={2.2} />
-                  Edit
-                </button>
+                {isDesktop && boardActions}
               </div>
-              <div className="min-h-0 flex-1 overflow-hidden p-3">
+              <div className="min-h-0 flex-1 overflow-hidden p-3 max-lg:p-1.5">
                 <KanbanBoard
                   rail={
                     <ProjectRail
@@ -528,7 +537,7 @@ export function ProjectsView({
             )}
           </div>
         ) : (
-          <div className="flex flex-1 flex-col items-center justify-center gap-4 rounded-[14px] border border-dashed border-border p-8 text-center">
+          <div className="flex flex-1 flex-col items-center justify-center gap-4 overflow-y-auto max-lg:justify-start rounded-[14px] border border-dashed border-border p-8 text-center">
             <p className="text-sm text-faint">
               No projects yet. Create one to get started.
             </p>

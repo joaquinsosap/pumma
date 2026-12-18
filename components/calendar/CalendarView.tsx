@@ -159,8 +159,8 @@ export function CalendarView({
         birthDate={birthDate}
         lifeSpanYears={lifeSpanYears}
       />
-      <div className="flex min-h-0 flex-1 flex-col gap-3 overflow-hidden pb-6 max-lg:overflow-y-auto max-lg:pb-28 animate-pumma-view lg:flex-row lg:gap-[18px]">
-        <div className="flex min-w-0 flex-1 flex-col overflow-hidden rounded-[14px] max-lg:flex-none border border-border bg-surface">
+      <div className="flex min-h-0 flex-1 flex-col gap-3 overflow-hidden pb-6 max-md:overflow-y-auto animate-pumma-view md:flex-row md:max-lg:pb-0 lg:gap-[18px]">
+        <div className="flex min-w-0 flex-1 flex-col overflow-hidden rounded-[14px] max-md:flex-none md:max-lg:overflow-y-auto border border-border bg-surface">
           <div className="flex items-center gap-3 px-5 py-4 max-lg:flex-wrap max-lg:gap-1.5 max-lg:px-3 max-lg:py-2">
             {/* The label grows and shrinks with the month name, so anything
                 sitting immediately after it moves every time you navigate.
@@ -229,7 +229,7 @@ export function CalendarView({
               </div>
             ))}
           </div>
-          <div className="grid grid-cols-7 gap-[5px] px-4 pb-4 max-lg:auto-rows-[42px] max-lg:gap-1 max-lg:px-3 max-lg:pb-3 lg:flex-1 lg:grid-rows-6">
+          <div className="grid grid-cols-7 gap-[5px] px-4 pb-4 max-lg:shrink-0 max-lg:auto-rows-[42px] max-lg:gap-1 max-lg:px-3 max-lg:pb-3 lg:flex-1 lg:grid-rows-6">
             {cells.map((c) => (
               <div
                 key={c.ds}
@@ -393,7 +393,7 @@ export function CalendarView({
             ))}
           </div>
         </div>
-        <div className="flex shrink-0 flex-col overflow-hidden rounded-[14px] border border-border bg-surface max-lg:flex-none lg:w-[300px]">
+        <div className="flex shrink-0 flex-col overflow-hidden rounded-[14px] border border-border bg-surface max-lg:flex-none md:w-[300px]">
           <div className="flex items-start justify-between gap-2 border-b border-border2 px-[18px] py-4">
             <div className="min-w-0">
               <div className="mb-0.5 font-mono text-[10px] text-faint">
@@ -409,7 +409,7 @@ export function CalendarView({
               linkOffered={calendarLinkOffered}
               />
           </div>
-          <div className="flex flex-1 flex-col gap-1 overflow-y-auto px-[18px] py-3.5 max-lg:overflow-visible">
+          <div className="flex flex-1 flex-col gap-1 overflow-y-auto px-[18px] py-3.5 max-md:overflow-visible">
             {meetingsFor(selected).length > 0 && (
               <div className="mb-2 flex flex-col gap-0.5">
                 {meetingsFor(selected).map((m) => (

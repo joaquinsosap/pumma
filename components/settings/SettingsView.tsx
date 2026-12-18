@@ -378,6 +378,26 @@ export function SettingsView({
     <>
       <Topbar
         title="Settings"
+        mobileAction={
+          <select
+            aria-label="Jump to settings section"
+            className="h-9 max-w-full rounded-lg border border-border bg-surface px-2 text-muted"
+            value=""
+            onChange={(e) => {
+              const target = document.getElementById(e.target.value);
+              target?.scrollIntoView({ block: "start" });
+            }}
+          >
+            <option value="" disabled>
+              Jump to…
+            </option>
+            {SETTINGS_GROUPS.map(({ id, label }) => (
+              <option key={id} value={id}>
+                {label}
+              </option>
+            ))}
+          </select>
+        }
         dayPct={stats.dayPct}
         habitsLabel={stats.habitsLabel}
         topStreak={stats.topStreak}
@@ -386,7 +406,7 @@ export function SettingsView({
       />
       <div
         ref={scrollerRef}
-        className="min-h-0 flex-1 overflow-y-auto overflow-x-hidden pb-6 max-lg:pb-28 animate-pumma-view"
+        className="min-h-0 flex-1 overflow-y-auto overflow-x-hidden pb-6 animate-pumma-view"
       >
         {/* Masonry, not a grid. These panels have wildly different heights
             (General and Life areas are tall, Habits and Life calendar are

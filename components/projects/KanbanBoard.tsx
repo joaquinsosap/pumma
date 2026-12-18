@@ -619,7 +619,7 @@ export function KanbanBoard({
     return (
       <>
         {railPortal}
-        <div className="h-full min-h-0 flex-1 gap-3.5 max-lg:flex max-lg:snap-x max-lg:snap-mandatory max-lg:gap-3 max-lg:overflow-x-auto max-lg:overscroll-x-contain max-lg:scroll-px-3 lg:grid lg:grid-cols-3">
+        <div className="h-full min-h-0 flex-1 gap-3.5 max-md:flex max-lg:snap-x max-lg:snap-mandatory max-lg:gap-3 max-lg:overflow-x-auto max-lg:overscroll-x-contain max-lg:scroll-px-3 md:grid md:grid-cols-3">
           {COLS.map((col) => (
             <KanbanColumnStatic
               key={col.key}
@@ -648,7 +648,7 @@ export function KanbanBoard({
       {railPortal}
       <div
         ref={boardRef}
-        className="h-full min-h-0 flex-1 gap-3.5 max-lg:flex max-lg:snap-x max-lg:snap-mandatory max-lg:gap-3 max-lg:overflow-x-auto max-lg:overscroll-x-contain max-lg:scroll-px-3 lg:grid lg:grid-cols-3"
+        className="h-full min-h-0 flex-1 gap-3.5 max-md:flex max-lg:snap-x max-lg:snap-mandatory max-lg:gap-3 max-lg:overflow-x-auto max-lg:overscroll-x-contain max-lg:scroll-px-3 md:grid md:grid-cols-3"
       >
         {COLS.map((col) => (
           <KanbanColumn
@@ -712,8 +712,8 @@ function KanbanColumnStatic({
   children: React.ReactNode;
 }) {
   return (
-    <div className="kanban-column flex min-h-0 flex-col rounded-xl border border-border bg-surface2 p-3 max-lg:w-[76vw] md:max-lg:w-[44vw] max-lg:max-w-[360px] max-lg:shrink-0 max-lg:snap-center">
-      <div className="mb-2.5 flex items-center gap-1.5 px-0.5">
+    <div className="kanban-column flex min-h-0 flex-col rounded-xl border border-border bg-surface2 p-3 max-lg:p-2 max-md:w-[82%] min-w-0 max-lg:shrink-0 max-lg:snap-center">
+      <div className="mb-2.5 flex items-center gap-1.5 px-0.5 max-lg:mb-1.5">
         <span className="h-2 w-2 rounded-full" style={{ background: color }} />
         <span className="text-[12.5px] font-bold">{label}</span>
         <span className="font-mono text-[10px] text-faint">{count}</span>
@@ -760,12 +760,12 @@ function KanbanColumn({
   return (
     <div
       className={cn(
-        "kanban-column flex min-h-0 flex-col rounded-xl border p-3 transition-all duration-200 ease-out max-lg:w-[76vw] md:max-lg:w-[44vw] max-lg:max-w-[360px] max-lg:shrink-0 max-lg:snap-center",
+        "kanban-column flex min-h-0 flex-col rounded-xl border p-3 transition-all duration-200 ease-out max-lg:p-2 max-md:w-[82%] min-w-0 max-lg:shrink-0 max-lg:snap-center",
         "border-border bg-surface2",
         isDragging && "opacity-95",
       )}
     >
-      <div className="mb-2.5 flex items-center gap-1.5 px-0.5">
+      <div className="mb-2.5 flex items-center gap-1.5 px-0.5 max-lg:mb-1.5">
         <span
           className="h-2 w-2 rounded-full transition-transform duration-200"
           style={{ background: color }}

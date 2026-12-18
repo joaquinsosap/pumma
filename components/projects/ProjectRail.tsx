@@ -66,11 +66,11 @@ export function ProjectRail({
   }, [selectedId, projects.length]);
 
   return (
-    <div className="relative mb-4">
+    <div className="relative lg:mb-4">
       <div
         ref={railRef}
         // Snapping is for fingers: a wheel's small moves get pulled back to a card's edge.
-        className="flex gap-2 overflow-x-auto pb-1 [scrollbar-width:thin] pointer-coarse:snap-x"
+        className="flex gap-2 overflow-x-auto max-lg:[scrollbar-width:none] lg:pb-1 lg:[scrollbar-width:thin] pointer-coarse:snap-x"
       >
         {projects.map((p) => (
           <ProjectRailCard
@@ -87,13 +87,13 @@ export function ProjectRail({
         <NewProjectCard
           lifeArea={lifeArea}
           onCreated={(id) => onSelect(id)}
-          className="shrink-0 lg:hidden"
+          className="min-h-10 min-w-[124px] shrink-0 flex-row px-3 py-1 lg:hidden"
         />
         {onFromJira && (
-          <FromJiraCard onClick={onFromJira} className="shrink-0 lg:hidden" />
+          <FromJiraCard onClick={onFromJira} className="min-h-10 min-w-[124px] shrink-0 flex-row px-3 py-1 lg:hidden" />
         )}
       </div>
-      <ScrollHint targetRef={railRef} direction="right" />
+      <ScrollHint targetRef={railRef} direction="right" className="max-lg:hidden" />
     </div>
   );
 }
@@ -191,12 +191,14 @@ function ProjectRailCard({
       }
       type="button"
       data-project-id={p.id}
+      aria-pressed={active}
+      title={p.title}
       onClick={() => {
         if (!justDragged.current) onSelect();
       }}
       {...(sortable ? pointerListeners : {})}
       className={cn(
-        "min-w-[160px] max-w-[240px] shrink-0 snap-start cursor-pointer rounded-[11px] border-[1.5px] p-[11px_14px] text-left transition-all hover:border-faint2",
+        "min-w-[160px] max-w-[240px] shrink-0 snap-start cursor-pointer rounded-[11px] max-lg:h-10 max-lg:min-w-0 max-lg:max-w-[80%] max-lg:px-3 max-lg:py-1 border-[1.5px] p-[11px_14px] text-left transition-all hover:border-faint2",
         active ? "" : "border-border bg-surface",
         // A task is hovering over this card — say so loudly, since the card
         // otherwise looks identical to the one you're dragging away from.
@@ -216,20 +218,21 @@ function ProjectRailCard({
         ...(transform ? { transform: DragCSS.Translate.toString(transform) } : {}),
       }}
     >
-      <div className="mb-2 flex items-center gap-1.5 text-[13.5px] font-bold">
+      <div className="mb-2 flex items-center gap-1.5 text-[13.5px] font-bold max-lg:mb-0">
         <span
           className="h-[9px] w-[9px] shrink-0 rounded-[2px]"
           style={{ background: paint(p.color) }}
         />
         <span className="min-w-0 truncate">{p.title}</span>
+        {active && <span className="font-mono text-[10px] text-muted lg:hidden">{prog.progress}%</span>}
       </div>
-      <div className="mb-1.5 h-1.5 overflow-hidden rounded-full bg-border2">
+      <div className="mb-1.5 h-1.5 overflow-hidden max-lg:hidden rounded-full bg-border2">
         <div
           className="h-full transition-[width] duration-300"
           style={{ width: `${prog.progress}%`, background: paint(p.color) }}
         />
       </div>
-      <div className="flex justify-between font-mono text-[10px] text-faint">
+      <div className="flex justify-between font-mono text-[10px] text-faint max-lg:hidden">
         <span>{isOver ? "drop to move here" : prog.label}</span>
         <span>{prog.progress}%</span>
       </div>

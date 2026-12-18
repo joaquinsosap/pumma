@@ -8,15 +8,8 @@ import {
   useState,
   useTransition,
 } from "react";
-import {
-  useQueryState,
-  parseAsStringLiteral,
-  parseAsString,
-} from "nuqs";
-import {
-  parseAsFilterIds,
-  parseAsFilterLiteral,
-} from "@/lib/query-filters";
+import { useQueryState, parseAsStringLiteral, parseAsString } from "nuqs";
+import { parseAsFilterIds, parseAsFilterLiteral } from "@/lib/query-filters";
 import { ListTodo, Search, X } from "@/components/icons";
 import { FindButton } from "@/components/find/QuickFind";
 import { searchTasks } from "@/lib/task-search";
@@ -156,7 +149,9 @@ export function TasksView({
       sortReversed: setReversedIn(sortReversedSetting, "task", false),
     });
   };
-  const [reversed, setReversed] = useState(sortReversedSetting.includes("task"));
+  const [reversed, setReversed] = useState(
+    sortReversedSetting.includes("task"),
+  );
   useEffect(
     () => setReversed(sortReversedSetting.includes("task")),
     [sortReversedSetting],
@@ -506,6 +501,41 @@ export function TasksView({
           ? "No upcoming tasks. You're clear ahead."
           : "No tasks yet. Use the capture bar to add one.";
 
+  const grouping = (
+    <SegControl
+      value={group}
+      options={GROUP_OPTIONS}
+      onChange={(v) => setGroup(v as typeof group)}
+      compact
+    />
+  );
+  const projectPicker = (group === "project" || filteredProject) && (
+    <ProjectFilterControl
+      projects={projects}
+      value={projectFilter}
+      selected={filteredProject}
+      onChange={setProjectFilter}
+      showPicker={group === "project"}
+    />
+  );
+
+  const searchChip = searching && (
+    <span className="flex min-w-0 items-center gap-1.5 rounded-lg bg-chip py-1 pl-2.5 pr-1.5 font-mono text-[11px] text-ink">
+      <span className="truncate">&ldquo;{trimmedQuery}&rdquo;</span>
+      <span className="shrink-0 font-semibold text-faint">
+        {filtered.length}
+      </span>
+      <button
+        type="button"
+        onClick={() => void setQuery("")}
+        aria-label="Clear search"
+        className="flex shrink-0 items-center justify-center rounded text-faint transition-colors hover:text-ink"
+      >
+        <X className="h-3 w-3" />
+      </button>
+    </span>
+  );
+
   return (
     <>
       <Topbar
@@ -526,10 +556,7 @@ export function TasksView({
         }
       />
       <div className="flex min-h-0 flex-1 flex-col overflow-hidden">
-        <div
-          className="flex shrink-0 flex-wrap items-center gap-3 rounded-[13px] border border-border bg-surface px-4 py-3 max-lg:mb-3 max-lg:gap-x-2 max-lg:gap-y-2 max-lg:px-3 max-lg:py-2.5 lg:mb-5"
-          style={{ boxShadow: "2px 2px 0 var(--shadow)" }}
-        >
+        <div className="mb-2 flex shrink-0 items-center gap-1.5 lg:mb-5 lg:flex-wrap lg:gap-3 lg:rounded-[13px] lg:border lg:border-border lg:bg-surface lg:px-4 lg:py-3 lg:shadow-[2px_2px_0_var(--shadow)]">
           <SegControl
             value={tab}
             options={[
@@ -540,56 +567,34 @@ export function TasksView({
             onChange={(v) => setTab(v as typeof tab)}
             accent={TASK_ACCENT}
           />
-          <div className="hidden h-5 w-px bg-border sm:block" aria-hidden />
-          <div className="flex flex-wrap items-center gap-2">
+          <div className="hidden h-5 w-px bg-border lg:block" aria-hidden />
+          <div className="hidden flex-wrap items-center gap-2 lg:flex">
             <span className="font-mono text-[10px] font-medium uppercase tracking-widest text-faint2 max-lg:hidden">
               Group
             </span>
-            <SegControl
-              value={group}
-              options={[
-                ["none", "None"],
-                ["tag", "Tag"],
-                ["project", "Project"],
-              ]}
-              onChange={(v) => setGroup(v as typeof group)}
-              compact
-            />
-            {(group === "project" || filteredProject) && (
-              <ProjectFilterControl
-                projects={projects}
-                value={projectFilter}
-                selected={filteredProject}
-                onChange={setProjectFilter}
-                showPicker={group === "project"}
-              />
-            )}
+            {grouping}
+            {projectPicker}
           </div>
-          <div className="ml-auto flex min-w-0 items-center gap-2 max-lg:ml-0 max-lg:w-full max-lg:flex-wrap">
-            {/* Quick find (⌘F) replaced the field that lived here; its ⌘↵ narrows this list, shown as the chip beside it. */}
-            <FindButton variant="pill" scope="task" />
-            {searching && (
-              <span className="flex min-w-0 items-center gap-1.5 rounded-lg bg-chip py-1 pl-2.5 pr-1.5 font-mono text-[11px] text-ink">
-                <span className="truncate">&ldquo;{trimmedQuery}&rdquo;</span>
-                <span className="shrink-0 font-semibold text-faint">
-                  {filtered.length}
-                </span>
-                <button
-                  type="button"
-                  onClick={() => void setQuery("")}
-                  aria-label="Clear search"
-                  className="flex shrink-0 items-center justify-center rounded text-faint transition-colors hover:text-ink"
-                >
-                  <X className="h-3 w-3" />
-                </button>
-              </span>
-            )}
+          <div className="ml-auto flex min-w-0 items-center gap-2 max-lg:gap-1.5">
+            <FindButton variant="pill" scope="task" className="max-lg:hidden" />
+            <div className="hidden min-w-0 lg:contents">{searchChip}</div>
             <TaskFilterMenu
               filters={filters}
+              mobileGrouping={
+                <div className="flex flex-col gap-2">
+                  <div className="flex items-center justify-between">
+                    <span className="text-sm font-semibold">Group by</span>
+                    <FindButton variant="pill" scope="task" />
+                  </div>
+                  {grouping}
+                  {group === "project" && projectPicker}
+                </div>
+              }
               onChange={setFilters}
               tags={tags}
             />
             <SortMenu
+              compact
               options={TASK_SORTS}
               value={sort}
               onChange={changeSort}
@@ -623,6 +628,22 @@ export function TasksView({
           </div>
         </div>
 
+        {(searching || filteredProject || group !== "none") && (
+          <div className="mb-2 flex shrink-0 items-center gap-2 lg:hidden">
+            {group !== "none" && (
+              <button
+                type="button"
+                aria-label="Clear grouping"
+                className="flex shrink-0 items-center gap-1 rounded-md bg-primary/10 px-2 py-1.5 text-xs font-semibold text-primary"
+                onClick={() => void setGroup("none")}
+              >
+                By {group} <X className="size-3" />
+              </button>
+            )}
+            {filteredProject && projectPicker}
+            {searchChip}
+          </div>
+        )}
         <TaskFilterChips filters={filters} onChange={setFilters} tags={tags} />
 
         <div
@@ -631,7 +652,7 @@ export function TasksView({
         >
           <div
             ref={listRef}
-            className="min-h-0 overflow-y-auto p-3 max-lg:pb-28 lg:border-r lg:border-border2 lg:p-4"
+            className="min-h-0 overflow-y-auto lg:border-r lg:border-border2 lg:p-4"
           >
             <DragArea
               enabled={dragEnabled}
@@ -876,12 +897,12 @@ function TaskGroupCard({
           : "border-border2",
       )}
     >
-      <header className="flex items-center gap-2.5 border-b border-border2 bg-surface2/60 px-4 py-3">
+      <header className="flex items-center gap-2.5 border-b border-border2 bg-surface2/60 px-4 py-3 max-lg:px-3 max-lg:py-1.5">
         <span
           className="h-2.5 w-2.5 shrink-0 rounded-full"
           style={{ background: group.color }}
         />
-        <h3 className="m-0 text-sm font-bold capitalize text-ink">
+        <h3 className="m-0 min-w-0 truncate text-sm font-bold capitalize text-ink">
           {group.label}
         </h3>
         <span className="rounded-md border border-border bg-surface px-2 py-0.5 font-mono text-[10px] font-semibold text-faint">
@@ -930,7 +951,7 @@ function ProjectFilterControl({
   if (selected) {
     return (
       <div
-        className="flex max-w-[200px] items-center gap-1.5 rounded-lg border-2 px-2 py-1"
+        className="flex min-w-0 max-w-[200px] items-center gap-1.5 rounded-lg border-2 px-2 py-1"
         style={{
           borderColor: paint(selected.color),
           background: paint(selected.color, 0.12),
@@ -974,6 +995,12 @@ function ProjectFilterControl({
   );
 }
 
+const GROUP_OPTIONS: [string, string][] = [
+  ["none", "None"],
+  ["tag", "Tag"],
+  ["project", "Project"],
+];
+
 function SegControl({
   value,
   options,
@@ -988,19 +1015,20 @@ function SegControl({
   compact?: boolean;
 }) {
   return (
-    <div className="flex gap-1 rounded-lg border border-border bg-surface2 p-1">
+    <div className="flex min-w-0 gap-1 rounded-lg border border-border bg-surface2 p-1 max-lg:flex-1 max-lg:gap-0 max-lg:p-0.5">
       {options.map(([k, label]) => {
         const active = value === k;
         return (
           <button
             key={k}
             type="button"
+            aria-pressed={active}
             onClick={() => onChange(k)}
             className={cn(
-              "rounded-md font-semibold transition-all",
+              "rounded-md font-semibold transition-all max-lg:min-h-[34px] max-lg:flex-1",
               compact
                 ? "px-2.5 py-1 text-[11px] max-lg:px-2"
-                : "px-3.5 py-1.5 text-[12.5px] max-lg:px-2.5 max-lg:py-1 max-lg:text-[11.5px]",
+                : "px-3.5 py-1.5 text-[12.5px] max-lg:px-1 max-lg:py-1 max-lg:text-[12px]",
               active
                 ? "border-2 font-bold text-background shadow-[1px_1px_0_var(--shadow)]"
                 : "border border-transparent text-muted hover:bg-hover",

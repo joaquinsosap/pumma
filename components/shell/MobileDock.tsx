@@ -22,12 +22,12 @@ import {
   type LifeAutoConfig,
   useLifeView,
 } from "@/components/shell/LifeAreaToggle";
+import { AboutPummaButton } from "@/components/shell/AboutPummaButton";
 import { hrefWithLife } from "@/lib/life-area";
 import { CAPTURE_SHEET_EVENT } from "@/lib/ask-capture";
 import { cn } from "@/lib/utils";
 
-/** Both shortcuts share the section accent. MobileCapture resolves the kind. */
-export function sectionMetaFor(pathname: string) {
+function sectionMetaFor(pathname: string) {
   const item = [...DOCK, ...MORE].find(
     (d) => pathname === d.href || pathname.startsWith(d.href + "/"),
   );
@@ -102,17 +102,15 @@ const MORE: DockItem[] = [
 ];
 
 /**
- * Phone navigation: a floating pill dock. The active tab grows into a colored
- * pill with its label, and a contextual mini-FAB blooms above the dock to
- * capture into the section you're looking at. "More" opens a sheet with the
- * rest of the nav + the Personal/Work toggle (replaces the old drawer).
+ * Take a real row in the shell so the last item in a list is tappable.
+ * Only the More menu floats above the content.
  */
 export function MobileDock({ lifeAuto }: { lifeAuto?: LifeAutoConfig }) {
   const pathname = usePathname();
   const [life] = useLifeView();
   const [moreOpen, setMoreOpen] = useState(false);
 
-  // Any capture opening (dock +, top-bar twin, keyboard) dismisses the menu.
+  // Any capture opening (dock +, capture bar, keyboard) dismisses the menu.
   useEffect(() => {
     const close = () => setMoreOpen(false);
     window.addEventListener(CAPTURE_SHEET_EVENT, close);
@@ -142,11 +140,8 @@ export function MobileDock({ lifeAuto }: { lifeAuto?: LifeAutoConfig }) {
           className="animate-pumma-fade fixed inset-0 z-[39] bg-black/25 lg:hidden"
         />
       )}
-      <div
-        className="pointer-events-none fixed inset-x-0 z-40 flex justify-center lg:hidden"
-        style={{ bottom: "calc(0.75rem + env(safe-area-inset-bottom))" }}
-      >
-        <div className="relative flex w-full max-w-[440px] items-center justify-between px-3 max-[400px]:px-1.5">
+      <div className="pointer-events-none relative z-40 -mx-1.5 flex shrink-0 justify-center py-1 lg:hidden">
+        <div className="relative flex w-full max-w-[416px] items-center justify-between">
           {/* The "More" bloom: a floating glass panel above the dock — fixed
             height on purpose (it's a menu, not a sheet). */}
           {moreOpen && (
@@ -208,19 +203,22 @@ export function MobileDock({ lifeAuto }: { lifeAuto?: LifeAutoConfig }) {
               </div>
             </div>
           )}
-          <Link
-            href={hrefWithLife("/settings", life)}
-            onClick={() => setMoreOpen(false)}
-            aria-label="Settings"
-            className={cn(
-              "pointer-events-auto flex h-10 w-10 shrink-0 items-center justify-center rounded-full border bg-surface/80 shadow-[0_4px_14px_rgba(0,0,0,0.18)] backdrop-blur-md transition-colors",
-              pathname.startsWith("/settings")
-                ? "border-faint2 text-ink"
-                : "border-border text-muted",
-            )}
-          >
-            <Settings className="h-[18px] w-[18px]" strokeWidth={2} />
-          </Link>
+          <div className="pointer-events-auto flex w-10 shrink-0 flex-col items-center overflow-hidden rounded-full border border-border bg-surface shadow-sm">
+            <AboutPummaButton className="h-8 w-full rounded-none text-muted [&>svg]:size-4" />
+            <Link
+              href={hrefWithLife("/settings", life)}
+              onClick={() => setMoreOpen(false)}
+              aria-label="Settings"
+              className={cn(
+                "flex h-8 w-full items-center justify-center border-t transition-colors",
+                pathname.startsWith("/settings")
+                  ? "border-border bg-primary/10 text-primary"
+                  : "border-border text-muted",
+              )}
+            >
+              <Settings className="h-[18px] w-[18px]" strokeWidth={2} />
+            </Link>
+          </div>
           <div className="pointer-events-auto flex items-center gap-0.5 rounded-full border border-border bg-surface/80 px-1.5 py-1.5 shadow-[0_6px_24px_rgba(0,0,0,0.22)] backdrop-blur-md">
             {DOCK.map((item) => {
               const active = item === activeItem;
@@ -234,7 +232,9 @@ export function MobileDock({ lifeAuto }: { lifeAuto?: LifeAutoConfig }) {
                   aria-current={active ? "page" : undefined}
                   className={cn(
                     "flex items-center gap-1.5 rounded-full transition-all duration-200",
-                    active ? "px-3.5 py-2.5 max-[400px]:px-2" : "p-2.5 text-muted",
+                    active
+                      ? "px-3.5 py-2.5 max-[400px]:px-2"
+                      : "p-2.5 text-muted",
                     "max-[350px]:px-2",
                   )}
                   style={
@@ -258,7 +258,9 @@ export function MobileDock({ lifeAuto }: { lifeAuto?: LifeAutoConfig }) {
                     strokeWidth={active ? 2.4 : 2}
                   />
                   {active && (
-                    <span className="text-[12px] font-bold max-[400px]:hidden">{item.label}</span>
+                    <span className="text-[12px] font-bold max-[400px]:hidden">
+                      {item.label}
+                    </span>
                   )}
                 </Link>
               );
@@ -286,7 +288,7 @@ export function MobileDock({ lifeAuto }: { lifeAuto?: LifeAutoConfig }) {
               />
             </button>
           </div>
-          {/* Standalone capture shortcut — twin of the one next to the top bar */}
+          {/* Capture in the current section */}
           <button
             key={color}
             type="button"

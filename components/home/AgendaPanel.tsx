@@ -204,14 +204,14 @@ export function AgendaPanel({
   );
 
   return (
-    <section className="relative flex flex-col overflow-hidden rounded-[13px] border border-border bg-surface max-xl:max-h-[70vh] max-xl:shrink-0">
-      <div className="px-4 pb-3 pt-[15px]">
+    <section className="relative flex flex-col overflow-hidden rounded-[13px] border border-border bg-surface lg:max-xl:max-h-[70vh] max-xl:shrink-0">
+      <div className="px-4 pb-3 pt-[15px] max-lg:pb-1.5">
         <WidgetHeader accent="primary" className="-mx-4 px-4">
           <div className="min-w-0 flex-1">
             <WidgetHeaderLink href={calendarHref}>
               <h3 className="m-0 text-sm font-bold">Agenda</h3>
               <span className="ml-auto font-mono text-[11px] text-faint">
-                {headerDate}
+                {isToday && <span className="max-[360px]:hidden lg:hidden">Today · </span>}{headerDate}
               </span>
             </WidgetHeaderLink>
           </div>
@@ -240,6 +240,8 @@ export function AgendaPanel({
               <button
                 key={`day-${dayIso}`}
                 type="button"
+                aria-label={dayIso}
+                aria-pressed={isSelected}
                 onClick={() => setSelectedDay(dayIso)}
                 className={cn(
                   "rounded-lg py-1.5 text-center text-xs transition-colors",
@@ -250,14 +252,14 @@ export function AgendaPanel({
                       : "font-normal text-muted hover:bg-hover",
                 )}
               >
-                {d.getDate()}
+                {Number(dayIso.slice(-2))}
               </button>
             );
           })}
         </div>
       </div>
-      <div className="flex flex-1 flex-col overflow-y-auto px-4 pb-3.5">
-        <div className="mb-2.5 flex items-center gap-2">
+      <div className="flex flex-1 flex-col lg:overflow-y-auto px-4 pb-3.5 max-lg:pb-0">
+        <div className="mb-2.5 hidden items-center gap-2 lg:flex">
           <Link
             href={calendarHref}
             className="inline-block font-mono text-[10px] tracking-widest text-faint2 transition-colors hover:text-faint"

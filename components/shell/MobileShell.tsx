@@ -1,42 +1,28 @@
 "use client";
 
-import { DemoBanner } from "@/components/shell/DemoBanner";
-import { AboutPummaButton } from "@/components/shell/AboutPummaButton";
-import { PummaMark } from "@/components/shell/PummaMark";
+import { Pencil } from "@/components/icons";
 import { FindButton } from "@/components/find/QuickFind";
-import { cn } from "@/lib/utils";
+import { CAPTURE_SHEET_EVENT } from "@/lib/ask-capture";
 
-/**
- * Phone header: the brand row and the quick find magnifier. Navigation lives
- * in the floating dock (MobileDock) and the More sheet; the old hamburger
- * drawer is gone.
- * Demo accounts get a compact pill on this row (same layout as normal).
- */
-export function MobileShell({
-  demo,
-}: {
-  sidebar?: React.ReactNode;
-  demo?: { expiresAt: string | null } | null;
-}) {
+/** Share the notification trigger with desktop so there's only one poller. */
+export function MobileShell({ children }: { children: React.ReactNode }) {
   return (
-    <div className="lg:hidden">
-      <div
-        className="mb-3 flex shrink-0 items-center gap-2.5"
-        style={{ paddingTop: "env(safe-area-inset-top)" }}
+    <div className="flex min-w-0 items-center gap-2 min-[34rem]:flex-1 lg:contents">
+      <button
+        type="button"
+        onClick={() => window.dispatchEvent(new Event(CAPTURE_SHEET_EVENT))}
+        aria-label="Capture or ask the assistant"
+        className="flex h-10 min-w-0 flex-1 items-center gap-2 rounded-xl border border-border bg-surface px-3 text-left text-[14px] font-medium text-muted lg:hidden"
       >
-        <PummaMark className="h-7 w-7 shrink-0 rounded-lg" />
-        <span className="text-[15px] font-extrabold tracking-tight">
-          P.U.M.M.A
-        </span>
-        <AboutPummaButton />
-        {demo && <DemoBanner expiresAt={demo.expiresAt} className="ml-auto" />}
-        {/* Quick find on a phone, where there is no ⌘F. */}
-        <FindButton
-          variant="icon"
-          className={cn("h-9 w-9 rounded-xl border border-border bg-surface", !demo && "ml-auto")}
-          iconClassName="text-muted"
-        />
-      </div>
+        <Pencil className="h-4 w-4 shrink-0 text-primary" />
+        <span className="truncate">Capture or ask…</span>
+      </button>
+      {children}
+      <FindButton
+        variant="icon"
+        className="h-10 w-10 rounded-xl border border-border bg-surface lg:hidden"
+        iconClassName="text-muted"
+      />
     </div>
   );
 }

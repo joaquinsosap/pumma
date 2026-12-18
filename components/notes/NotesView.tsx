@@ -430,13 +430,24 @@ export function NotesView({
     <>
       <Topbar
         title="Notes"
+        mobileAction={
+          explicit &&
+          selected && (
+            <Link
+              href={hrefWithLife("/notes", lifeView)}
+              className="inline-flex h-9 items-center gap-1 self-start rounded-lg border border-border bg-surface px-2.5 py-1 text-[12px] font-semibold text-muted md:hidden"
+            >
+              ← All notes
+            </Link>
+          )
+        }
         dayPct={stats.dayPct}
         habitsLabel={stats.habitsLabel}
         topStreak={stats.topStreak}
         birthDate={birthDate}
         lifeSpanYears={lifeSpanYears}
       />
-      <div className="flex min-h-0 flex-1 flex-col gap-3 overflow-hidden pb-6 max-lg:pb-[calc(5rem+env(safe-area-inset-bottom))] md:flex-row md:gap-[18px]">
+      <div className="flex min-h-0 flex-1 flex-col gap-3 overflow-hidden lg:pb-6 md:flex-row md:gap-[18px]">
         {/* The list, and folded, a strip of one tile per note. On a wide screen the column's width is what folds, so the open note grows as the list goes. */}
         <div
           className={cn(
@@ -619,18 +630,10 @@ export function NotesView({
           <div
             key={selected.id}
             className={cn(
-              "animate-pumma-swap flex min-w-0 flex-1 flex-col",
+              "animate-pumma-swap flex min-h-0 min-w-0 flex-1 flex-col",
               !explicit && "max-md:hidden",
             )}
           >
-            {explicit && (
-              <Link
-                href={hrefWithLife("/notes", lifeView)}
-                className="mb-2 inline-flex items-center gap-1 self-start rounded-lg border border-border bg-surface px-2.5 py-1 text-[12px] font-semibold text-muted md:hidden"
-              >
-                ← All notes
-              </Link>
-            )}
             <NoteEditor
               key={selected.id}
               note={selected}
@@ -710,7 +713,7 @@ function NoteEditor({
   };
 
   return (
-    <div className="flex min-w-0 flex-1 flex-col overflow-hidden rounded-[13px] border border-border bg-surface">
+    <div className="@container/editor flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden rounded-[13px] border border-border bg-surface">
       {/* The note's colour as a band along the top: the theme pins a surface's edge, so the edge cannot carry it. */}
       {color && (
         <div
@@ -719,7 +722,7 @@ function NoteEditor({
           style={{ background: paint(color) }}
         />
       )}
-      <div className="flex items-center gap-2.5 border-b border-border2 px-5 py-4 max-sm:flex-wrap max-sm:px-3 max-sm:py-2">
+      <div className="flex items-center gap-2.5 border-b border-border2 px-5 py-4 @max-[480px]/editor:flex-wrap max-lg:px-3 max-lg:py-2">
         {note.hidden && (
           <EyeOff
             className="h-4 w-4 shrink-0 text-faint"
@@ -733,7 +736,7 @@ function NoteEditor({
           onCancel={cancelTitle}
           placeholder="Untitled"
           ariaLabel="Note title"
-          wrapperClassName="flex-1 max-sm:basis-full"
+          wrapperClassName="flex-1 @max-[480px]/editor:basis-full"
           className="text-xl font-bold tracking-tight text-ink max-lg:text-lg"
         />
         <NotePinButton
@@ -784,7 +787,8 @@ function NoteEditor({
         </button>
       </div>
       <textarea
-        className="min-h-0 flex-1 resize-none border-none bg-transparent px-5 py-4 text-[14.5px] leading-relaxed text-ink outline-none"
+        aria-label="Note body"
+        className="min-h-0 flex-1 resize-none max-lg:px-3 max-lg:py-2 border-none bg-transparent px-5 py-4 text-[14.5px] leading-relaxed text-ink outline-none"
         value={body}
         onChange={(e) => setBody(e.target.value)}
         onBlur={flushBody}
@@ -793,7 +797,7 @@ function NoteEditor({
       {/* When a note was written and when it was last touched are the two
           things you want from a note you have not opened in months, and they
           were previously a 10px whisper carrying only half of it. */}
-      <div className="flex flex-wrap items-center gap-x-2.5 gap-y-1 border-t border-border2 px-5 py-2.5 font-mono text-[11.5px] text-faint">
+      <div className="flex shrink-0 flex-wrap items-center gap-x-2.5 gap-y-1 border-t border-border2 px-5 py-2.5 font-mono text-[11.5px] text-faint max-lg:px-3 max-lg:py-2">
         <span>Created {shortDate(note.createdAt)}</span>
         <span className="text-faint2">·</span>
         <span>Edited {shortDate(note.updatedAt)}</span>

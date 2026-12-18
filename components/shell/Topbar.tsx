@@ -1,5 +1,7 @@
 "use client";
 
+import { MobileShell } from "@/components/shell/MobileShell";
+import { CheckCircle2, CheckSquare } from "@/components/icons";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { greeting, iso } from "@/lib/date";
@@ -33,6 +35,7 @@ type Props = {
   lifeSpanYears?: number;
   /** A page's own door, drawn right after its New button: Projects puts its Jira import here. */
   afterNew?: React.ReactNode;
+  mobileAction?: React.ReactNode;
 };
 
 export function Topbar({
@@ -46,6 +49,7 @@ export function Topbar({
   birthDate = null,
   lifeSpanYears,
   afterNew,
+  mobileAction,
 }: Props) {
   const timeZone = useTimezone();
   const now = new Date();
@@ -78,8 +82,8 @@ export function Topbar({
   };
 
   return (
-    <div className="mb-3 flex shrink-0 flex-col gap-2 sm:mb-4 sm:flex-row sm:items-end sm:justify-between sm:gap-0">
-      <div className="min-w-0">
+    <div className="mb-1.5 flex shrink-0 flex-col gap-1 min-[34rem]:mb-2 min-[34rem]:flex-row min-[34rem]:items-center min-[34rem]:justify-between min-[34rem]:gap-4 lg:mb-4 lg:items-end lg:gap-0">
+      <div className="hidden min-w-0 lg:block">
         {statLinks.calendar ? (
           <Link
             href={statLinks.calendar}
@@ -115,27 +119,47 @@ export function Topbar({
           date line is the widest thing in the bar and the one that can be cut
           short. Left to shrink together, the date line's full length claimed
           room it never drew in, and the streak slid off the edge for it. */}
-      <div className="flex min-w-0 shrink items-center gap-1 self-stretch sm:shrink-0 sm:self-auto">
-        {/* Before the stats, not after: the stats are a reading you glance
-            at, this is a thing that wants you. */}
-        <NotificationCenter />
-        <StatRule />
-        <Stat
-          value={`${dayPct}`}
-          suffix="%"
-          label="DAY DONE"
-          href={statLinks.dayDone}
-        />
-        <StatRule />
-        <Stat
-          value={habitsLabel}
-          label="HABITS"
-          className="text-habits"
-          href={statLinks.habits}
-        />
-        <StatFrom />
-        <Stat value={`${topStreak}🔥`} label="STREAK" href={statLinks.streak} />
+      <div className="contents lg:flex lg:shrink-0 lg:items-center lg:gap-1">
+        <MobileShell>
+          <NotificationCenter />
+        </MobileShell>
+        <div className="flex min-w-0 items-center justify-between gap-2 min-[34rem]:order-first min-[34rem]:flex-1 lg:contents">
+          <h1 className="m-0 min-w-0 truncate text-[19px] font-extrabold tracking-tight text-ink lg:hidden">
+            {showGreeting ? `Hi, ${userName}` : title}
+          </h1>
+          {mobileAction && (
+            <div className="shrink-0 lg:hidden">{mobileAction}</div>
+          )}
+          <div
+            className={cn(
+              "flex items-center gap-1 lg:contents",
+              mobileAction && "max-lg:hidden",
+            )}
+          >
+            <StatRule />
+            <Stat
+              value={`${dayPct}`}
+              suffix="%"
+              label="DAY DONE"
+              href={statLinks.dayDone}
+            />
+            <StatRule />
+            <Stat
+              value={habitsLabel}
+              label="HABITS"
+              className="text-habits"
+              href={statLinks.habits}
+            />
+            <StatFrom />
+            <Stat
+              value={String(topStreak)}
+              label="STREAK"
+              href={statLinks.streak}
+            />
+          </div>
+        </div>
       </div>
+      <ActiveTaskTimer className="w-full max-w-full aria-hidden:hidden min-[34rem]:max-w-[28%] lg:hidden" />
     </div>
   );
 }
@@ -149,7 +173,9 @@ export function Topbar({
  * both ends. A separate element is a straight line and stays one.
  */
 function StatRule() {
-  return <span aria-hidden className="h-7 w-px shrink-0 bg-border" />;
+  return (
+    <span aria-hidden className="hidden h-7 w-px shrink-0 bg-border lg:block" />
+  );
 }
 
 /**
@@ -167,7 +193,7 @@ function StatFrom() {
   return (
     <span
       aria-hidden
-      className="shrink-0 px-0.5 font-mono text-[13px] leading-none text-habits/55"
+      className="hidden shrink-0 px-0.5 font-mono lg:block text-[13px] leading-none text-habits/55"
     >
       →
     </span>
@@ -183,37 +209,58 @@ function Stat({
 }: {
   value: string;
   suffix?: string;
-  label: string;
+  label: "DAY DONE" | "HABITS" | "STREAK";
   className?: string;
   href?: string;
 }) {
+  const description = `${value}${suffix ?? ""} ${label.toLowerCase()}`;
+  const classes = cn(
+    "flex min-h-9 items-center justify-center gap-1 whitespace-nowrap rounded-lg px-1 text-xs font-bold tabular-nums text-ink lg:block lg:px-4 lg:text-right",
+    href && "transition-colors hover:bg-hover lg:py-1",
+    className,
+  );
   const inner = (
     <>
-      <div className="text-xl font-extrabold text-ink">
-        {value}
-        {suffix && <span className="text-xs text-faint">{suffix}</span>}
+      {label === "DAY DONE" && (
+        <CheckSquare className="size-3.5 text-tasks lg:hidden" />
+      )}
+      {label === "HABITS" && (
+        <CheckCircle2 className="size-3.5 text-habits lg:hidden" />
+      )}
+      {label === "STREAK" && (
+        <span aria-hidden className="lg:hidden">
+          🔥
+        </span>
+      )}
+      <div className="text-ink lg:text-xl lg:font-extrabold">
+        <span className="lg:hidden">{value.replaceAll(" ", "")}</span>
+        <span className="max-lg:hidden">
+          {value}
+          {label === "STREAK" && "🔥"}
+        </span>
+        {suffix && <span className="lg:text-xs lg:text-faint">{suffix}</span>}
       </div>
-      <div className="font-mono text-[10px] text-faint">{label}</div>
+      <div className="hidden font-mono text-[10px] font-normal text-faint lg:block">
+        {label}
+      </div>
     </>
   );
 
-  if (href) {
-    return (
-      <Link
-        href={href}
-        className={cn(
-          "min-w-0 flex-1 shrink rounded-lg px-2.5 py-1 text-right transition-colors hover:bg-hover sm:flex-none sm:px-2.5 lg:px-4",
-          className,
-        )}
-      >
-        {inner}
-      </Link>
-    );
-  }
-
-  return (
+  return href ? (
+    <Link
+      href={href}
+      title={description}
+      aria-label={description}
+      className={classes}
+    >
+      {inner}
+    </Link>
+  ) : (
     <div
-      className={cn("flex-1 px-2.5 text-right sm:flex-none sm:px-4", className)}
+      role="img"
+      aria-label={description}
+      title={description}
+      className={classes}
     >
       {inner}
     </div>
