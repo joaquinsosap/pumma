@@ -2399,8 +2399,8 @@ svg.text-primary > path[fill="#fff"] {
 }
 
 .tour-exit {
-  top: calc(max(env(safe-area-inset-top), var(--tour-top, 0px)) + 8px);
-  right: calc(env(safe-area-inset-right) + 8px);
+  top: calc(max(env(safe-area-inset-top), var(--tour-top, 0px)) + 12px);
+  right: calc(env(safe-area-inset-right) + 12px);
 }
 .tour-banner {
   flex-shrink: 0;

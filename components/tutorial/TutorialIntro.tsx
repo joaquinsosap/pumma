@@ -52,7 +52,7 @@ export function TutorialIntro({ onStart, onQuit }: { onStart: () => void; onQuit
   return (
     <div className="fixed inset-0 z-[200] flex flex-col items-center overflow-y-auto bg-black/55 px-4 py-4 backdrop-blur-sm">
       <QuitButton mobile onQuit={onQuit} />
-      <div className="pumma-floating my-auto w-full max-w-[420px] rounded-[20px] border-2 border-ink bg-surface p-6 shadow-[0_1px_2px_var(--shadow),0_24px_60px_-12px_var(--shadow)]">
+      <div className="pumma-floating my-auto w-full max-w-[420px] rounded-[13px] border border-border bg-surface p-6">
         <PummaMark className="h-11 w-11 shrink-0 rounded-[12px]" />
         <h2 className="m-0 mt-4 text-[22px] font-extrabold leading-tight tracking-tight text-ink">
           Sixty seconds, then it&apos;s yours.
@@ -68,10 +68,10 @@ export function TutorialIntro({ onStart, onQuit }: { onStart: () => void; onQuit
             disabled={stage === 2}
             style={lane(true)}
             className={cn(
-              "flex items-center justify-center gap-2 rounded-xl border-2 px-3 py-3 text-[13.5px] font-bold transition-[transform,background-color,border-color,color] duration-500 [transition-timing-function:cubic-bezier(0.34,1.4,0.64,1)]",
+              "flex items-center justify-center gap-2 rounded-[7px] border px-3 py-3 text-[13.5px] font-bold transition-[transform,background-color,border-color,color] duration-500 [transition-timing-function:cubic-bezier(0.34,1.4,0.64,1)]",
               stage === 2
                 ? "border-primary bg-primary text-background"
-                : "border-tasks/50 text-tasks hover:bg-tasks/10",
+                : "border-tasks/50 bg-tasks/5 text-tasks hover:bg-tasks/10",
             )}
           >
             {stage === 2 ? (

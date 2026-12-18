@@ -9,7 +9,8 @@ import {
   useTransition,
 } from "react";
 import { useRouter } from "next/navigation";
-import { ArrowLeft, Check, Maximize2, Plus, X } from "@/components/icons";
+import { CloseButton } from "@/components/ui/close-button";
+import { ArrowLeft, Check, Maximize2, Plus } from "@/components/icons";
 import { Dialog, DialogContent, DialogTitle } from "@/components/ui/dialog";
 import type { Project, Subtask, Tag, Task } from "@/lib/schemas";
 import { oid, taskDueDateInput } from "@/lib/date";
@@ -392,14 +393,7 @@ export function TaskDetailPanel({
             </div>
           </div>
           {!onBack && (
-            <button
-              type="button"
-              onClick={handleClose}
-              className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg border border-border text-faint transition-colors hover:bg-hover hover:text-ink"
-              aria-label="Close task detail"
-            >
-              <X className="h-4 w-4" />
-            </button>
+            <CloseButton compact onClick={handleClose} aria-label="Close task detail" />
           )}
         </div>
       </header>

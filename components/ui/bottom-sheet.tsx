@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useRef, useState, type ReactNode } from "react";
-import { X } from "@/components/icons";
+import { CloseButton } from "@/components/ui/close-button";
 import { createPortal } from "react-dom";
 import { useIsDesktop } from "@/lib/use-media-query";
 import { cn } from "@/lib/utils";
@@ -19,11 +19,14 @@ export function BottomSheet({
   onClose,
   children,
   initialSnap = "peek",
+  panelHasClose = false,
 }: {
   open: boolean;
   onClose: () => void;
   children: ReactNode;
   initialSnap?: "peek" | "full";
+  /** Use the editor’s own close action when it has one, including its save logic. */
+  panelHasClose?: boolean;
 }) {
   // The breakpoint lives here rather than at the call sites. It used to be a
   // `lg:hidden` wrapper around each sheet, which worked right up until the
@@ -193,14 +196,14 @@ export function BottomSheet({
         >
           <div className="h-1.5 w-10 rounded-full bg-[color-mix(in_oklab,var(--primary)_45%,transparent)] shadow-[0_1px_4px_rgba(10,20,35,0.18)]" />
         </div>
-        <button
-          type="button"
-          aria-label="Close sheet"
-          onClick={onClose}
-          className="absolute right-1 top-0 z-30 flex size-9 items-center justify-center rounded-full text-muted hover:bg-hover"
-        >
-          <X className="size-4" />
-        </button>
+        {!panelHasClose && (
+          <CloseButton
+            compact
+            aria-label="Close sheet"
+            onClick={onClose}
+            className="absolute right-2 top-1 z-30"
+          />
+        )}
         <div
           ref={contentRef}
           onTouchStart={onContentTouchStart}

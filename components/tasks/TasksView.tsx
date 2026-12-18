@@ -71,7 +71,7 @@ import { paint } from "@/lib/themes";
 const tabs = ["today", "upcoming", "all"] as const;
 const groups = ["none", "tag", "project"] as const;
 
-const TASK_ACCENT = "oklch(0.64 0.18 25)";
+const TASK_ACCENT = "var(--tasks)";
 
 /**
  * The group under the pointer wins outright. closestCenter compares the
@@ -765,6 +765,7 @@ export function TasksView({
             )}
           </div>
           <BottomSheet
+            panelHasClose={!bulkSheet}
             open={bulkSheet || (!selection.active && !!selectedTask)}
             onClose={() => (bulkSheet ? setBulkSheet(false) : setTaskId(null))}
           >

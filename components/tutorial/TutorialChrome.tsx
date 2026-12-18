@@ -4,6 +4,7 @@
 // down the side. Both exist so the tour never leaves you wondering what it
 // wants or how much is left — the two things that make a walkthrough feel
 // like a hostage situation.
+import { CloseButton } from "@/components/ui/close-button";
 import { Check, Hand, X } from "@/components/icons";
 import type { Beat } from "@/lib/tutorial";
 import { cn } from "@/lib/utils";
@@ -47,7 +48,7 @@ export function MissionBanner({
         <span
           className={cn(
             "rounded-full px-3 py-1 font-mono text-[11px] font-bold uppercase tracking-[0.16em] text-background",
-            isMission ? "bg-primary" : "bg-[oklch(0.72_0.15_85)]",
+            isMission ? "bg-primary" : "bg-life",
           )}
         >
           {isMission ? "Interactive" : "Just watch"} {kindIndex}/{kindTotal}
@@ -155,7 +156,7 @@ export function TutorialChecklist({
               )}
             >
               {done && (
-                <Check className="h-2.5 w-2.5 text-white" strokeWidth={4} />
+                <Check className="h-2.5 w-2.5 text-background" strokeWidth={4} />
               )}
               {now && <span className="h-1.5 w-1.5 rounded-full bg-white" />}
             </span>
@@ -207,7 +208,7 @@ export function TokenChecks({
               c.ok ? "border-habits bg-habits" : "border-faint2",
             )}
           >
-            {c.ok && <Check className="h-2 w-2 text-white" strokeWidth={5} />}
+            {c.ok && <Check className="h-2 w-2 text-background" strokeWidth={5} />}
           </span>
           {c.label}
         </span>
@@ -232,7 +233,7 @@ export function FlounderCard({
 }) {
   return (
     <div className="fixed inset-0 z-[220] flex items-center justify-center bg-black/50 px-4 backdrop-blur-sm">
-      <div className="tutorial-in w-full max-w-[400px] rounded-[20px] border-2 border-ink bg-surface p-6 shadow-[0_1px_2px_var(--shadow),0_24px_60px_-12px_var(--shadow)]">
+      <div className="tutorial-in pumma-floating w-full max-w-[400px] rounded-[13px] border border-border bg-surface p-6">
         {/* Borrowed from the loudest man alive, because a four-beat tutorial
             defeating you is exactly the sort of small suffering he means. It
             opens the card on its own now: the gag that used to sit above it
@@ -283,21 +284,28 @@ export function FlounderCard({
  * got this" and then changed their mind shouldn't have to get stuck a second
  * time to be asked again.
  */
-export function QuitButton({ onQuit, mobile = false }: { onQuit: () => void; mobile?: boolean }) {
+export function QuitButton({
+  onQuit,
+  mobile = false,
+}: {
+  onQuit: () => void;
+  mobile?: boolean;
+}) {
+  const props = {
+    onClick: onQuit,
+    "aria-label": "Leave the tour",
+    title: "Leave the tour",
+  };
+  if (mobile) {
+    return <CloseButton {...props} emphasis className="tour-exit fixed z-10" />;
+  }
   return (
     <button
       type="button"
-      onClick={onQuit}
-      aria-label="Leave the tour"
-      title="Leave the tour"
-      className={cn(
-        "z-10 items-center justify-center rounded-full border transition-colors",
-        mobile
-          ? "tour-exit fixed flex h-10 w-10 border-white bg-tasks text-white shadow-lg"
-          : "absolute right-4 top-6 flex h-9 w-9 border-white/20 text-white/50 hover:border-white/50 hover:text-white",
-      )}
+      {...props}
+      className="absolute right-4 top-6 z-10 flex h-9 w-9 items-center justify-center rounded-full border border-white/20 text-white/50 transition-colors hover:border-white/50 hover:text-white"
     >
-      <X className={mobile ? "h-6 w-6" : "h-4 w-4"} />
+      <X className="size-4" />
     </button>
   );
 }

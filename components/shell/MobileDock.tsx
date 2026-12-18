@@ -52,19 +52,19 @@ const DOCK: DockItem[] = [
     href: "/tasks",
     label: "Tasks",
     icon: ListTodo,
-    color: "oklch(0.64 0.18 25)",
+    color: "var(--tasks)",
   },
   {
     href: "/calendar",
     label: "Calendar",
     icon: Calendar,
-    color: "oklch(0.58 0.14 245)",
+    color: "var(--calendar)",
   },
   {
     href: "/notes",
     label: "Notes",
     icon: FileText,
-    color: "oklch(0.7 0.12 70)",
+    color: "var(--notes)",
   },
 ];
 
@@ -73,31 +73,31 @@ const MORE: DockItem[] = [
     href: "/habits",
     label: "Habits",
     icon: CheckCircle2,
-    color: "oklch(0.6 0.13 155)",
+    color: "var(--habits)",
   },
   {
     href: "/goals",
     label: "Goals",
     icon: Target,
-    color: "oklch(0.58 0.17 300)",
+    color: "var(--goals)",
   },
   {
     href: "/projects",
     label: "Projects",
     icon: Folder,
-    color: "oklch(0.58 0.14 245)",
+    color: "var(--projects)",
   },
   {
     href: "/life",
     label: "Life calendar",
     icon: Hourglass,
-    color: "oklch(0.7 0.12 70)",
+    color: "var(--life)",
   },
   {
     href: "/assistant",
     label: "Assistant",
     icon: Sparkles,
-    color: "var(--primary)",
+    color: "var(--assistant)",
   },
 ];
 
@@ -145,7 +145,7 @@ export function MobileDock({ lifeAuto }: { lifeAuto?: LifeAutoConfig }) {
           {/* The "More" bloom: a floating glass panel above the dock — fixed
             height on purpose (it's a menu, not a sheet). */}
           {moreOpen && (
-            <div className="animate-pumma-bloom pointer-events-auto absolute inset-x-3 bottom-[calc(100%+12px)] max-h-[calc(100dvh-140px)] overflow-y-auto rounded-2xl border border-border bg-surface/95 p-3.5 shadow-[0_16px_48px_rgba(0,0,0,0.28)] backdrop-blur-xl">
+            <div className="animate-pumma-bloom pointer-events-auto absolute inset-x-3 bottom-[calc(100%+12px)] max-h-[calc(100dvh-140px)] overflow-y-auto pumma-floating rounded-[13px] border border-border bg-surface p-3.5">
               <p className="animate-pumma-rise mb-1.5 font-mono text-[10px] font-semibold uppercase tracking-widest text-faint2">
                 Spaces
               </p>
@@ -167,9 +167,7 @@ export function MobileDock({ lifeAuto }: { lifeAuto?: LifeAutoConfig }) {
                         ...(active
                           ? {
                               borderColor: item.color,
-                              background: item.color.includes("oklch")
-                                ? item.color.replace(")", " / 0.12)")
-                                : "var(--hover)",
+                              background: `color-mix(in oklab, ${item.color} 12%, transparent)`,
                               color: "var(--ink)",
                             }
                           : {}),
@@ -219,7 +217,7 @@ export function MobileDock({ lifeAuto }: { lifeAuto?: LifeAutoConfig }) {
               <Settings className="h-[18px] w-[18px]" strokeWidth={2} />
             </Link>
           </div>
-          <div className="pointer-events-auto flex items-center gap-0.5 rounded-full border border-border bg-surface/80 px-1.5 py-1.5 shadow-[0_6px_24px_rgba(0,0,0,0.22)] backdrop-blur-md">
+          <div className="pointer-events-auto flex items-center gap-0.5 rounded-full border border-border bg-surface px-1.5 py-1.5 shadow-sm">
             {DOCK.map((item) => {
               const active = item === activeItem;
               const Icon = item.icon;
@@ -240,12 +238,8 @@ export function MobileDock({ lifeAuto }: { lifeAuto?: LifeAutoConfig }) {
                   style={
                     active
                       ? {
-                          color: item.color.includes("oklch")
-                            ? item.color.replace(")", " / 0.95)")
-                            : item.color,
-                          background: item.color.includes("oklch")
-                            ? item.color.replace(")", " / 0.14)")
-                            : "var(--hover)",
+                          color: item.color,
+                          background: `color-mix(in oklab, ${item.color} 14%, transparent)`,
                         }
                       : undefined
                   }
@@ -297,8 +291,8 @@ export function MobileDock({ lifeAuto }: { lifeAuto?: LifeAutoConfig }) {
               setMoreOpen(false);
               window.dispatchEvent(new Event(CAPTURE_SHEET_EVENT));
             }}
-            className="pointer-events-auto group flex h-10 w-10 shrink-0 animate-pumma-pop items-center justify-center rounded-full border-2 border-background text-background shadow-[0_4px_14px_rgba(0,0,0,0.25)] transition-all duration-300 hover:scale-105 active:scale-90"
-            style={{ background: color }}
+            className="pointer-events-auto group flex h-10 w-10 shrink-0 animate-pumma-pop items-center justify-center rounded-full border-2 border-background text-background shadow-sm transition-all duration-300 hover:scale-105 active:scale-90"
+            style={{ background: `color-mix(in oklab, ${color} 85%, var(--ink))` }}
           >
             <Plus
               className="h-[18px] w-[18px] transition-transform duration-200 group-active:rotate-90"

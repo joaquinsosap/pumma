@@ -417,7 +417,7 @@ export function GoalsView({
             </div>
           )}
         </div>
-        <BottomSheet open={!!selectedGoal} onClose={() => setGoalId(null)}>
+        <BottomSheet panelHasClose open={!!selectedGoal} onClose={() => setGoalId(null)}>
           {selectedGoal && !isDesktop && (
             <GoalDetailPanel
               key={selectedGoal.id}

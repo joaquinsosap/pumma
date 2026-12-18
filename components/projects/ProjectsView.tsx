@@ -483,7 +483,7 @@ export function ProjectsView({
                     />
                   )}
                 </div>
-                <BottomSheet open onClose={() => void setTaskId(null)}>
+                <BottomSheet open panelHasClose onClose={() => void setTaskId(null)}>
                   {!isDesktop && (
                     <TaskDetailPanel
                       key={editingTask.id}

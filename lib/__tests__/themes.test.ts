@@ -92,6 +92,13 @@ const PICKABLE = [
 const MATTE = LOOKS.filter((l) => l.finish === "matte");
 
 describe("the looks", () => {
+  it("keeps the red tour exit legible on each matte button face", () => {
+    for (const look of MATTE) {
+      const t = tokens(look.id);
+      expect(contrast(rgb(t["--tasks"]), rgb(t["--face"])), look.id).toBeGreaterThanOrEqual(3);
+    }
+  });
+
   it("gives every matte look its block of colours, and the swatch in the menu shows them", () => {
     for (const look of MATTE) {
       const t = tokens(look.id);

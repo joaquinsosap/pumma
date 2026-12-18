@@ -35,10 +35,10 @@ import { reduceSelection, type SelectionState } from "@/lib/task-selection";
 import { RangeIndicator } from "@/components/ui/range-indicator";
 import { cn } from "@/lib/utils";
 
-const TASK_RED = "oklch(0.64 0.18 25)";
-const HABIT_GREEN = "oklch(0.6 0.13 155)";
-const GOAL_PURPLE = "oklch(0.58 0.17 300)";
-const PROJECT_BLUE = "oklch(0.58 0.14 245)";
+const TASK_RED = "var(--tasks)";
+const HABIT_GREEN = "var(--habits)";
+const GOAL_PURPLE = "var(--goals)";
+const PROJECT_BLUE = "var(--projects)";
 const FINANCE_AMBER = "oklch(0.7 0.12 70)";
 // Borrowed from the real palette so the tour teaches the colours the app
 // actually uses (lib/calendar-colors), rather than a set invented for a demo.
@@ -280,7 +280,7 @@ function LandedIn({
               className="flex h-4 w-4 shrink-0 items-center justify-center rounded-[5px]"
               style={{ background: accent }}
             >
-              <Check className="h-2.5 w-2.5 text-white" strokeWidth={4} />
+              <Check className="h-2.5 w-2.5 text-background" strokeWidth={4} />
             </span>
             {tag && (
               <span
@@ -452,7 +452,7 @@ function LandedMany({
                   }}
                 >
                   {landed && (
-                    <Check className="h-2.5 w-2.5 text-white" strokeWidth={4} />
+                    <Check className="h-2.5 w-2.5 text-background" strokeWidth={4} />
                   )}
                 </span>
                 {/* Day and tag are the two tokens the bar pulled out, shown as
@@ -1296,7 +1296,7 @@ function CaptureKeyBar({
           <button
             type="button"
             onClick={onSubmit ?? (() => onChar(" "))}
-            className="h-9 shrink-0 rounded-lg bg-primary px-3 text-[13px] font-bold text-white"
+            className="h-9 shrink-0 rounded-lg bg-primary px-3 text-[13px] font-bold text-background"
           >
             {onSubmit ? "Done" : "Space"}
           </button>
@@ -1343,7 +1343,7 @@ const TYPES = [
   },
   {
     label: "note",
-    color: "var(--ink)",
+    color: "var(--notes)",
     quip: "note. one too far. shift+Tab back.",
   },
 ];
@@ -2078,7 +2078,7 @@ export function SceneTag({
           className="rounded-[5px] px-2 py-0.5"
           style={{
             color: GOAL_PURPLE,
-            background: "oklch(0.58 0.17 300 / 0.14)",
+            background: "color-mix(in oklab, var(--goals) 14%, transparent)",
           }}
         >
           personal
@@ -2090,7 +2090,7 @@ export function SceneTag({
           className="rounded-[5px] px-2 py-0.5"
           style={{
             color: PROJECT_BLUE,
-            background: "oklch(0.58 0.14 245 / 0.16)",
+            background: "color-mix(in oklab, var(--projects) 16%, transparent)",
           }}
         >
           work
@@ -2374,7 +2374,7 @@ function BulkRow({
         )}
       >
         {picked && (
-          <Check className="h-2.5 w-2.5 text-white" strokeWidth={3.4} />
+          <Check className="h-2.5 w-2.5 text-background" strokeWidth={3.4} />
         )}
       </span>
       {children}
@@ -2382,7 +2382,7 @@ function BulkRow({
         className="order-last shrink-0 rounded-md px-1.5 py-px font-mono text-[10.5px] font-bold transition-colors duration-300"
         style={
           applied && picked
-            ? { color: TASK_RED, background: "oklch(0.64 0.18 25 / 0.14)" }
+            ? { color: TASK_RED, background: "color-mix(in oklab, var(--tasks) 14%, transparent)" }
             : { color: "var(--faint2)", background: "var(--surface2)" }
         }
       >
@@ -3113,7 +3113,7 @@ export function SceneAssistant({
                       className="flex h-3.5 w-3.5 items-center justify-center rounded-[3px]"
                       style={{ background: PROJECT_BLUE }}
                     >
-                      <Check className="h-2 w-2 text-white" strokeWidth={4} />
+                      <Check className="h-2 w-2 text-background" strokeWidth={4} />
                     </span>
                     <span className="min-w-0 flex-1 truncate text-ink">
                       {op.t}
@@ -3179,7 +3179,7 @@ export function SceneLife({ p }: { p: number }) {
               key={i}
               className={cn(
                 "aspect-square rounded-[1px]",
-                isNow && "animate-pulse ring-1 ring-[oklch(0.64_0.18_25)]",
+                isNow && "animate-pulse ring-1 ring-tasks",
               )}
               style={{
                 background: isNow

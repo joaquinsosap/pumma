@@ -1,6 +1,7 @@
 "use client";
 
 import { useCallback, useEffect, useRef, useState, useTransition } from "react";
+import { CloseButton } from "@/components/ui/close-button";
 import { useRouter } from "next/navigation";
 import { Trash2, X } from "@/components/icons";
 import { toast } from "sonner";
@@ -247,14 +248,7 @@ export function GoalDetailPanel({
             Goal details
           </p>
         </div>
-        <button
-          type="button"
-          onClick={onClose}
-          className="flex h-8 w-8 items-center justify-center rounded-lg text-faint hover:bg-hover hover:text-ink"
-          aria-label="Close goal details"
-        >
-          <X className="h-4 w-4" />
-        </button>
+        <CloseButton compact onClick={onClose} aria-label="Close goal details" />
       </div>
 
       <div ref={bodyRef} className="min-h-0 flex-1 overflow-y-auto px-4 py-4">

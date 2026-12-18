@@ -2,7 +2,7 @@
 
 import * as React from "react";
 import * as DialogPrimitive from "@radix-ui/react-dialog";
-import { X } from "@/components/icons";
+import { CloseButton } from "@/components/ui/close-button";
 import { cn } from "@/lib/utils";
 
 const Dialog = DialogPrimitive.Root;
@@ -43,8 +43,8 @@ const DialogContent = React.forwardRef<
       {...props}
     >
       {children}
-      <DialogPrimitive.Close aria-label="Close" className="absolute right-4 top-4 text-faint2 hover:text-ink after:absolute after:-inset-3">
-        <X className="h-4 w-4" />
+      <DialogPrimitive.Close asChild>
+        <CloseButton compact aria-label="Close" className="absolute right-2 top-2" />
       </DialogPrimitive.Close>
     </DialogPrimitive.Content>
   </DialogPortal>

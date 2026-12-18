@@ -9,6 +9,7 @@ import {
   useState,
   useTransition,
 } from "react";
+import { CloseButton } from "@/components/ui/close-button";
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
 import {
   CalendarDays,
@@ -29,11 +30,7 @@ import {
   tokenizeOmniInput,
   type OmniInputToken,
 } from "@/lib/parse";
-import {
-  PROJECT_PLACEHOLDER,
-  capturePlaceholder,
-  getCaptureContext,
-} from "@/lib/capture-context";
+import { getCaptureContext } from "@/lib/capture-context";
 import { createProjectAction } from "@/lib/actions/projects";
 import { PROJECT_TITLE_MAX, projectCreatedLine } from "@/lib/project-created";
 import { createFromOmni, undoCreate } from "@/lib/actions/tasks";
@@ -89,18 +86,27 @@ const TYPES: {
   {
     type: "task",
     label: "Task",
-    color: "oklch(0.64 0.18 25)",
+    color: "var(--tasks)",
     shape: "square",
   },
-  { type: "habit", label: "Habit", color: "oklch(0.6 0.13 155)", shape: "dot" },
+  { type: "habit", label: "Habit", color: "var(--habits)", shape: "dot" },
   {
     type: "goal",
     label: "Goal",
-    color: "oklch(0.58 0.17 300)",
+    color: "var(--goals)",
     shape: "diamond",
   },
-  { type: "note", label: "Note", color: "var(--faint)", shape: "square" },
+  { type: "note", label: "Note", color: "var(--notes)", shape: "square" },
 ];
+
+// Keep the example inside the two-line field on narrow screens. The
+// destination stays in the header while typing, even for a long project name.
+const EXAMPLES: Record<OmniType, string> = {
+  task: "Try “pay rent friday #finance !high”",
+  habit: "Try “read 20 min #health”",
+  goal: "Try “run a half marathon”",
+  note: "Try “Meeting ideas #work”",
+};
 
 const LIFE_META: Record<
   EntityLifeArea,
@@ -108,15 +114,15 @@ const LIFE_META: Record<
 > = {
   work: {
     label: "Work",
-    border: "oklch(0.58 0.14 245)",
-    bg: "oklch(0.58 0.14 245 / 0.14)",
-    text: "oklch(0.44 0.14 245)",
+    border: "var(--projects)",
+    bg: "color-mix(in oklab, var(--projects) 14%, transparent)",
+    text: "color-mix(in oklab, var(--projects) 58%, var(--ink))",
   },
   personal: {
     label: "Personal",
-    border: "oklch(0.58 0.17 300)",
-    bg: "oklch(0.58 0.17 300 / 0.14)",
-    text: "oklch(0.46 0.17 300)",
+    border: "var(--goals)",
+    bg: "color-mix(in oklab, var(--goals) 14%, transparent)",
+    text: "color-mix(in oklab, var(--goals) 58%, var(--ink))",
   },
   both: null,
 };
@@ -573,14 +579,16 @@ export function MobileCapture({
         >
           {/* Header */}
           <div className="flex shrink-0 items-center justify-between px-4 pb-1">
-            <span className="font-mono text-[11px] font-semibold uppercase tracking-widest text-faint">
+            <span className="min-w-0 truncate pr-2 font-mono text-[11px] font-semibold uppercase tracking-widest text-faint">
               {mode !== "capture"
                 ? "Assistant"
                 : makingProject
                   ? "New project"
-                  : "Capture"}
+                  : type === capture.type && capture.hint
+                    ? `Capture · ${capture.hint}`
+                    : "Capture"}
             </span>
-            <div className="flex items-center gap-2">
+            <div className="flex shrink-0 items-center gap-2">
               {mode === "capture" && lifeTint && (
                 <span
                   className="rounded-lg border px-2.5 py-1 font-mono text-[12px] font-semibold"
@@ -593,14 +601,7 @@ export function MobileCapture({
                   → {lifeTint.label}
                 </span>
               )}
-              <button
-                type="button"
-                onClick={close}
-                aria-label="Close capture"
-                className="flex h-10 w-10 items-center justify-center rounded-full border border-border bg-surface text-ink"
-              >
-                <X className="h-4.5 w-4.5" />
-              </button>
+              <CloseButton onClick={close} aria-label="Close capture" />
             </div>
           </div>
 
@@ -631,12 +632,19 @@ export function MobileCapture({
                   }
                 }}
                 rows={2}
-                placeholder={
-                  mode !== "capture"
-                    ? "Ask about your data, or describe what to build…"
+                aria-label={
+                  mode === "assistant"
+                    ? "Ask the assistant"
                     : makingProject
-                      ? PROJECT_PLACEHOLDER
-                      : capturePlaceholder(capture, type)
+                      ? "Project name"
+                      : `New ${type}`
+                }
+                placeholder={
+                  mode === "assistant"
+                    ? "Ask a question or describe a plan…"
+                    : makingProject
+                      ? "Try “Website redesign”"
+                      : EXAMPLES[type]
                 }
                 // Its own text is clear: the coloured copy laid over it is what shows.
                 className="block w-full resize-none rounded-2xl border-2 border-ink bg-surface px-4 py-3.5 text-[17px] font-medium leading-snug text-transparent caret-ink outline-none [-webkit-text-fill-color:transparent] placeholder:text-faint placeholder:[-webkit-text-fill-color:var(--faint)]"
@@ -871,18 +879,16 @@ export function MobileCapture({
                           setType(t.type);
                         }}
                         className={cn(
-                          "flex flex-col items-center gap-1.5 rounded-2xl border py-3 text-[13px] transition-all",
+                          "flex flex-col items-center gap-1.5 rounded-[7px] border py-3 text-[13px] transition-all",
                           active
-                            ? "border-2 font-bold shadow-[2px_2px_0_var(--shadow)]"
+                            ? "font-bold"
                             : "border-border bg-surface font-medium text-muted",
                         )}
                         style={
                           active
                             ? {
                                 borderColor: t.color,
-                                background: t.color.includes("oklch")
-                                  ? t.color.replace(")", " / 0.14)")
-                                  : "var(--hover)",
+                                background: `color-mix(in oklab, ${t.color} 14%, transparent)`,
                               }
                             : undefined
                         }
