@@ -1,4 +1,8 @@
-import { loadAgendaPageData } from "@/lib/page-data";
+import { OpenDaily } from "@/components/daily/OpenDaily";
+import { dailyCookie } from "@/lib/daily-cookie";
+import { showEdition } from "@/lib/daily";
+import { tutorialDisabled } from "@/lib/tutorial";
+import { loadAgendaPageData, loadPageData } from "@/lib/page-data";
 import { Topbar } from "@/components/shell/Topbar";
 import { AgendaPanel } from "@/components/home/AgendaPanel";
 import { HomeTasksProjects } from "@/components/home/HomeTasksProjects";
@@ -10,8 +14,18 @@ type Props = {
 };
 
 export default async function HomePage({ searchParams }: Props) {
+  // The edition opens in its own route, so a save cannot close it.
+  // Share Home's cached base read but skip a second set of meeting queries.
+  const [base, { last }] = await Promise.all([
+    loadPageData(searchParams),
+    dailyCookie(),
+  ]);
+  const { lifeView } = base;
+  const ready = tutorialDisabled() || !!base.settings?.tutorialSeenAt;
+  if (showEdition(base.today, last, await searchParams, ready)) {
+    return <OpenDaily life={lifeView} />;
+  }
   const data = await loadAgendaPageData(searchParams);
-  const { lifeView } = data;
   const weekStart = data.settings?.weekStart ?? "mon";
 
   return (

@@ -16,6 +16,7 @@ import {
   LifeCalendarTile,
   AssistantTile,
   Settings,
+  Newspaper,
   PanelLeftClose,
   PanelLeftOpen,
 } from "@/components/icons";
@@ -91,6 +92,13 @@ const nav = [
     href: "/life",
     label: "Life calendar",
     icon: LifeCalendarTile,
+    color: "text-primary",
+    countKey: null,
+  },
+  {
+    href: "/daily",
+    label: "The Daily",
+    icon: Newspaper,
     color: "text-primary",
     countKey: null,
   },

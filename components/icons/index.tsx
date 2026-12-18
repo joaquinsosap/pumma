@@ -45,6 +45,7 @@ export {
   HomeTile,
   TasksTile,
   NotesTile,
+  Newspaper,
   HabitsTile,
   GoalsTile,
   ProjectsTile,

@@ -1,0 +1,307 @@
+.daily-page {
+  container-type: inline-size;
+  font-size: 14px;
+  color: var(--ink);
+  padding-inline: 2px;
+  overflow-wrap: anywhere;
+}
+.paper-mast {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  margin: 0 0 16px;
+  padding: 12px 0 14px;
+  border-block: 2px solid var(--ink);
+}
+.paper-mast h1,
+.paper-section h2 {
+  font-family: Georgia, "Times New Roman", serif;
+  color: var(--ink);
+  font-weight: 700;
+  line-height: 1.06;
+}
+.paper-mast h1 {
+  font-size: clamp(36px, 6cqw, 56px);
+  letter-spacing: -0.06em;
+  margin: 2px 0 0;
+}
+.paper-section h2 {
+  font-size: 23px;
+  letter-spacing: -0.035em;
+  margin: 4px 0 11px;
+}
+.paper-label {
+  font-family: var(--font-mono);
+  font-size: 11px;
+  line-height: 1.4;
+  letter-spacing: 0.055em;
+  text-transform: uppercase;
+  font-weight: 600;
+}
+.paper-grid {
+  display: grid;
+  align-items: start;
+  gap: 16px;
+  grid-template-columns: minmax(0, 1fr);
+}
+.paper-grid > div {
+  display: grid;
+  min-width: 0;
+  gap: 16px;
+  grid-template-columns: minmax(0, 1fr);
+}
+.paper-section {
+  padding: 14px 18px;
+  border: 1px solid var(--rim, var(--border));
+  border-radius: 13px;
+  background: var(--surface);
+  min-width: 0;
+}
+.paper-row {
+  display: flex;
+  gap: 10px;
+  align-items: center;
+  min-height: 43px;
+  border-top: 1px solid var(--row-divider);
+  padding: 4px 0;
+  line-height: 1.35;
+  transition:
+    color 0.2s,
+    background-color 0.2s;
+}
+.paper-row > * {
+  min-width: 0;
+}
+.paper-row > a,
+.paper-row > span {
+  transition: color 0.23s;
+}
+a.paper-row:hover {
+  color: var(--primary);
+}
+.paper-link,
+.paper-move {
+  font-weight: 600;
+  font-size: 13px;
+  color: var(--primary);
+  flex-shrink: 0;
+  transition:
+    color 0.2s,
+    background 0.2s;
+}
+.paper-link:hover {
+  text-decoration: underline;
+}
+.paper-move {
+  border-radius: 7px;
+  padding: 8px 10px;
+  background: color-mix(in oklab, var(--primary) 10%, transparent);
+}
+.paper-move:hover {
+  background: color-mix(in oklab, var(--primary) 18%, transparent);
+}
+.paper-form {
+  display: flex;
+  gap: 6px;
+  align-items: center;
+  padding: 5px 5px 5px 12px;
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  margin: 3px 0 14px;
+  background: var(--surface2);
+  transition:
+    box-shadow 0.22s,
+    border-color 0.22s;
+}
+.paper-form:focus-within {
+  border-color: var(--primary);
+  box-shadow: 0 0 0 3px color-mix(in oklab, var(--primary) 15%, transparent);
+}
+.paper-form input {
+  min-width: 0;
+  outline: 0;
+  background: none;
+}
+.paper-form input[type="text"] {
+  flex: 1;
+  font-size: 16px;
+  line-height: 36px;
+  width: 100%;
+}
+.paper-form input[type="time"] {
+  font-size: 12px;
+  width: 93px;
+  color: var(--muted);
+  padding: 0 2px;
+}
+.paper-form button {
+  display: grid;
+  place-items: center;
+  border-radius: 7px;
+  height: 36px;
+  width: 36px;
+  flex: none;
+  transition:
+    opacity 0.2s,
+    scale 0.2s;
+}
+.paper-form button:disabled {
+  opacity: 0.55;
+}
+.paper-form button:active {
+  scale: 0.93;
+}
+.paper-check {
+  margin: -3px -5px -3px -8px;
+  display: grid;
+  place-items: center;
+  width: 36px;
+  height: 40px;
+  flex-shrink: 0;
+}
+.paper-check > span {
+  display: grid;
+  place-items: center;
+  height: 20px;
+  width: 20px;
+  border-radius: 6px;
+  border: 1px solid var(--faint);
+  color: var(--on-primary);
+  transition:
+    background 0.2s,
+    border-color 0.2s,
+    scale 0.22s var(--motion-ease);
+}
+.paper-check:active > span {
+  scale: 0.85;
+}
+.paper-check[aria-pressed="true"] > span {
+  background: var(--habits);
+  border-color: var(--habits);
+}
+.paper-more {
+  display: grid;
+  grid-template-rows: 0fr;
+  opacity: 0;
+  transition:
+    grid-template-rows 0.36s var(--motion-ease),
+    opacity 0.27s;
+}
+.paper-more[data-expanded="true"] {
+  grid-template-rows: 1fr;
+  opacity: 1;
+}
+.paper-bar {
+  transform-origin: bottom;
+  animation: paperGrow 0.55s var(--motion-ease);
+  transition: height 0.36s var(--motion-ease);
+}
+@keyframes paperGrow {
+  from {
+    transform: scaleY(0.12);
+  }
+}
+.paper-arrival {
+  animation: pummaView 0.32s var(--motion-ease);
+}
+@container (min-width: 660px) {
+  .paper-grid {
+    grid-template-columns: minmax(0, 1.2fr) minmax(0, 1fr);
+  }
+  .paper-review {
+    grid-column: 1/-1;
+    grid-template-columns: repeat(2, minmax(0, 1fr)) !important;
+    align-items: start;
+  }
+}
+@container (min-width: 930px) {
+  .paper-grid {
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1.5fr) minmax(0, 1fr);
+  }
+  .paper-review {
+    grid-column: 1;
+    grid-row: 1;
+    grid-template-columns: minmax(0, 1fr) !important;
+  }
+  .paper-plan {
+    grid-column: 2;
+    grid-row: 1;
+  }
+  .paper-now {
+    grid-column: 3;
+    grid-row: 1;
+  }
+}
+@container (max-width: 440px) {
+  .paper-grid,
+  .paper-grid > div {
+    gap: 10px;
+  }
+  .paper-mast {
+    padding: 7px 0;
+    margin-bottom: 10px;
+  }
+  .paper-mast .paper-label {
+    font-size: 9px;
+  }
+  .paper-section {
+    padding: 10px 12px;
+  }
+  .paper-section h2 {
+    font-size: 21px;
+  }
+  .paper-form {
+    flex-wrap: wrap;
+    gap: 2px;
+    padding: 4px 6px 4px 9px;
+  }
+  .paper-form input[type="time"] {
+    width: 82px;
+  }
+}
+@container (max-width: 358px) {
+  .paper-form input[type="text"] {
+    flex-basis: 100%;
+  }
+  .paper-form input[type="time"] {
+    width: 112px;
+    margin-right: auto;
+  }
+}
+.paper-index {
+  display: none;
+}
+.paper-plan {
+  position: relative;
+}
+.paper-plan .paper-label {
+  flex-shrink: 0;
+}
+@container (max-width: 929px) {
+  .paper-index {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    margin: -7px 0 5px;
+    font-size: 13px;
+    color: var(--muted);
+    font-weight: 500;
+  }
+  .paper-index button {
+    min-height: 38px;
+    transition: color 0.2s;
+  }
+  .paper-index button:hover,
+  .paper-index b {
+    color: var(--primary);
+  }
+  .paper-index b {
+    font-weight: 600;
+  }
+}
+@container (max-width: 340px) {
+  .paper-index {
+    font-size: 12px;
+  }
+}

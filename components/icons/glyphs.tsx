@@ -230,3 +230,10 @@ export const SearchGlyph = (p: IconProps) => <Glyph d={SEARCH} {...p} />;
 export const TrashGlyph = (p: IconProps) => <Glyph d={TRASH} {...p} />;
 export const PencilGlyph = (p: IconProps) => <Glyph d={PENCIL} {...p} />;
 export const PlayGlyph = (p: IconProps) => <Glyph d={PLAY} {...p} />;
+
+export const Newspaper = (p: IconProps) => (
+  <Glyph
+    d="M2 3h17v15a1 1 0 0 0 2 0V7h2v11a3 3 0 0 1-3 3H5a3 3 0 0 1-3-3ZM5 6v2h11V6ZM5 10v5h5v-5ZM12 10v2h4v-2ZM12 13.5v1.5h4v-1.5ZM5 17v1.5h11V17Z"
+    {...p}
+  />
+);

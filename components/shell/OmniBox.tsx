@@ -267,7 +267,7 @@ export function OmniBox({
   useEffect(() => {
     const onKeyDown = (e: KeyboardEvent) => {
       // The tour owns the keyboard while it's up (see lib/tutorial-lock).
-      if (isTutorialActive()) return;
+      if (isTutorialActive() || omniRef.current?.hidden) return;
       if (e.defaultPrevented || e.isComposing) return;
       if (e.metaKey || e.ctrlKey || e.altKey) return;
       if (e.key.length !== 1) return;
@@ -335,7 +335,7 @@ export function OmniBox({
   // against the chips: what was written is the more deliberate of the two.
   useEffect(() => {
     const onAsk = (e: Event) => {
-      if (isTutorialActive()) return;
+      if (isTutorialActive() || omniRef.current?.hidden) return;
       const detail = (e as CustomEvent).detail as
         | { type?: OmniType; project?: boolean }
         | undefined;
@@ -394,7 +394,7 @@ export function OmniBox({
   useEffect(() => {
     const onKeyDown = (e: KeyboardEvent) => {
       // The tour owns the keyboard while it's up (see lib/tutorial-lock).
-      if (isTutorialActive()) return;
+      if (isTutorialActive() || omniRef.current?.hidden) return;
       if (e.key !== "Tab") {
         // Any other key ends a hold: with Cmd down the app switcher eats Tab's key-up.
         if (e.key !== "Shift" && hold.down()) hold.release();
@@ -580,7 +580,7 @@ export function OmniBox({
 
     const onKeyDown = (e: KeyboardEvent) => {
       // The tour owns the keyboard while it's up (see lib/tutorial-lock).
-      if (isTutorialActive()) return;
+      if (isTutorialActive() || omniRef.current?.hidden) return;
       if (e.key !== "Escape" || e.defaultPrevented) return;
       const root = omniRef.current;
       if (!root) return;
@@ -812,6 +812,7 @@ export function OmniBox({
   return (
     <div
       ref={omniRef}
+      hidden={pathname === "/daily"}
       className="omni-box group mb-3 shrink-0 rounded-[14px] border-2 border-ink bg-surface p-[10px_12px] transition-colors lg:mb-[18px] lg:p-[13px_16px]"
       style={
         {

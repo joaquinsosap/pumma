@@ -16,6 +16,7 @@ import {
   MoreHorizontal,
   Plus,
   Settings,
+  Newspaper,
   Sparkles,
   Target,
 } from "@/components/icons";
@@ -100,6 +101,12 @@ const MORE: DockItem[] = [
     label: "Assistant",
     icon: Sparkles,
     color: "var(--assistant)",
+  },
+  {
+    href: "/daily",
+    label: "The Daily",
+    icon: Newspaper,
+    color: "var(--primary)",
   },
 ];
 

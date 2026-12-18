@@ -2491,3 +2491,5 @@ svg.text-primary > path[fill="#fff"] {
 @media (prefers-reduced-motion: reduce) {
   .nav-pending { animation: none; }
 }
+
+.app-shell:has(.daily-opening) .omni-box { display: none; }
