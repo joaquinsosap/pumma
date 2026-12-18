@@ -1,4 +1,6 @@
 "use client";
+
+import { useContentMotion } from "@/components/ui/use-content-motion";
 import { DeleteButton } from "@/components/ui/delete-button";
 import { ALL_DAY_LABEL, isLinked, type AgendaEntry } from "@/lib/linked-agenda";
 import { Link2 } from "@/components/icons";
@@ -114,6 +116,8 @@ export function CalendarView({
       ),
     [agenda, bodies],
   );
+  const monthMotion = useContentMotion(String(offset));
+  const dayMotion = useContentMotion(selected);
   const { label: monthLabel, days } = calendarMonth(td, offset);
   const cells = days.map(({ ds, day, inM }) => {
     const dts = sortCalendarDayTasks(
@@ -229,7 +233,7 @@ export function CalendarView({
               </div>
             ))}
           </div>
-          <div className="grid grid-cols-7 gap-[5px] px-4 pb-4 max-lg:shrink-0 max-lg:auto-rows-[42px] max-lg:gap-1 max-lg:px-3 max-lg:pb-3 lg:flex-1 lg:grid-rows-6">
+          <div ref={monthMotion} className="grid grid-cols-7 gap-[5px] px-4 pb-4 max-lg:shrink-0 max-lg:auto-rows-[42px] max-lg:gap-1 max-lg:px-3 max-lg:pb-3 lg:flex-1 lg:grid-rows-6">
             {cells.map((c) => (
               <div
                 key={c.ds}
@@ -409,7 +413,7 @@ export function CalendarView({
               linkOffered={calendarLinkOffered}
               />
           </div>
-          <div className="flex flex-1 flex-col gap-1 overflow-y-auto px-[18px] py-3.5 max-md:overflow-visible">
+          <div ref={dayMotion} className="flex flex-1 flex-col gap-1 overflow-y-auto px-[18px] py-3.5 max-md:overflow-visible">
             {meetingsFor(selected).length > 0 && (
               <div className="mb-2 flex flex-col gap-0.5">
                 {meetingsFor(selected).map((m) => (

@@ -1,5 +1,7 @@
 "use client";
 
+import { useContentMotion } from "@/components/ui/use-content-motion";
+
 import { useEffect, useMemo, useRef, useState, useTransition } from "react";
 import { useSearchParams } from "next/navigation";
 import { Pencil } from "@/components/icons";
@@ -195,6 +197,7 @@ export function ProjectsView({
     lastPinned.current = selected.id;
     void setProjectId(selected.id);
   }, [selected, searchParams, setProjectId]);
+  const boardMotion = useContentMotion(selected?.id ?? "");
   const spTasks = tasks.filter((t) => t.projectId === selected?.id);
   const [railHost, setRailHost] = useState<HTMLDivElement | null>(null);
   const isDesktop = useIsDesktop();
@@ -407,7 +410,7 @@ export function ProjectsView({
                 <span className="min-w-0 flex-1" />
                 {isDesktop && boardActions}
               </div>
-              <div className="min-h-0 flex-1 overflow-hidden p-3 max-lg:p-1.5">
+              <div ref={boardMotion} className="min-h-0 flex-1 overflow-hidden p-3 max-lg:p-1.5">
                 <KanbanBoard
                   rail={
                     <ProjectRail

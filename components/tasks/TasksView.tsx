@@ -1,10 +1,11 @@
 "use client";
 
+import { useContentMotion } from "@/components/ui/use-content-motion";
+
 import {
   useCallback,
   useEffect,
   useMemo,
-  useRef,
   useState,
   useTransition,
 } from "react";
@@ -197,7 +198,7 @@ export function TasksView({
     "due",
     parseAsFilterLiteral(TASK_DUE_FILTERS).withDefault([]),
   );
-  const listRef = useRef<HTMLDivElement>(null);
+  const listRef = useContentMotion(`${tab}:${group}:${projectFilter}`);
   const [, startTransition] = useTransition();
   const { setDragActive } = useTagMenu();
   const timeZone = useTimezone();

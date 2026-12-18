@@ -1,4 +1,6 @@
 "use client";
+
+import { useContentMotion } from "@/components/ui/use-content-motion";
 import { DeleteButton } from "@/components/ui/delete-button";
 
 import Link from "next/link";
@@ -150,6 +152,7 @@ export function AgendaPanel({
   // Mirrored events arrive without their invite body. Put the bodies we have
   // back on the entries here, so everything below carries on reading m.notes
   // and none of it needs to know the field is loaded separately.
+  const content = useContentMotion(selectedDay);
   const bodies = useMeetingBodies(meetingBodies, selectedDay);
   const withBodies = useMemo(
     () =>
@@ -258,7 +261,7 @@ export function AgendaPanel({
           })}
         </div>
       </div>
-      <div className="flex flex-1 flex-col lg:overflow-y-auto px-4 pb-3.5 max-lg:pb-0">
+      <div ref={content} className="flex flex-1 flex-col lg:overflow-y-auto px-4 pb-3.5 max-lg:pb-0">
         <div className="mb-2.5 hidden items-center gap-2 lg:flex">
           <Link
             href={calendarHref}
