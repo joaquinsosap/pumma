@@ -8,9 +8,6 @@ import {
 
 /**
  * Home: agenda | tasks over projects | habits over goals over the streak card.
- *
- * This is also the fallback any route without its own `loading.tsx` gets, but
- * every route the sidebar can reach has one — see the files beside this.
  */
 export default function HomeLoading() {
   return (

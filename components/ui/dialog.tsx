@@ -16,7 +16,7 @@ const DialogOverlay = React.forwardRef<
 >(({ className, ...props }, ref) => (
   <DialogPrimitive.Overlay
     ref={ref}
-    className={cn("fixed inset-0 z-[80] bg-black/40", className)}
+    className={cn("dialog-veil fixed inset-0 z-[80] bg-black/40", className)}
     {...props}
   />
 ));
@@ -37,7 +37,7 @@ const DialogContent = React.forwardRef<
         // a dialog. Every dialog in the app shares this base, so every one of
         // them had it. calc keeps the gutter fixed at any width while max-w
         // still caps it on a desktop.
-        "pumma-floating fixed left-1/2 top-1/2 z-[80] max-h-[calc(100dvh-2rem)] overflow-y-auto overscroll-contain w-[calc(100%-1.75rem)] max-w-md -translate-x-1/2 -translate-y-1/2 rounded-[13px] border border-border bg-surface p-6 shadow-lg",
+        "dialog-panel pumma-floating fixed left-1/2 top-1/2 z-[80] max-h-[calc(100dvh-2rem)] overflow-y-auto overscroll-contain w-[calc(100%-1.75rem)] max-w-md -translate-x-1/2 -translate-y-1/2 rounded-[13px] border border-border bg-surface p-6 shadow-lg",
         className,
       )}
       {...props}

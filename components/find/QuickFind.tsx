@@ -1,5 +1,6 @@
 "use client";
 
+import { usePresence } from "@/components/ui/use-presence";
 import { useVisualViewport } from "@/lib/use-visual-viewport";
 
 import {
@@ -191,6 +192,7 @@ export function QuickFindProvider({
 }: Data & { children: ReactNode }) {
   const pathname = usePathname();
   const [open, setOpen] = useState(false);
+  const showPanel = usePresence(open);
   const [scope, setScope] = useState<FindScope>("all");
   const [query, setQuery] = useState("");
   const openRef = useRef(false);
@@ -245,7 +247,7 @@ export function QuickFindProvider({
     <QuickFindContext.Provider value={api}>
       {children}
       <DialogPrimitive.Root open={open} onOpenChange={setOpen}>
-        {open && (
+        {showPanel && (
           <QuickFindPanel
             data={data}
             scope={scope}

@@ -1,7 +1,7 @@
 import { cn } from "@/lib/utils";
 
 /**
- * The pieces each route's `loading.tsx` is drawn from.
+ * The pieces each route's placeholder is drawn from.
  *
  * There used to be one skeleton for the whole app — four grey rectangles in a
  * two-by-two grid, shown whether you were opening the calendar, the life grid
@@ -97,9 +97,6 @@ export function SkeletonPage({
   children: React.ReactNode;
 }) {
   return (
-    // Two layers on purpose: the outer one holds the skeleton back for a beat
-    // (see .skeleton-hold), the inner one does the pulsing. One element cannot
-    // run both animations without one overwriting the other.
     <div className="skeleton-hold flex min-h-0 flex-1 flex-col">
       <div className="flex min-h-0 flex-1 animate-pulse flex-col">
         <div className="mb-3 flex shrink-0 flex-col gap-2 sm:mb-4 sm:flex-row sm:items-end sm:justify-between sm:gap-0">

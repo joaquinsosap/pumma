@@ -1,5 +1,7 @@
 "use client";
 
+import { NavigationPending } from "@/components/shell/NavigationPending";
+import { usePresence } from "@/components/ui/use-presence";
 import { useEffect, useState } from "react";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
@@ -121,6 +123,7 @@ export function MobileDock({ lifeAuto }: { lifeAuto?: LifeAutoConfig }) {
     };
   }, []);
 
+  const showMore = usePresence(moreOpen);
   const activeItem =
     DOCK.find((d) =>
       d.href === "/" ? pathname === "/" : pathname.startsWith(d.href),
@@ -132,9 +135,10 @@ export function MobileDock({ lifeAuto }: { lifeAuto?: LifeAutoConfig }) {
 
   return (
     <>
-      {moreOpen && (
+      {showMore && (
         <button
           type="button"
+          inert={!moreOpen} data-leaving={!moreOpen}
           aria-label="Close menu"
           onClick={() => setMoreOpen(false)}
           className="animate-pumma-fade fixed inset-0 z-[39] bg-black/25 lg:hidden"
@@ -144,8 +148,8 @@ export function MobileDock({ lifeAuto }: { lifeAuto?: LifeAutoConfig }) {
         <div className="relative flex w-full max-w-[416px] items-center justify-between">
           {/* The "More" bloom: a floating glass panel above the dock — fixed
             height on purpose (it's a menu, not a sheet). */}
-          {moreOpen && (
-            <div className="animate-pumma-bloom pointer-events-auto absolute inset-x-3 bottom-[calc(100%+12px)] max-h-[calc(100dvh-140px)] overflow-y-auto pumma-floating rounded-[13px] border border-border bg-surface p-3.5">
+          {showMore && (
+            <div inert={!moreOpen} data-leaving={!moreOpen} className="animate-pumma-bloom pointer-events-auto absolute inset-x-3 bottom-[calc(100%+12px)] max-h-[calc(100dvh-140px)] overflow-y-auto pumma-floating rounded-[13px] border border-border bg-surface p-3.5">
               <p className="animate-pumma-rise mb-1.5 font-mono text-[10px] font-semibold uppercase tracking-widest text-faint2">
                 Spaces
               </p>
@@ -229,7 +233,7 @@ export function MobileDock({ lifeAuto }: { lifeAuto?: LifeAutoConfig }) {
                   aria-label={item.label}
                   aria-current={active ? "page" : undefined}
                   className={cn(
-                    "flex items-center gap-1.5 rounded-full transition-all duration-200",
+                    "relative flex items-center gap-1.5 rounded-full transition-all duration-200",
                     active
                       ? "px-3.5 py-2.5 max-[400px]:px-2"
                       : "p-2.5 text-muted",
@@ -244,6 +248,7 @@ export function MobileDock({ lifeAuto }: { lifeAuto?: LifeAutoConfig }) {
                       : undefined
                   }
                 >
+                  <NavigationPending />
                   <Icon
                     className={cn(
                       "shrink-0 transition-transform duration-200",
@@ -284,14 +289,13 @@ export function MobileDock({ lifeAuto }: { lifeAuto?: LifeAutoConfig }) {
           </div>
           {/* Capture in the current section */}
           <button
-            key={color}
             type="button"
             aria-label="Capture"
             onClick={() => {
               setMoreOpen(false);
               window.dispatchEvent(new Event(CAPTURE_SHEET_EVENT));
             }}
-            className="pointer-events-auto group flex h-10 w-10 shrink-0 animate-pumma-pop items-center justify-center rounded-full border-2 border-background text-background shadow-sm transition-all duration-300 hover:scale-105 active:scale-90"
+            className="pointer-events-auto group flex h-10 w-10 shrink-0 items-center justify-center rounded-full border-2 border-background text-background shadow-sm transition-all duration-300 hover:scale-105 active:scale-90"
             style={{ background: `color-mix(in oklab, ${color} 85%, var(--ink))` }}
           >
             <Plus

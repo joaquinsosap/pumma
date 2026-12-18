@@ -1,5 +1,7 @@
 "use client";
 
+import { NavigationPending } from "@/components/shell/NavigationPending";
+import { usePresence } from "@/components/ui/use-presence";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { useEffect, useRef, useState, type RefObject } from "react";
@@ -172,6 +174,7 @@ export function Sidebar({
     return () => window.removeEventListener("keydown", onKey);
   }, [open]);
 
+  const showMenu = usePresence(open);
   return (
     <>
       <SidebarRail
@@ -183,8 +186,10 @@ export function Sidebar({
         openButton={openButton}
         onOpenMenu={() => setOpenOn(pathname)}
       />
-      {open && (
+      {showMenu && (
         <div
+          data-leaving={!open}
+          inert={!open}
           aria-hidden
           onClick={() => setOpenOn(null)}
           className="animate-pumma-fade fixed inset-0 z-[59] bg-black/25 xl:hidden"
@@ -192,6 +197,7 @@ export function Sidebar({
       )}
       <aside
         ref={asideRef}
+        data-leaving={showMenu && !open}
         // Over the page it is a dialog: the capture bar leaves Tab alone inside one.
         role={open ? "dialog" : undefined}
         aria-modal={open ? true : undefined}
@@ -206,7 +212,7 @@ export function Sidebar({
         }
         className={cn(
           "h-full min-h-0 w-[236px] shrink-0 flex-col border-r border-border bg-surface2 px-3 py-4 xl:flex",
-          open
+          showMenu
             ? "flex animate-menu-slide max-xl:fixed max-xl:inset-y-0 max-xl:left-0 max-xl:z-[60] max-xl:bg-[var(--floating)] max-xl:shadow-[0_18px_60px_rgba(0,0,0,0.28)]"
             : "hidden",
         )}
@@ -264,10 +270,11 @@ export function Sidebar({
                   key={item.href}
                   href={hrefWithAppParams(item.href, life)}
                   className={cn(
-                    "group flex items-center gap-[11px] rounded-lg px-2.5 py-2 text-[13.5px] text-muted transition-all duration-150 hover:translate-x-[2px] hover:bg-hover",
+                    "group relative flex items-center gap-[11px] rounded-lg px-2.5 py-2 text-[13.5px] text-muted transition-all duration-150 hover:translate-x-[2px] hover:bg-hover",
                     active && "bg-surface font-semibold text-ink shadow-sm",
                   )}
                 >
+                  <NavigationPending />
                   <Icon
                     className={cn(
                       "h-[17px] w-[17px] transition-transform duration-150 group-hover:scale-110",
@@ -403,6 +410,7 @@ function SidebarRail({
                 active && "bg-surface shadow-sm",
               )}
             >
+              <NavigationPending />
               <Icon
                 className={cn(
                   "h-[18px] w-[18px] transition-transform duration-150 group-hover:scale-110",

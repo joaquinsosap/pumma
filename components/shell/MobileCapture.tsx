@@ -1,5 +1,6 @@
 "use client";
 
+import { usePresence } from "@/components/ui/use-presence";
 import {
   useCallback,
   useEffect,
@@ -197,6 +198,7 @@ export function MobileCapture({
   const nudge = useNudgeOffer();
 
   const [open, setOpen] = useState(false);
+  const showCapture = usePresence(open);
   const [mode, setMode] = useState<Mode>("capture");
   const [type, setType] = useState<OmniType>(defaultType);
   // Set only by a New project button: the sheet does not offer a project by itself.
@@ -572,9 +574,11 @@ export function MobileCapture({
 
   return (
     <div className="lg:hidden">
-      {open && (
+      {showCapture && (
         <div
-          className="pumma-floating fixed inset-0 z-[70] flex flex-col bg-background"
+          inert={!open}
+          data-leaving={!open}
+          className="capture-layer pumma-floating fixed inset-0 z-[70] flex flex-col bg-background"
           style={{ paddingTop: "calc(0.5rem + env(safe-area-inset-top))" }}
         >
           {/* Header */}

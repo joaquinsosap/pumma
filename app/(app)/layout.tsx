@@ -27,6 +27,7 @@ import { resolveLifeView } from "@/lib/life-view-server";
 import { getSessionUserId, isAuthEnabled } from "@/lib/auth/session";
 import { jiraStatusMap } from "@/lib/jira/connection-server";
 import { requireAccess } from "@/lib/auth/session";
+import { PagePlaceholder } from "@/components/shell/PagePlaceholder";
 import { Suspense } from "react";
 import type { Note, Task } from "@/lib/schemas";
 
@@ -161,7 +162,7 @@ async function AppShell({ children }: { children: React.ReactNode }) {
                   dateOrder={data.settings?.dateOrder}
                 />
                 <div className="app-page flex min-h-0 flex-1 flex-col overflow-hidden">
-                  {children}
+                  <Suspense fallback={<PagePlaceholder />}>{children}</Suspense>
                 </div>
                 <MobileDock lifeAuto={lifeAuto} />
                 {/* Always mounted; it decides for itself whether to appear.

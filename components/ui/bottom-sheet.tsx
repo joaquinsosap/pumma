@@ -1,6 +1,7 @@
 "use client";
 
-import { useEffect, useRef, useState, type ReactNode } from "react";
+import { usePresence } from "@/components/ui/use-presence";
+import { useLayoutEffect, useEffect, useRef, useState, type ReactNode } from "react";
 import { CloseButton } from "@/components/ui/close-button";
 import { createPortal } from "react-dom";
 import { useIsDesktop } from "@/lib/use-media-query";
@@ -136,7 +137,14 @@ export function BottomSheet({
     setSnap(h > (peekPx() + fullPx()) / 2 ? "full" : "peek");
   };
 
-  if (!open || isDesktop || !mounted) return null;
+  const visible = usePresence(open && !isDesktop);
+  const lastPanel = useRef<ReactNode>(null);
+  useLayoutEffect(() => {
+    if (open && !isDesktop) lastPanel.current = children;
+    else if (!visible) lastPanel.current = null;
+  }, [children, open, visible, isDesktop]);
+
+  if (!visible || isDesktop || !mounted) return null;
 
   // Portalled to <body>, not rendered where it is used.
   //
@@ -154,7 +162,7 @@ export function BottomSheet({
   // once and stops the sheet depending on layout decisions made three
   // components away.
   return createPortal(
-    <div className="fixed inset-0 z-[60]">
+    <div inert={!open} data-leaving={!open} className="sheet-layer fixed inset-0 z-[60]">
       <button
         type="button"
         aria-label="Close"
@@ -219,7 +227,7 @@ export function BottomSheet({
             snap === "full" ? "overflow-y-auto" : "overflow-hidden",
           )}
         >
-          {children}
+          {open ? children : lastPanel.current}
         </div>
       </div>
     </div>,
