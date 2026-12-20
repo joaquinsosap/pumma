@@ -221,13 +221,13 @@ const loadShellDataForView = cache(async (lifeView: LifeView) => {
 
 const loadAppDataForView = cache(async (lifeView: LifeView) => {
   const userId = await requireUserId();
-  const core = await fetchCoreCollections(userId);
-  const allHabitEntries = core.allHabitEntries;
-  const timezone = await resolveTimezoneFromSettings(core.settings);
-
-  const shell = shellFromCore(core, lifeView, timezone);
-  const { tasks, habits, goals } = shell;
-  const goalsWithProgress = withLiveGoals(core, goals);
+  // Reuse the filtered, sorted collections and goal rollups from the layout.
+  const [shell, core] = await Promise.all([
+    loadShellDataForView(lifeView),
+    fetchCoreCollections(userId),
+  ]);
+  const { tasks, habits, timezone } = shell;
+  const { allHabitEntries } = core;
 
   const habitIds = new Set(habits.map((h) => h.id));
   const habitEntries = allHabitEntries.filter((e) => habitIds.has(e.habitId));
@@ -245,7 +245,6 @@ const loadAppDataForView = cache(async (lifeView: LifeView) => {
 
   return {
     ...shell,
-    goals: goalsWithProgress,
     habitEntries,
     today: td,
     todayTasks: tasks.filter((t) => (t.due ?? "").slice(0, 10) === td),
@@ -277,12 +276,15 @@ const loadAppDataForView = cache(async (lifeView: LifeView) => {
  */
 const loadAgendaDataForView = cache(
   async (lifeView: LifeView, bodyDate: string) => {
-    const base = await loadAppDataForView(lifeView);
     const userId = await requireUserId();
-    const day = bodyDate || base.today;
-    const [all, bodies] = await Promise.all([
+    const page = loadAppDataForView(lifeView);
+    const [base, all, bodies] = await Promise.all([
+      page,
       fetchAgenda(userId),
-      listExternalEventBodies(userId, day, day),
+      page.then(({ today }) => {
+        const day = bodyDate || today;
+        return listExternalEventBodies(userId, day, day);
+      }),
     ]);
     return {
       ...base,

@@ -12,7 +12,7 @@ import {
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
 import { toast } from "sonner";
 import type { EntityLifeArea, OmniType } from "@/lib/types";
-import type { Project, Tag, Task, Note } from "@/lib/schemas";
+import type { Project, Tag, ShellTask, ShellNote } from "@/lib/schemas";
 import { formatDay, iso } from "@/lib/date";
 import { parseOmni, taskTitleEnd } from "@/lib/parse";
 import {
@@ -140,8 +140,8 @@ const LIFE_META: Record<
 
 type Props = {
   tags: Tag[];
-  tasks: Task[];
-  notes: Note[];
+  tasks: ShellTask[];
+  notes: ShellNote[];
   projects: Project[];
   defaultType?: OmniType;
   defaultDueToday?: boolean;

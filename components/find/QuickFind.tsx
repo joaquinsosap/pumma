@@ -17,7 +17,7 @@ import {
 } from "react";
 import { usePathname, useRouter } from "next/navigation";
 import * as DialogPrimitive from "@radix-ui/react-dialog";
-import type { Goal, Habit, Note, Project, Tag, Task } from "@/lib/schemas";
+import type { Goal, Habit, ShellNote, Project, Tag, ShellTask } from "@/lib/schemas";
 import {
   FIND_KINDS,
   findItemsFrom,
@@ -170,8 +170,8 @@ function scopeForPath(pathname: string): FindScope {
 
 type Data = {
   tags: Tag[];
-  tasks: Task[];
-  notes: Note[];
+  tasks: ShellTask[];
+  notes: ShellNote[];
   projects: Project[];
   goals: Goal[];
   habits: Habit[];

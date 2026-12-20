@@ -13,6 +13,7 @@ import {
   weekCellState,
   weekHoldsBirthday,
 } from "@/lib/life-calendar";
+import { lifeWeekProgress } from "@/lib/date-context";
 import { LIFE_SPAN_MAX } from "@/lib/date";
 
 describe("buildLifeWeeks", () => {
@@ -38,6 +39,36 @@ describe("buildLifeWeeks", () => {
     // full one.
     expect(weeks.length).toBeGreaterThanOrEqual(52);
     expect(weeks.length).toBeLessThanOrEqual(53);
+  });
+});
+
+describe("life week counters", () => {
+  it.each([
+    ["1997-06-15", 85],
+    ["2000-02-29", 1],
+    ["2024-02-29", 4],
+    ["1999-12-31", 120],
+  ] as const)("matches both ends of every grid week from %s over %i years", (birth, span) => {
+    const grid = buildLifeWeeks(birth, span);
+    for (const { weekIndex, weekStart, weekEnd } of grid) {
+      for (const day of [weekStart, weekEnd]) {
+        const result = lifeWeekProgress(birth, span, day);
+        if (result.lived !== weekIndex || result.total !== grid.length) {
+          throw new Error(`Week mismatch at ${day}: ${JSON.stringify(result)} vs ${weekIndex}/${grid.length}`);
+        }
+      }
+    }
+    expect(lifeWeekProgress(birth, span, "1900-01-01").lived).toBe(0);
+    expect(lifeWeekProgress(birth, span, "2200-01-01").lived).toBe(grid.length);
+  });
+
+  it("includes the final partial week and agrees with the life page", () => {
+    const stats = computeLifeStats("2000-02-29", 1, "2001-02-28");
+    expect(stats.livedWeeks).toBe(53);
+    expect(stats.leftWeeks).toBe(0);
+    expect(lifeWeekProgress("2000-02-29", 1, "2001-02-28")).toEqual({
+      total: stats.totalWeeks, lived: stats.livedWeeks,
+    });
   });
 });
 

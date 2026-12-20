@@ -21,7 +21,7 @@ import {
 } from "@/components/icons";
 import { toast } from "sonner";
 import type { EntityLifeArea, OmniType } from "@/lib/types";
-import type { Note, Project, Tag, Task } from "@/lib/schemas";
+import type { Project, Tag } from "@/lib/schemas";
 import { addDays, iso } from "@/lib/date";
 import {
   defaultDue,
@@ -130,8 +130,6 @@ const LIFE_META: Record<
 
 type Props = {
   tags: Tag[];
-  tasks: Task[];
-  notes: Note[];
   projects: Project[];
   defaultType?: OmniType;
   defaultDueToday: boolean;

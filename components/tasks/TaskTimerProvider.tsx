@@ -8,11 +8,11 @@ import {
   type ReactNode,
 } from "react";
 import { useRouter } from "next/navigation";
-import type { Task } from "@/lib/schemas";
+import type { ShellTask } from "@/lib/schemas";
 import { serverAnswers } from "@/lib/lost-connection";
 
 type TaskTimerContextValue = {
-  runningTask: Task | null;
+  runningTask: ShellTask | null;
 };
 
 const TaskTimerContext = createContext<TaskTimerContextValue>({
@@ -30,7 +30,7 @@ export function TaskTimerProvider({
   tasks,
   children,
 }: {
-  tasks: Task[];
+  tasks: ShellTask[];
   children: ReactNode;
 }) {
   const router = useRouter();

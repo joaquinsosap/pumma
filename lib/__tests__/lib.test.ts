@@ -1,5 +1,6 @@
 import { describe, it, expect } from "vitest";
 import {
+  oid,
   iso,
   addDays,
   streakOf,
@@ -21,7 +22,7 @@ import {
   formatDeadTimeLabel,
   parseAgendaDurationMins,
 } from "@/lib/agenda-timeline";
-import { dayDonePercent, tagsByUsage } from "@/lib/metrics";
+import { dayDonePercent } from "@/lib/metrics";
 import { quarterOf, formatTopbarDateLine } from "@/lib/date-context";
 import {
   DEFAULT_HABIT_VISIBILITY,
@@ -49,6 +50,12 @@ const tags: Tag[] = [
 const TZ = "UTC";
 
 describe("date", () => {
+  it("creates distinct 24 digit lowercase hex ids for new rows", () => {
+    const ids = Array.from({ length: 32 }, () => oid());
+    expect(new Set(ids).size).toBe(ids.length);
+    for (const id of ids) expect(id).toMatch(/^[0-9a-f]{24}$/);
+  });
+
   it("iso formats YYYY-MM-DD", () => {
     expect(iso(new Date("2025-06-15T12:00:00Z"), TZ)).toBe("2025-06-15");
   });

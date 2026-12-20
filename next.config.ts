@@ -62,7 +62,8 @@ const nextConfig: NextConfig = {
     // Client router cache: section switches reuse a ≤60s-old payload instantly
     // instead of refetching; mutations still bust it because their action's
     // revalidatePath re-renders the current route in the same response.
-    staleTimes: { dynamic: 60, static: 300 },
+    // Full prefetch uses the static window even for dynamic user data.
+    staleTimes: { dynamic: 60, static: 60 },
   },
 };
 

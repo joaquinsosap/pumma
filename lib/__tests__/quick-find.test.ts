@@ -32,6 +32,21 @@ const item = (over: Partial<FindItem> & { id: string; title: string }): FindItem
 const ids = (hits: { item: FindItem }[]) => hits.map((h) => h.item.id);
 
 describe("what quick find matches", () => {
+  it("finds titles in the shell and adds body matches on the full pass", () => {
+    const task = {
+      id: "a", title: "Call Taylor", tagIds: [], status: "todo" as const,
+      due: null, projectId: null, createdAt: "2026-12-01", updatedAt: null,
+      timerStartedAt: null, timeSpentSec: 0,
+    };
+    const light = findItemsFrom({ tasks: [task] });
+    expect(ids(quickFind(light, "Taylor", ctx))).toEqual(["a"]);
+    expect(ids(quickFind(light, "invoice", ctx))).toEqual([]);
+    const full = findItemsFrom({
+      tasks: [{ ...task, subtasks: [{ id: "s", title: "Send invoice", done: false }] }],
+    });
+    expect(ids(quickFind(full, "invoice", ctx))).toEqual(["a"]);
+  });
+
   it("needs every word somewhere, in any order", () => {
     const items = [
       item({ id: "a", title: "Buy oat milk" }),

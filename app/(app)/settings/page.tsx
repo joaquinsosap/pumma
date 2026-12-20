@@ -7,7 +7,7 @@ import { billingEnabled } from "@/lib/billing/access";
 import { accountDeletionBlock } from "@/lib/actions/account";
 import { starterStatus } from "@/lib/actions/starter";
 import { SettingsView } from "@/components/settings/SettingsView";
-import { tagCount } from "@/lib/metrics";
+import { tagCounts } from "@/lib/metrics";
 import { mcpAvailable, mcpResourceUrl } from "@/lib/mcp/config";
 import { listMcpAudit } from "@/lib/db/mcp-audit";
 import { listConnectedClients } from "@/lib/mcp/connections";
@@ -30,8 +30,9 @@ export default async function SettingsPage() {
   const starter = await starterStatus();
   // How often each tag is actually used — the "Most used" sort reads this,
   // and it is cheap here where the tasks and notes are already loaded.
-  const tagCounts = Object.fromEntries(
-    data.tags.map((t) => [t.id, tagCount(t.id, data.allTasks, data.notes)]),
+  const usage = tagCounts(data.allTasks, data.notes);
+  const counts = Object.fromEntries(
+    data.tags.map((t) => [t.id, usage.get(t.id) ?? 0]),
   );
 
   // Empty when this instance does not serve MCP (memory mode, or the operator
@@ -64,7 +65,7 @@ export default async function SettingsPage() {
       deletionBlock={deletionBlock}
       starter={starter}
       tags={releaseOrphans(data.tags, new Set(data.allProjectIds))}
-      tagCounts={tagCounts}
+      tagCounts={counts}
       calendarFeeds={data.calendarFeeds}
       // Public half of the VAPID pair, read at runtime and handed over as a
       // prop. See vapidPublicKey() for why it is not a NEXT_PUBLIC_ variable.

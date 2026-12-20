@@ -32,7 +32,8 @@ export function TaskTimer({
   // re-render on the interval.
   const now = useNow(running);
   const [pending, startTransition] = useTransition();
-  const [editOpen, setEditOpen] = useState(false);
+  // Mount on first use, then let Radix play its normal close animation.
+  const [editOpen, setEditOpen] = useState<boolean | null>(null);
 
   const elapsed = taskElapsedSec(task, now);
 
@@ -105,12 +106,14 @@ export function TaskTimer({
               : "0m"}
         </button>
       </div>
-      <TaskTimeEditDialog
-        task={task}
-        open={editOpen}
-        onOpenChange={setEditOpen}
-        now={now}
-      />
+      {editOpen !== null && (
+        <TaskTimeEditDialog
+          task={task}
+          open={editOpen}
+          onOpenChange={setEditOpen}
+          now={now}
+        />
+      )}
     </>
   );
 }

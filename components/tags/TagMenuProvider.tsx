@@ -23,7 +23,7 @@ import {
   Square,
   Trash2,
 } from "@/components/icons";
-import type { Tag, Task, Note } from "@/lib/schemas";
+import type { Tag, ShellTask, ShellNote } from "@/lib/schemas";
 import type { EntityLifeArea } from "@/lib/types";
 import {
   bulkToggleEntityTag,
@@ -39,7 +39,7 @@ import { deleteNoteAction } from "@/lib/actions/notes";
 import { removalKey, useRemoval } from "@/components/shell/RemovalProvider";
 import { addTagAction } from "@/lib/actions/settings";
 import { addDays, iso } from "@/lib/date";
-import { tagsByUsage } from "@/lib/metrics";
+import { selectionTagState as getSelectionTagState, tagsByUsage } from "@/lib/metrics";
 import { isLifeTag, SPECIAL_LIFE_TAGS } from "@/lib/life-area-sync";
 import { toast } from "sonner";
 import { trySave } from "@/lib/try-save";
@@ -141,8 +141,8 @@ export function TagMenuProvider({
   children,
 }: {
   tags: Tag[];
-  tasks: Task[];
-  notes: Note[];
+  tasks: ShellTask[];
+  notes: ShellNote[];
   children: ReactNode;
 }) {
   const router = useRouter();
@@ -253,16 +253,12 @@ export function TagMenuProvider({
       ? menu.selection.ids
       : null;
 
-  const selectionTagState = (tagId: string): "all" | "some" | "none" => {
-    if (!selectionIds) return tagIds.includes(tagId) ? "all" : "none";
-    const rows = selectionIds
-      .map((id) => tasks.find((t) => t.id === id))
-      .filter((t): t is Task => Boolean(t));
-    if (!rows.length) return "none";
-    const withTag = rows.filter((t) => t.tagIds.includes(tagId)).length;
-    if (withTag === 0) return "none";
-    return withTag === rows.length ? "all" : "some";
-  };
+  const selectionTagState = useMemo(
+    () => selectionIds
+      ? getSelectionTagState(tasks, selectionIds)
+      : (id: string) => tagIds.includes(id) ? "all" : "none",
+    [tasks, selectionIds, tagIds],
+  );
 
   const toggleAcrossSelection = async (tagId: string) => {
     if (!menu || !selectionIds || pending) return;

@@ -1,6 +1,7 @@
-import { buildLifeWeeks, clampLifeSpanYears } from "@/lib/life-calendar";
+import { clampLifeSpanYears, lifeWeekCounts } from "@/lib/life-calendar";
 import { LIFE_SPAN_DEFAULT } from "@/lib/life-constants";
 import {
+  addYears,
   dateLabel,
   daysInMonth,
   iso,
@@ -22,18 +23,9 @@ export function lifeWeekProgress(
   birthDate: string,
   spanYears: number = LIFE_SPAN_DEFAULT,
   today: string = iso(),
-  timeZone?: string,
 ): { lived: number; total: number } {
   const span = clampLifeSpanYears(spanYears);
-  const weeks = buildLifeWeeks(birthDate, span);
-  const total = weeks.length;
-  const todayStr = today.slice(0, 10);
-  if (todayStr < birthDate.slice(0, 10)) return { lived: 0, total };
-
-  const slot = weeks.find((w) => w.days.includes(todayStr));
-  const lived =
-    slot?.weekIndex ?? weeks.filter((w) => w.weekEnd < todayStr).length;
-  return { lived, total };
+  return lifeWeekCounts(birthDate, addYears(span, birthDate), today);
 }
 
 function formatCount(n: number): string {
@@ -79,7 +71,6 @@ export function formatTopbarDateLine(
       ctx.birthDate,
       ctx.lifeSpanYears ?? LIFE_SPAN_DEFAULT,
       iso(d, tz),
-      tz,
     );
     parts.push(`LIFE WEEK ${formatCount(lived)}/${formatCount(total)}`);
   }

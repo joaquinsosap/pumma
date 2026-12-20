@@ -34,26 +34,40 @@ export function projectProgress(
   };
 }
 
-export function tagCount(
-  tagId: string,
-  tasks: Task[],
-  notes: { tagIds: string[] }[],
-): number {
-  return (
-    tasks.filter((t) => t.tagIds.includes(tagId)).length +
-    notes.filter((n) => n.tagIds.includes(tagId)).length
-  );
+type Tagged = { tagIds: string[] };
+
+/** Count each row once per tag, even on old rows with repeated ids. */
+export function tagCounts(...groups: Tagged[][]) {
+  const counts = new Map<string, number>();
+  for (const rows of groups) {
+    for (const { tagIds } of rows) {
+      for (const id of new Set(tagIds)) counts.set(id, (counts.get(id) ?? 0) + 1);
+    }
+  }
+  return counts;
+}
+
+/** A deleted task may still be selected when the menu opens. Ignore it. */
+export function selectionTagState(tasks: (Tagged & { id: string })[], ids: string[]) {
+  const selected = new Set(ids);
+  const rows = tasks.filter((task) => selected.has(task.id));
+  const counts = tagCounts(rows);
+  return (id: string) => {
+    const count = counts.get(id);
+    return !count ? "none" : count === rows.length ? "all" : "some";
+  };
 }
 
 export function tagsByUsage<T extends { id: string; name: string }>(
   tags: T[],
-  tasks: Task[],
-  notes: { tagIds: string[] }[],
+  tasks: Tagged[],
+  notes: Tagged[],
 ): (T & { count: number })[] {
-  return [...tags]
+  const counts = tagCounts(tasks, notes);
+  return tags
     .map((tag) => ({
       ...tag,
-      count: tagCount(tag.id, tasks, notes),
+      count: counts.get(tag.id) ?? 0,
     }))
     .sort((a, b) => b.count - a.count || a.name.localeCompare(b.name));
 }

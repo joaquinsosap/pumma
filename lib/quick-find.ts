@@ -3,7 +3,7 @@
 // already has (titles answer as you type) and on the server with the text
 // (note bodies, descriptions, subtasks), so both passes rank alike.
 
-import type { Goal, Habit, Note, Project, Task } from "@/lib/schemas";
+import type { Goal, Habit, Note, Project, ShellNote, ShellTask, Task } from "@/lib/schemas";
 import { normalizeSearch } from "@/lib/task-search";
 
 export type FindKind = "task" | "note" | "project" | "goal" | "habit";
@@ -292,8 +292,8 @@ export function quickFind(
 
 /** Everything quick find can reach, from the collections a page or the server holds. */
 export function findItemsFrom(data: {
-  tasks?: Task[];
-  notes?: Note[];
+  tasks?: (ShellTask & Partial<Pick<Task, "description" | "subtasks">>)[];
+  notes?: (ShellNote & Partial<Pick<Note, "body">>)[];
   projects?: Project[];
   goals?: Goal[];
   habits?: Habit[];
@@ -304,7 +304,7 @@ export function findItemsFrom(data: {
       kind: "task",
       id: t.id,
       title: t.title,
-      text: [t.description, ...t.subtasks.map((s) => s.title)]
+      text: [t.description, ...(t.subtasks ?? []).map((s) => s.title)]
         .filter(Boolean)
         .join("\n"),
       tagIds: t.tagIds,
@@ -321,7 +321,7 @@ export function findItemsFrom(data: {
       kind: "note",
       id: n.id,
       title: n.title,
-      text: n.body,
+      text: n.body ?? "",
       tagIds: n.tagIds,
       boost: n.pinned ? 3 : 0,
       updatedAt: n.updatedAt,

@@ -204,6 +204,20 @@ export function buildLifeWeekGrid(
   return { weeks, rows: allRows, viewStartAge: viewStart };
 }
 
+/**
+ * Week one starts on the birthday. Count calendar days, including today
+ * but excluding the end birthday, so the last partial week still counts.
+ * ISO dates here are already in the chosen zone. Reading them as UTC dates
+ * avoids counting a daylight saving change as part of a day.
+ */
+export function lifeWeekCounts(birthDate: string, endDate: string, today: string) {
+  const start = Date.parse(birthDate);
+  const elapsed = (Date.parse(today.slice(0, 10)) - start) / 86_400_000;
+  const total = Math.ceil((Date.parse(endDate) - start) / (7 * 86_400_000));
+  const lived = Math.min(total, Math.max(0, Math.floor(elapsed / 7) + 1));
+  return { lived, total };
+}
+
 export function computeLifeStats(
   birthDate: string,
   spanYears: number = LIFE_SPAN_DEFAULT,
@@ -219,9 +233,9 @@ export function computeLifeStats(
   const leftDays = Math.max(0, totalDays - livedDays);
   const livedPct = totalDays ? Math.round((livedDays / totalDays) * 100) : 0;
 
-  const weeks = buildLifeWeeks(birthDate, span);
-  const totalWeeks = weeks.length;
-  const livedWeeks = weeks.filter((w) => w.weekStart <= today).length;
+  const { total: totalWeeks, lived: livedWeeks } = lifeWeekCounts(
+    birthDate, endDate, today,
+  );
   const leftWeeks = Math.max(0, totalWeeks - livedWeeks);
   const livedWeeksPct = totalWeeks
     ? Math.round((livedWeeks / totalWeeks) * 100)

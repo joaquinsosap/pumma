@@ -174,6 +174,9 @@ export function TasksView({
     parseAsStringLiteral(groups).withDefault(defaults?.group ?? "none"),
   );
   const [taskId, setTaskId] = useQueryState("task");
+  const selectTask = useCallback((id: string) => {
+    void setTaskId((current) => current === id ? null : id);
+  }, [setTaskId]);
   const [projectFilter, setProjectFilter] = useQueryState(
     "project",
     parseAsString,
@@ -704,7 +707,7 @@ export function TasksView({
                         group={grp}
                         tags={tags}
                         selectedId={taskId}
-                        onSelect={(id) => setTaskId(taskId === id ? null : id)}
+                        onSelect={selectTask}
                         draggable={dragEnabled}
                         selection={selection}
                       />
@@ -716,7 +719,7 @@ export function TasksView({
                     tags={tags}
                     variant="page"
                     selectedId={taskId}
-                    onSelect={(id) => setTaskId(taskId === id ? null : id)}
+                    onSelect={selectTask}
                     flat
                     selection={selection}
                   />

@@ -646,6 +646,16 @@ export type Task = Omit<TaskDoc, "_id"> & { id: string };
 export type Habit = Omit<HabitDoc, "_id"> & { id: string };
 export type HabitEntry = Omit<HabitEntryDoc, "_id"> & { id: string };
 export type Note = Omit<NoteDoc, "_id"> & { id: string };
+
+/** Shared across the sidebar, quick find, tag menu and running timer. */
+export type ShellTask = Pick<Task,
+  "id" | "title" | "status" | "due" | "projectId" | "tagIds" |
+  "createdAt" | "updatedAt" | "timerStartedAt" | "timeSpentSec"
+>;
+export type ShellNote = Pick<Note,
+  "id" | "title" | "tagIds" | "hidden" | "pinned" | "updatedAt"
+>;
+
 export type Goal = Omit<GoalDoc, "_id"> & { id: string };
 export type Project = Omit<ProjectDoc, "_id"> & { id: string };
 export type AgendaItem = Omit<AgendaItemDoc, "_id"> & { id: string };

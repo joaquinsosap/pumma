@@ -2,6 +2,8 @@
 
 import Link from "next/link";
 import {
+  memo,
+  useCallback,
   useEffect,
   useLayoutEffect,
   useMemo,
@@ -274,10 +276,9 @@ export function TaskList({
   );
   const [, startTransition] = useTransition();
 
-  const tagMap = new Map(tags.map((t) => [t.id, t]));
+  const tagMap = useMemo(() => new Map(tags.map((t) => [t.id, t])), [tags]);
   const isPage = variant === "page";
   const isCalendar = variant === "calendar";
-  const compact = isPage && Boolean(onSelect);
   const timeZone = useTimezone();
   const today = iso(new Date(), timeZone);
   const day = calendarDay ?? today;
@@ -285,17 +286,17 @@ export function TaskList({
   const listed = isCalendar ? sortCalendarDayTasks(optimistic) : optimistic;
   const sendToJira = useSendToJira();
   const jiraMap = useJiraStatusMap();
-  const lockOf = (t: Task) => statusLockLine(t, jiraMap !== null);
+  const lockOf = useCallback((t: Task) => statusLockLine(t, jiraMap !== null), [jiraMap]);
 
-  const handleToggle = (id: string) => {
-    const shown = optimistic.find((t) => t.id === id);
+  const handleToggle = useCallback((shown: Task) => {
+    const { id } = shown;
     // Somebody else's ticket: its status follows Jira.
-    const lock = shown ? lockOf(shown) : null;
+    const lock = lockOf(shown);
     if (lock) {
       toast(lock);
       return;
     }
-    const done = shown?.status !== "done";
+    const done = shown.status !== "done";
     startTransition(async () => {
       setOptimistic((list) =>
         list.map((t) =>
@@ -307,14 +308,13 @@ export function TaskList({
       // unless a row was opened meanwhile, which throws that response away.
       const res = await trySave(() => toggleTask(id, done));
       // A tick moves the task to done, or back to to do: its ticket follows.
-      if (res?.ok && shown) void sendToJira(shown, done ? "done" : "todo");
+      if (res?.ok) void sendToJira(shown, done ? "done" : "todo");
     });
-  };
+  }, [lockOf, sendToJira, setOptimistic, startTransition]);
 
-  const PRIO_NEXT = { low: "med", med: "high", high: "low" } as const;
-  const handlePrio = (id: string) => {
-    const shown = optimistic.find((t) => t.id === id);
-    if (!shown) return;
+  const handlePrio = useCallback((shown: Task) => {
+    const { id } = shown;
+    const PRIO_NEXT = { low: "med", med: "high", high: "low" } as const;
     const priority = PRIO_NEXT[shown.priority];
     startTransition(async () => {
       setOptimistic((list) =>
@@ -322,9 +322,9 @@ export function TaskList({
       );
       await trySave(() => updateTaskDetail({ id, priority }));
     });
-  };
+  }, [setOptimistic, startTransition]);
 
-  const handleDelete = (id: string) => {
+  const handleDelete = useCallback((id: string) => {
     startTransition(async () => {
       setOptimistic((list) => list.filter((t) => t.id !== id));
       const res = await trySave(() => deleteTaskAction(id));
@@ -344,7 +344,7 @@ export function TaskList({
       }
       // deleteTaskAction revalidates the route; no extra refresh needed.
     });
-  };
+  }, [router, setOptimistic, startTransition]);
 
   // ---------------------------------------------------------------------
   // The shift-range marker.
@@ -359,6 +359,7 @@ export function TaskList({
   // the class the rows already carry. Nothing else needed a prop.
   const listRef = useRef<HTMLDivElement>(null);
   const [shiftHeld, setShiftHeld] = useState(false);
+  const pointerRow = useRef<string | null>(null);
   const [hoverId, setHoverId] = useState<string | null>(null);
   const [rangeSpan, setRangeSpan] = useState<{
     top: number;
@@ -371,7 +372,10 @@ export function TaskList({
   useEffect(() => {
     if (!selection) return;
     const down = (e: KeyboardEvent) => {
-      if (e.key === "Shift") setShiftHeld(true);
+      if (e.key === "Shift") {
+        setHoverId(pointerRow.current);
+        setShiftHeld(true);
+      }
     };
     const up = (e: KeyboardEvent) => {
       if (e.key === "Shift") setShiftHeld(false);
@@ -393,7 +397,7 @@ export function TaskList({
   // tour's are (tags wrap, the page and calendar variants differ), so the
   // only honest source for where the two ends sit is the rows themselves.
   // The order as text: the list is a new array on every draw while a save is out, and an effect that sets state on each new array never stops.
-  const order = listed.map((t) => t.id).join(" ");
+  const order = shiftHeld ? listed.map((t) => t.id).join(" ") : "";
   useEffect(() => {
     const root = listRef.current;
     if (!root || !shiftHeld || !hoverId || !rangeAnchor || hoverId === rangeAnchor) {
@@ -430,6 +434,11 @@ export function TaskList({
   // `tasks` too: a retitled row changes height without changing the order.
   }, [shiftHeld, hoverId, rangeAnchor, order, tasks]);
 
+  const ids = selection?.active ? selection.ids : undefined;
+  const positions = useMemo(
+    () => new Map(ids?.map((id, i) => [id, i + 1])),
+    [ids],
+  );
   const showRange = Boolean(selection) && shiftHeld && rangeSpan !== null;
 
   /**
@@ -468,22 +477,19 @@ export function TaskList({
       onMouseOver={
         selection
           ? (e) => {
-              // Recorded unconditionally. Gating this on shiftHeld meant the
-              // list only learned where the pointer was AFTER shift went
-              // down, so the overwhelmingly common order — settle on a row,
-              // then reach for shift — drew nothing until you jiggled the
-              // mouse. Where the pointer is is not shift's business.
-              const row = (e.target as HTMLElement).closest(".task-row");
-              if (!row || !listRef.current) return;
-              const rows = [
-                ...listRef.current.querySelectorAll<HTMLElement>(".task-row"),
-              ];
-              const i = rows.indexOf(row as HTMLElement);
-              if (i >= 0 && listed[i]) setHoverId(listed[i].id);
+              // Remember the row even before Shift goes down. Ordinary
+              // pointer movement never needs to redraw the list.
+              const row = (e.target as HTMLElement).closest<HTMLElement>(".task-row");
+              if (!row) return;
+              pointerRow.current = row.dataset.taskId ?? null;
+              if (shiftHeld) setHoverId(pointerRow.current);
             }
           : undefined
       }
-      onMouseLeave={selection ? () => setHoverId(null) : undefined}
+      onMouseLeave={selection ? () => {
+        pointerRow.current = null;
+        if (shiftHeld) setHoverId(null);
+      } : undefined}
     >
       {showRange && rangeSpan && (
         <RangeIndicator
@@ -497,31 +503,6 @@ export function TaskList({
       )}
       {listed.map((t, rowIndex) => {
         const done = t.status === "done";
-        const taskTags = t.tagIds
-          .map((id) => tagMap.get(id))
-          .filter(Boolean) as Tag[];
-        const due =
-          dueField === "full"
-            ? dueDatePart(t.due)
-            : t.due?.includes("T")
-              ? t.due.split("T")[1]
-              : dueDatePart(t.due);
-
-        const selected = selectedId === t.id;
-        const picked = Boolean(selection?.isSelected(t.id));
-        // Position within the selection, top to bottom. Shown instead of a
-        // check: it doubles as the running count, and a number cannot be
-        // mistaken for the completion control.
-        const pickedAt = picked ? (selection?.ids.indexOf(t.id) ?? -1) + 1 : 0;
-        const subtaskDone = t.subtasks.filter((s) => s.done).length;
-        const subtaskTotal = t.subtasks.length;
-
-        const titleClass = cn(
-          compact ? "text-[15px] font-semibold leading-snug" : "text-sm",
-          "truncate",
-          done ? "text-faint2 line-through" : "text-ink",
-        );
-
         if (isCalendar && isMeetingTask(t) && t.due) {
           const past = isMeetingPast(t.due, day, new Date(), timeZone);
           const color = CALENDAR_PRIO[t.priority];
@@ -591,7 +572,7 @@ export function TaskList({
                 type="button"
                 onClick={(e) => {
                   e.stopPropagation();
-                  handleToggle(t.id);
+                  handleToggle(t);
                 }}
                 // Somebody else's ticket: greyed, and a click says why instead of ticking.
                 aria-disabled={lockOf(t) ? true : undefined}
@@ -613,7 +594,7 @@ export function TaskList({
               </button>
               <PriorityChip
                 priority={t.priority}
-                onCycle={() => handlePrio(t.id)}
+                onCycle={() => handlePrio(t)}
                 dimmed={done}
               />
               {detailHref ? (
@@ -640,356 +621,420 @@ export function TaskList({
           );
         }
 
-        // The rail is always 3px and always coloured by something; only which
-        // thing changes. Selection outranks "doing" outranks priority, and the
-        // colour goes on as a style so the border-color shorthand cannot eat
-        // it (see PRIO_RAIL).
-        // In the run a shift-click would take, but not taken yet. Lighter
-        // than `picked` on purpose: a proposal and a commitment must not look
-        // the same.
-        const inRange = Boolean(previewIds?.has(t.id)) && !picked;
-
-        // Page rows paint this inline, and an inline value beats the class,
-        // so the pending range has to be answered here too or the rail keeps
-        // its priority colour while the row behind it is tinted.
-        const railColor = picked
-          ? "var(--primary)"
-          : inRange
-            ? "color-mix(in oklab, var(--primary) 50%, transparent)"
-            : selected
-              ? "var(--tasks)"
-              : t.status === "doing"
-                ? "var(--primary)"
-                : PRIO_RAIL[t.priority];
-        const accentBorder = isPage ? "border-l-[3px]" : "";
-
-        // Spotlight selection: while anything is selected, the rows NOT in the
-        // selection step back — dimmed and desaturated — and the selected ones
-        // keep full colour plus the primary wash. The signal is the contrast
-        // of the whole list, not a mark to hunt for on each row. One opacity
-        // for both themes: a per-theme value needed the `dark` variant, which
-        // is scoped to a data attribute here and did not behave as written,
-        // and 0.40 against 0.45 is a difference nobody can see.
-        const dimmed = Boolean(selection?.active) && !picked;
-        // A run of selected rows should read as one block. The hairline that
-        // separates rows is right for a table and wrong through the middle of
-        // a wash, so it goes away between two picked neighbours and comes back
-        // at the ends of the run.
-        const nextPicked = Boolean(
-          selection?.isSelected(listed[rowIndex + 1]?.id ?? ""),
-        );
-        const seamBelow = picked && nextPicked;
-
-        const rowClass = cn(
-          // filter belongs in this list: the spotlight dims with opacity AND
-          // saturate together, and naming only opacity left the desaturation
-          // snapping on the first frame while the fade still had 150ms to run.
-          "task-row group grid items-center transition-[opacity,background-color,filter] duration-150",
-          compact
-            ? cn(
-                "cursor-pointer gap-x-2.5 border-b px-3 py-2 last:border-b-0 max-sm:gap-x-1.5 max-sm:px-2",
-                showDelete
-                  ? "grid-cols-[20px_34px_minmax(0,1fr)_72px_28px] max-sm:grid-cols-[20px_18px_minmax(0,1fr)_46px_24px]"
-                  : "grid-cols-[20px_34px_minmax(0,1fr)_72px] max-sm:grid-cols-[20px_18px_minmax(0,1fr)_46px]",
-                picked
-                  ? "border-l-[3px] bg-primary/[0.16]"
-                  : inRange
-                    ? "border-l-[3px] border-l-primary/50 bg-primary/[0.07]"
-                    : selected
-                      ? "border-l-[3px] bg-tasks/[0.12] ring-1 ring-inset ring-tasks/35"
-                      : cn("hover:bg-hover", accentBorder),
-                dimmed && "opacity-45 saturate-50",
-              )
-            : cn(
-                "gap-x-[11px]",
-                isPage
-                  ? "border-b border-border2 px-4 py-2.5 last:border-b-0 hover:bg-hover"
-                  : "rounded-lg px-1.5 py-1 transition-colors duration-150 hover:bg-hover",
-                showDelete
-                  ? "grid-cols-[18px_34px_minmax(0,1fr)_92px_52px_16px] max-sm:grid-cols-[18px_18px_minmax(0,1fr)_0px_44px_16px]"
-                  : "grid-cols-[18px_34px_minmax(0,1fr)_92px_52px] max-sm:grid-cols-[18px_18px_minmax(0,1fr)_0px_44px]",
-                isPage && t.status === "doing" && "bg-primary/[0.03]",
-                picked && "border-l-[3px] bg-primary/[0.16]",
-                inRange && "border-l-[3px] border-l-primary/50 bg-primary/[0.07]",
-                !picked &&
-                  !inRange &&
-                  selected &&
-                  "border-l-[3px] bg-tasks/[0.12] ring-1 ring-inset ring-tasks/35",
-                !picked && !inRange && !selected && accentBorder,
-                dimmed && "opacity-45 saturate-50",
-              ),
-        );
-
-        const openDetail = () => onSelect?.(t.id);
-
-        // ctrl/cmd and shift are selection gestures; anything else is the
-        // ordinary click that opens the task — until a selection is live.
-        // Then a plain click toggles membership instead, the way a mail
-        // client's list works once something is checked: the list is in
-        // "holding things" mode, and Escape or emptying the selection is the
-        // way out. Without this, the only route into the selection was a
-        // modifier key, which a phone does not have.
-        const handleRowClick = (e: React.MouseEvent) => {
-          if (
-            selection?.active &&
-            !e.metaKey &&
-            !e.ctrlKey &&
-            !e.shiftKey
-          ) {
-            selection.toggle(t.id);
-            return;
-          }
-          if (selection?.onRowClick(t.id, e)) {
-            // Stop the browser turning a shift-click into a text selection
-            // across half the list.
-            window.getSelection?.()?.removeAllRanges();
-            return;
-          }
-          openDetail();
-        };
-
-        const rowHref =
-          linkTaskDetail && lifeView
-            ? taskDetailHref(t, lifeView, today)
-            : linkRowsTo;
-
-        const row = (
-          <Taggable
-            key={draggableTasks ? undefined : t.id}
-            entity="task"
-            id={t.id}
-            tagIds={t.tagIds}
-            lifeArea={t.lifeArea}
-            className={rowClass}
-            style={
-              isPage
-                ? {
-                    borderLeftColor: railColor,
-                    // Inside a run of picked rows the divider is tinted with
-                    // the selection colour rather than removed. Removing it
-                    // was wrong: select the whole list and every divider
-                    // vanishes, which is exactly the "they feel joined" look.
-                    // Tinting keeps each row its own row while still reading
-                    // as one block. Inline because `.border-border2` sets
-                    // border-color !important and flattens any value.
-                    borderBottomColor: seamBelow
-                      ? "color-mix(in oklab, var(--primary) 30%, transparent)"
-                      : "var(--row-divider)",
-                  }
-                : undefined
-            }
-            onClick={compact || selection ? handleRowClick : undefined}
-            selection={
-              selection
-                ? {
-                    selected: picked,
-                    active: selection.active,
-                    ids: selection.ids,
-                    onToggle: () => selection.toggle(t.id),
-                    onThrough: () => selection.selectThrough(t.id),
-                  }
-                : undefined
-            }
-          >
-            {/* One control, one meaning: this completes the task, selection
-                live or not. It used to swap into a selection toggle the moment
-                anything was selected — same square, new behaviour, and a done
-                task's tick silently became a dash. The confusion was the swap
-                itself, so there is no second form any more; rows are selected
-                by clicking the row. */}
-            {(
-              <button
-                type="button"
-                onClick={(e) => {
-                  e.stopPropagation();
-                  handleToggle(t.id);
-                }}
-                // Somebody else's ticket: greyed, and a click says why instead of ticking.
-                aria-disabled={lockOf(t) ? true : undefined}
-                title={lockOf(t) ?? undefined}
-                className={cn(
-                  "flex shrink-0 items-center justify-center rounded-[5px] border-[1.8px]",
-                  isPage
-                    ? "h-5 w-5 max-lg:h-6 max-lg:w-6"
-                    : "h-[18px] w-[18px] max-lg:h-5 max-lg:w-5",
-                  done
-                    ? "border-none bg-habits"
-                    : "border-border bg-transparent",
-                  lockOf(t) && "cursor-not-allowed opacity-40",
-                )}
-              >
-                {done && (
-                  <Check
-                    className="h-[11px] w-[11px] animate-pumma-pop text-white"
-                    strokeWidth={3.2}
-                  />
-                )}
-              </button>
-            )}
-
-            <PriorityChip
-              priority={t.priority}
-              onCycle={() => handlePrio(t.id)}
-              dimmed={done}
-              className="justify-self-start"
-            />
-
-            <div
-              className={cn(
-                "min-w-0",
-                !compact && "flex min-w-0 items-center gap-1.5 overflow-hidden",
-                !compact && onSelect && "cursor-pointer",
-
-              )}
-              onClick={
-                !compact && onSelect
-                  ? (e) => {
-                      e.stopPropagation();
-                      handleRowClick(e);
-                    }
-                  : undefined
-              }
-              onKeyDown={
-                !compact && onSelect
-                  ? (e) => {
-                      if (e.key === "Enter" || e.key === " ") {
-                        e.preventDefault();
-                        openDetail();
-                      }
-                    }
-                  : undefined
-              }
-              role={!compact && onSelect ? "button" : undefined}
-              tabIndex={!compact && onSelect ? 0 : undefined}
-            >
-              {!compact && isPage && (
-                <span
-                  className={cn(
-                    "shrink-0 rounded-md border px-1.5 py-px font-mono text-[9px] font-bold uppercase tracking-wide",
-                    STATUS_STYLE[t.status],
-                  )}
-                >
-                  {t.status}
-                </span>
-              )}
-              {rowHref ? (
-                <Link
-                  href={rowHref}
-                  className="flex min-w-0 flex-1 flex-col justify-center gap-0 overflow-hidden no-underline"
-                  onClick={(e) => e.stopPropagation()}
-                >
-                  <span className="flex min-w-0 flex-nowrap items-center gap-1.5 overflow-hidden">
-                    <span
-                      className={cn(
-                        titleClass,
-                        "min-w-0 flex-1 truncate hover:underline",
-                      )}
-                    >
-                      {t.title}
-                    </span>
-                    {!compact && subtaskTotal > 0 && (
-                      <span className="task-subcount-inline shrink-0 font-mono text-[9px] text-faint2">
-                        {subtaskDone}/{subtaskTotal}
-                      </span>
-                    )}
-                  </span>
-                  <TagLine
-                    tags={taskTags}
-                    ticketUrl={t.ticketUrl}
-                    nested
-                    column={t.status}
-                    seen={t.ticketSeen}
-                    mine={t.ticketMine}
-                  />
-                </Link>
-              ) : (
-                <>
-                  <span className={cn(titleClass, "block truncate", compact && "max-lg:line-clamp-2 max-lg:whitespace-normal max-lg:break-words")}>
-                    {t.title}
-                  </span>
-                  {compact && subtaskTotal > 0 && (
-                    <SubtaskProgress done={subtaskDone} total={subtaskTotal} />
-                  )}
-                  <TagLine
-                    tags={taskTags}
-                    ticketUrl={t.ticketUrl}
-                    column={t.status}
-                    seen={t.ticketSeen}
-                    mine={t.ticketMine}
-                  />
-                </>
-              )}
-            </div>
-
-            {compact ? (
-              <div
-                className="flex flex-col items-end justify-center gap-0 leading-none"
-                onClick={(e) => e.stopPropagation()}
-              >
-                {/* The stopwatch is a desk feature. On a phone it costs the
-                    title a third of its width, so below sm only the date
-                    stays and the row becomes one line. */}
-                <span className="max-sm:hidden">
-                  <TaskTimer
-                    task={t}
-                    compact
-                    stopPropagation={Boolean(rowHref || onSelect)}
-                  />
-                </span>
-                <span className="flex items-baseline gap-1.5 font-mono text-[10px] tabular-nums">
-                  {pickedAt > 0 && (
-                    <span
-                      aria-label={`Selected, ${pickedAt} of ${selection?.ids.length}`}
-                      className="text-[11px] font-bold text-primary"
-                    >
-                      {pickedAt}
-                    </span>
-                  )}
-                  <span className="text-faint">{due}</span>
-                </span>
-              </div>
-            ) : (
-              <>
-                {/* On a phone it stays in its 0px slot, unseen: taken out with display none, the date slid into that slot and broke in two. */}
-                <div
-                  className="task-timer-cell flex items-center justify-end gap-1.5 max-sm:invisible max-sm:overflow-hidden"
-                  onClick={(e) => e.stopPropagation()}
-                >
-                  <TaskTimer
-                    task={t}
-                    compact
-                    stopPropagation={Boolean(rowHref || onSelect)}
-                  />
-                </div>
-                <span
-                  className={cn(
-                    "whitespace-nowrap text-right font-mono tabular-nums text-faint",
-                    isPage ? "text-[11px]" : "text-[10px]",
-                  )}
-                >
-                  {due}
-                </span>
-              </>
-            )}
-
-            {showDelete && (
-              <DeleteButton
-                onClick={() => handleDelete(t.id)}
-                label={`Delete task ${t.title}`}
-                size={isPage ? "md" : "sm"}
-              />
-            )}
-          </Taggable>
-        );
-
-        return draggableTasks ? (
-          <DraggableRow key={t.id} id={t.id}>
-            {row}
-          </DraggableRow>
-        ) : (
-          row
+        return (
+          <TaskRow
+            key={t.id}
+            t={t}
+            tagMap={tagMap}
+            selected={selectedId === t.id}
+            pickedAt={positions.get(t.id) ?? 0}
+            nextPicked={positions.has(listed[rowIndex + 1]?.id)}
+            inRange={Boolean(previewIds?.has(t.id)) && !positions.has(t.id)}
+            ids={ids}
+            onRowClick={selection?.onRowClick}
+            toggle={selection?.toggle}
+            selectThrough={selection?.selectThrough}
+            isPage={isPage}
+            showDelete={showDelete}
+            dueField={dueField}
+            draggableTasks={draggableTasks}
+            rowHref={linkTaskDetail && lifeView ? taskDetailHref(t, lifeView, today) : linkRowsTo}
+            onSelect={onSelect}
+            lock={lockOf(t)}
+            handleToggle={handleToggle}
+            handlePrio={handlePrio}
+            handleDelete={handleDelete}
+          />
         );
       })}
     </div>
   );
 }
+
+// Pass the state painted by this row, not the changing selection anchor.
+// Opening a task should update just the old row, the new one and the editor.
+type RowProps = Pick<Props, "showDelete" | "dueField" | "draggableTasks" | "onSelect">
+  & Partial<Pick<SelectionController, "ids" | "onRowClick" | "toggle" | "selectThrough">>
+  & {
+    t: Task;
+    tagMap: Map<string, Tag>;
+    selected: boolean;
+    pickedAt: number;
+    nextPicked: boolean;
+    inRange: boolean;
+    isPage: boolean;
+    rowHref?: string;
+    lock: string | null;
+    handleToggle: (task: Task) => void;
+    handlePrio: (task: Task) => void;
+    handleDelete: (id: string) => void;
+  };
+
+const TaskRow = memo(function TaskRow({
+  t, tagMap, selected, pickedAt, nextPicked, inRange,
+  ids, onRowClick, toggle, selectThrough, isPage, showDelete,
+  dueField, draggableTasks, rowHref, onSelect, lock,
+  handleToggle, handlePrio, handleDelete,
+}: RowProps) {
+  const compact = isPage && Boolean(onSelect);
+  const done = t.status === "done";
+  const taskTags = t.tagIds
+    .map((id) => tagMap.get(id))
+    .filter(Boolean) as Tag[];
+  const due =
+    dueField === "full"
+      ? dueDatePart(t.due)
+      : t.due?.includes("T")
+        ? t.due.split("T")[1]
+        : dueDatePart(t.due);
+
+  const picked = pickedAt > 0;
+  const subtaskDone = t.subtasks.filter((s) => s.done).length;
+  const subtaskTotal = t.subtasks.length;
+
+  const titleClass = cn(
+    compact ? "text-[15px] font-semibold leading-snug" : "text-sm",
+    "truncate",
+    done ? "text-faint2 line-through" : "text-ink",
+  );
+
+  // The rail is always 3px and always coloured by something; only which
+  // thing changes. Selection outranks "doing" outranks priority, and the
+  // colour goes on as a style so the border-color shorthand cannot eat
+  // it (see PRIO_RAIL).
+  // In the run a shift-click would take, but not taken yet. Lighter
+  // than `picked` on purpose: a proposal and a commitment must not look
+  // the same.
+  // Page rows paint this inline, and an inline value beats the class,
+  // so the pending range has to be answered here too or the rail keeps
+  // its priority colour while the row behind it is tinted.
+  const railColor = picked
+    ? "var(--primary)"
+    : inRange
+      ? "color-mix(in oklab, var(--primary) 50%, transparent)"
+      : selected
+        ? "var(--tasks)"
+        : t.status === "doing"
+          ? "var(--primary)"
+          : PRIO_RAIL[t.priority];
+  const accentBorder = isPage ? "border-l-[3px]" : "";
+
+  // Spotlight selection: while anything is selected, the rows NOT in the
+  // selection step back — dimmed and desaturated — and the selected ones
+  // keep full colour plus the primary wash. The signal is the contrast
+  // of the whole list, not a mark to hunt for on each row. One opacity
+  // for both themes: a per-theme value needed the `dark` variant, which
+  // is scoped to a data attribute here and did not behave as written,
+  // and 0.40 against 0.45 is a difference nobody can see.
+  const dimmed = Boolean(ids) && !picked;
+  // A run of selected rows should read as one block. The hairline that
+  // separates rows is right for a table and wrong through the middle of
+  // a wash, so it goes away between two picked neighbours and comes back
+  // at the ends of the run.
+  const seamBelow = picked && nextPicked;
+
+  const rowClass = cn(
+    // filter belongs in this list: the spotlight dims with opacity AND
+    // saturate together, and naming only opacity left the desaturation
+    // snapping on the first frame while the fade still had 150ms to run.
+    "task-row group grid items-center transition-[opacity,background-color,filter] duration-150",
+    compact
+      ? cn(
+          "cursor-pointer gap-x-2.5 border-b px-3 py-2 last:border-b-0 max-sm:gap-x-1.5 max-sm:px-2",
+          showDelete
+            ? "grid-cols-[20px_34px_minmax(0,1fr)_72px_28px] max-sm:grid-cols-[20px_18px_minmax(0,1fr)_46px_24px]"
+            : "grid-cols-[20px_34px_minmax(0,1fr)_72px] max-sm:grid-cols-[20px_18px_minmax(0,1fr)_46px]",
+          picked
+            ? "border-l-[3px] bg-primary/[0.16]"
+            : inRange
+              ? "border-l-[3px] border-l-primary/50 bg-primary/[0.07]"
+              : selected
+                ? "border-l-[3px] bg-tasks/[0.12] ring-1 ring-inset ring-tasks/35"
+                : cn("hover:bg-hover", accentBorder),
+          dimmed && "opacity-45 saturate-50",
+        )
+      : cn(
+          "gap-x-[11px]",
+          isPage
+            ? "border-b border-border2 px-4 py-2.5 last:border-b-0 hover:bg-hover"
+            : "rounded-lg px-1.5 py-1 transition-colors duration-150 hover:bg-hover",
+          showDelete
+            ? "grid-cols-[18px_34px_minmax(0,1fr)_92px_52px_16px] max-sm:grid-cols-[18px_18px_minmax(0,1fr)_0px_44px_16px]"
+            : "grid-cols-[18px_34px_minmax(0,1fr)_92px_52px] max-sm:grid-cols-[18px_18px_minmax(0,1fr)_0px_44px]",
+          isPage && t.status === "doing" && "bg-primary/[0.03]",
+          picked && "border-l-[3px] bg-primary/[0.16]",
+          inRange && "border-l-[3px] border-l-primary/50 bg-primary/[0.07]",
+          !picked &&
+            !inRange &&
+            selected &&
+            "border-l-[3px] bg-tasks/[0.12] ring-1 ring-inset ring-tasks/35",
+          !picked && !inRange && !selected && accentBorder,
+          dimmed && "opacity-45 saturate-50",
+        ),
+  );
+
+  const openDetail = () => onSelect?.(t.id);
+
+  // ctrl/cmd and shift are selection gestures; anything else is the
+  // ordinary click that opens the task — until a selection is live.
+  // Then a plain click toggles membership instead, the way a mail
+  // client's list works once something is checked: the list is in
+  // "holding things" mode, and Escape or emptying the selection is the
+  // way out. Without this, the only route into the selection was a
+  // modifier key, which a phone does not have.
+  const handleRowClick = (e: React.MouseEvent) => {
+    if (
+      ids &&
+      !e.metaKey &&
+      !e.ctrlKey &&
+      !e.shiftKey
+    ) {
+      toggle?.(t.id);
+      return;
+    }
+    if (onRowClick?.(t.id, e)) {
+      // Stop the browser turning a shift-click into a text selection
+      // across half the list.
+      window.getSelection?.()?.removeAllRanges();
+      return;
+    }
+    openDetail();
+  };
+
+  const row = (
+    <Taggable
+      key={draggableTasks ? undefined : t.id}
+      entity="task"
+      id={t.id}
+      tagIds={t.tagIds}
+      lifeArea={t.lifeArea}
+      className={rowClass}
+      style={
+        isPage
+          ? {
+              borderLeftColor: railColor,
+              // Inside a run of picked rows the divider is tinted with
+              // the selection colour rather than removed. Removing it
+              // was wrong: select the whole list and every divider
+              // vanishes, which is exactly the "they feel joined" look.
+              // Tinting keeps each row its own row while still reading
+              // as one block. Inline because `.border-border2` sets
+              // border-color !important and flattens any value.
+              borderBottomColor: seamBelow
+                ? "color-mix(in oklab, var(--primary) 30%, transparent)"
+                : "var(--row-divider)",
+            }
+          : undefined
+      }
+      onClick={compact || onRowClick ? handleRowClick : undefined}
+      selection={
+        onRowClick
+          ? {
+              selected: picked,
+              active: Boolean(ids),
+              ids: ids ?? [],
+              onToggle: () => toggle?.(t.id),
+              onThrough: () => selectThrough?.(t.id),
+            }
+          : undefined
+      }
+    >
+      {/* One control, one meaning: this completes the task, selection
+          live or not. It used to swap into a selection toggle the moment
+          anything was selected — same square, new behaviour, and a done
+          task's tick silently became a dash. The confusion was the swap
+          itself, so there is no second form any more; rows are selected
+          by clicking the row. */}
+      {(
+        <button
+          type="button"
+          onClick={(e) => {
+            e.stopPropagation();
+            handleToggle(t);
+          }}
+          // Somebody else's ticket: greyed, and a click says why instead of ticking.
+          aria-disabled={lock ? true : undefined}
+          title={lock ?? undefined}
+          className={cn(
+            "flex shrink-0 items-center justify-center rounded-[5px] border-[1.8px]",
+            isPage
+              ? "h-5 w-5 max-lg:h-6 max-lg:w-6"
+              : "h-[18px] w-[18px] max-lg:h-5 max-lg:w-5",
+            done
+              ? "border-none bg-habits"
+              : "border-border bg-transparent",
+            lock && "cursor-not-allowed opacity-40",
+          )}
+        >
+          {done && (
+            <Check
+              className="h-[11px] w-[11px] animate-pumma-pop text-white"
+              strokeWidth={3.2}
+            />
+          )}
+        </button>
+      )}
+
+      <PriorityChip
+        priority={t.priority}
+        onCycle={() => handlePrio(t)}
+        dimmed={done}
+        className="justify-self-start"
+      />
+
+      <div
+        className={cn(
+          "min-w-0",
+          !compact && "flex min-w-0 items-center gap-1.5 overflow-hidden",
+          !compact && onSelect && "cursor-pointer",
+
+        )}
+        onClick={
+          !compact && onSelect
+            ? (e) => {
+                e.stopPropagation();
+                handleRowClick(e);
+              }
+            : undefined
+        }
+        onKeyDown={
+          !compact && onSelect
+            ? (e) => {
+                if (e.key === "Enter" || e.key === " ") {
+                  e.preventDefault();
+                  openDetail();
+                }
+              }
+            : undefined
+        }
+        role={!compact && onSelect ? "button" : undefined}
+        tabIndex={!compact && onSelect ? 0 : undefined}
+      >
+        {!compact && isPage && (
+          <span
+            className={cn(
+              "shrink-0 rounded-md border px-1.5 py-px font-mono text-[9px] font-bold uppercase tracking-wide",
+              STATUS_STYLE[t.status],
+            )}
+          >
+            {t.status}
+          </span>
+        )}
+        {rowHref ? (
+          <Link
+            href={rowHref}
+            className="flex min-w-0 flex-1 flex-col justify-center gap-0 overflow-hidden no-underline"
+            onClick={(e) => e.stopPropagation()}
+          >
+            <span className="flex min-w-0 flex-nowrap items-center gap-1.5 overflow-hidden">
+              <span
+                className={cn(
+                  titleClass,
+                  "min-w-0 flex-1 truncate hover:underline",
+                )}
+              >
+                {t.title}
+              </span>
+              {!compact && subtaskTotal > 0 && (
+                <span className="task-subcount-inline shrink-0 font-mono text-[9px] text-faint2">
+                  {subtaskDone}/{subtaskTotal}
+                </span>
+              )}
+            </span>
+            <TagLine
+              tags={taskTags}
+              ticketUrl={t.ticketUrl}
+              nested
+              column={t.status}
+              seen={t.ticketSeen}
+              mine={t.ticketMine}
+            />
+          </Link>
+        ) : (
+          <>
+            <span className={cn(titleClass, "block truncate", compact && "max-lg:line-clamp-2 max-lg:whitespace-normal max-lg:break-words")}>
+              {t.title}
+            </span>
+            {compact && subtaskTotal > 0 && (
+              <SubtaskProgress done={subtaskDone} total={subtaskTotal} />
+            )}
+            <TagLine
+              tags={taskTags}
+              ticketUrl={t.ticketUrl}
+              column={t.status}
+              seen={t.ticketSeen}
+              mine={t.ticketMine}
+            />
+          </>
+        )}
+      </div>
+
+      {compact ? (
+        <div
+          className="flex flex-col items-end justify-center gap-0 leading-none"
+          onClick={(e) => e.stopPropagation()}
+        >
+          {/* The stopwatch is a desk feature. On a phone it costs the
+              title a third of its width, so below sm only the date
+              stays and the row becomes one line. */}
+          <span className="max-sm:hidden">
+            <TaskTimer
+              task={t}
+              compact
+              stopPropagation={Boolean(rowHref || onSelect)}
+            />
+          </span>
+          <span className="flex items-baseline gap-1.5 font-mono text-[10px] tabular-nums">
+            {pickedAt > 0 && (
+              <span
+                aria-label={`Selected, ${pickedAt} of ${ids?.length}`}
+                className="text-[11px] font-bold text-primary"
+              >
+                {pickedAt}
+              </span>
+            )}
+            <span className="text-faint">{due}</span>
+          </span>
+        </div>
+      ) : (
+        <>
+          {/* On a phone it stays in its 0px slot, unseen: taken out with display none, the date slid into that slot and broke in two. */}
+          <div
+            className="task-timer-cell flex items-center justify-end gap-1.5 max-sm:invisible max-sm:overflow-hidden"
+            onClick={(e) => e.stopPropagation()}
+          >
+            <TaskTimer
+              task={t}
+              compact
+              stopPropagation={Boolean(rowHref || onSelect)}
+            />
+          </div>
+          <span
+            className={cn(
+              "whitespace-nowrap text-right font-mono tabular-nums text-faint",
+              isPage ? "text-[11px]" : "text-[10px]",
+            )}
+          >
+            {due}
+          </span>
+        </>
+      )}
+
+      {showDelete && (
+        <DeleteButton
+          onClick={() => handleDelete(t.id)}
+          label={`Delete task ${t.title}`}
+          size={isPage ? "md" : "sm"}
+        />
+      )}
+    </Taggable>
+  );
+
+  return draggableTasks ? (
+    <DraggableRow key={t.id} id={t.id}>
+      {row}
+    </DraggableRow>
+  ) : (
+    row
+  );
+});

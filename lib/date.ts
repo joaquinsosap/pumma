@@ -1,4 +1,3 @@
-import { randomBytes } from "crypto";
 import {
   addDaysToIsoDate,
   fakeLocalFromTz,
@@ -11,7 +10,10 @@ import {
 } from "@/lib/timezone";
 
 export function oid(): string {
-  return randomBytes(12).toString("hex");
+  // This module also runs in the browser (including subtask creation).
+  // Web Crypto gives both runtimes 12 random bytes without a Node polyfill.
+  const bytes = crypto.getRandomValues(new Uint8Array(12));
+  return Array.from(bytes, (byte) => byte.toString(16).padStart(2, "0")).join("");
 }
 
 function tzOrDefault(timeZone?: string): string {

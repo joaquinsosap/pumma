@@ -1,8 +1,7 @@
 "use client";
 
-import { NavigationPending } from "@/components/shell/NavigationPending";
+import { SpaceLink } from "@/components/shell/NavigationPending";
 import { usePresence } from "@/components/ui/use-presence";
-import Link from "next/link";
 import { usePathname, useSearchParams } from "next/navigation";
 import { spacePath } from "@/lib/capture-context";
 import { useEffect, useRef, useState, type RefObject } from "react";
@@ -35,7 +34,7 @@ import { PummaWordmark } from "@/components/shell/PummaWordmark";
 import { PummaMark } from "@/components/shell/PummaMark";
 import { AboutPummaButton } from "@/components/shell/AboutPummaButton";
 import { DemoBanner } from "@/components/shell/DemoBanner";
-import type { Tag, Task, Note } from "@/lib/schemas";
+import type { Tag, ShellTask, ShellNote } from "@/lib/schemas";
 import { SPACE_SHORTCUTS } from "@/lib/space-shortcuts";
 import { FindButton } from "@/components/find/QuickFind";
 
@@ -116,8 +115,8 @@ type Counts = {
 type Props = {
   counts: Counts;
   tags: Tag[];
-  tasks: Task[];
-  notes: Note[];
+  tasks: ShellTask[];
+  notes: ShellNote[];
   userName: string;
   authEnabled: boolean;
   lifeAuto: LifeAutoConfig;
@@ -284,7 +283,7 @@ export function Sidebar({
                 (sc) => sc.href === item.href,
               )?.key;
               return (
-                <Link
+                <SpaceLink
                   key={item.href}
                   href={hrefWithAppParams(item.href, life)}
                   className={cn(
@@ -292,7 +291,6 @@ export function Sidebar({
                     active && "bg-surface font-semibold text-ink shadow-sm",
                   )}
                 >
-                  <NavigationPending />
                   <Icon
                     className={cn(
                       "h-[17px] w-[17px] transition-transform duration-150 group-hover:scale-110",
@@ -324,7 +322,7 @@ export function Sidebar({
                       </span>
                     )}
                   </span>
-                </Link>
+                </SpaceLink>
               );
             })}
           </nav>
@@ -342,7 +340,7 @@ export function Sidebar({
           </span>
           {/* The assistant is a helper you call up, not a space you move
               between, so it sits here rather than in the list above. */}
-          <Link
+          <SpaceLink
             href={hrefWithAppParams("/assistant", life)}
             title="Assistant"
             aria-label="Assistant"
@@ -352,8 +350,8 @@ export function Sidebar({
             )}
           >
             <AssistantTile className="h-4 w-4 text-primary" strokeWidth={2} />
-          </Link>
-          <Link
+          </SpaceLink>
+          <SpaceLink
             href={hrefWithAppParams("/settings", life)}
             title="Settings"
             className={cn(
@@ -362,7 +360,7 @@ export function Sidebar({
             )}
           >
             <Settings className="h-4 w-4" strokeWidth={2} />
-          </Link>
+          </SpaceLink>
           {authEnabled && <SignOutButton variant="icon" />}
         </div>
       </aside>
@@ -417,7 +415,7 @@ function SidebarRail({
           const shortcut = SPACE_SHORTCUTS.find((sc) => sc.href === item.href)?.key;
           const tasks = item.countKey === "openTasks";
           return (
-            <Link
+            <SpaceLink
               key={item.href}
               href={hrefWithAppParams(item.href, life)}
               title={spaceShortcuts && shortcut ? `${item.label} (${shortcut})` : item.label}
@@ -428,7 +426,6 @@ function SidebarRail({
                 active && "bg-surface shadow-sm",
               )}
             >
-              <NavigationPending />
               <Icon
                 className={cn(
                   "h-[18px] w-[18px] transition-transform duration-150 group-hover:scale-110",
@@ -447,27 +444,27 @@ function SidebarRail({
                   {count > 99 ? "99+" : count}
                 </span>
               ) : null}
-            </Link>
+            </SpaceLink>
           );
         })}
       </nav>
       <div className="mt-1.5 flex shrink-0 flex-col items-center gap-1 border-t border-border pt-2">
-        <Link
+        <SpaceLink
           href={hrefWithAppParams("/assistant", life)}
           title="Assistant"
           aria-label="Assistant"
           className={cn(railIcon, pathname.startsWith("/assistant") && "bg-surface text-ink shadow-sm")}
         >
           <AssistantTile className="h-[17px] w-[17px] text-primary" strokeWidth={2} />
-        </Link>
-        <Link
+        </SpaceLink>
+        <SpaceLink
           href={hrefWithAppParams("/settings", life)}
           title="Settings"
           aria-label="Settings"
           className={cn(railIcon, pathname.startsWith("/settings") && "bg-surface text-ink shadow-sm")}
         >
           <Settings className="h-[17px] w-[17px]" strokeWidth={2} />
-        </Link>
+        </SpaceLink>
       </div>
     </div>
   );

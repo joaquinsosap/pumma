@@ -6,7 +6,9 @@ import {
   dayDonePercent,
   habitsDoneToday,
   projectProgress,
-  tagCount,
+  tagCounts,
+  selectionTagState,
+  tagsByUsage,
   topStreak,
 } from "@/lib/metrics";
 import type { Habit, HabitEntry, Task } from "@/lib/schemas";
@@ -110,11 +112,30 @@ describe("projectProgress", () => {
   });
 });
 
-describe("tagCount", () => {
+describe("tag counts", () => {
+  it("ranks tags by distinct rows and breaks ties by name", () => {
+    const tags = ["b", "a", "c", "d"].map((id) => ({ id, name: id }));
+    const ranked = tagsByUsage(tags, [{ tagIds: ["a", "b", "b", "c"] }], [{ tagIds: ["c"] }]);
+    expect(ranked.map(({ id, count }) => [id, count])).toEqual([
+      ["c", 2], ["a", 1], ["b", 1], ["d", 0],
+    ]);
+  });
+
+  it("marks every, some and no selected tasks, ignoring stale selections", () => {
+    const rows = [
+      { id: "1", tagIds: ["a", "b", "b"] },
+      { id: "2", tagIds: ["a"] },
+      { id: "3", tagIds: ["c"] },
+    ];
+    const state = selectionTagState(rows, ["1", "2", "gone"]);
+    expect(["a", "b", "c"].map(state)).toEqual(["all", "some", "none"]);
+    expect(selectionTagState(rows, ["gone"])("a")).toBe("none");
+  });
+
   it("adds tasks and notes that carry the tag", () => {
     const tasks = [task({ tagIds: ["t"] }), task({ tagIds: [] })];
     const notes = [{ tagIds: ["t"] }, { tagIds: ["t"] }];
-    expect(tagCount("t", tasks, notes)).toBe(3);
+    expect(tagCounts(tasks, notes).get("t")).toBe(3);
   });
 });
 

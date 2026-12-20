@@ -2,7 +2,7 @@
 
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { ChevronLeft, ChevronRight, X } from "@/components/icons";
-import type { Note, Tag, Task } from "@/lib/schemas";
+import type { ShellNote, Tag, ShellTask } from "@/lib/schemas";
 import { tagsByUsage } from "@/lib/metrics";
 import { tagBg } from "@/lib/parse";
 import { cn } from "@/lib/utils";
@@ -10,8 +10,8 @@ import { paint } from "@/lib/themes";
 
 type PickProps = {
   tags: Tag[];
-  tasks: Task[];
-  notes: Note[];
+  tasks: ShellTask[];
+  notes: ShellNote[];
   selectedTagIds: string[];
   onToggle: (tagId: string) => void;
   showLabel?: boolean;

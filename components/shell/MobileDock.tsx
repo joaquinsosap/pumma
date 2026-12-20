@@ -1,9 +1,8 @@
 "use client";
 
-import { NavigationPending } from "@/components/shell/NavigationPending";
+import { SpaceLink } from "@/components/shell/NavigationPending";
 import { usePresence } from "@/components/ui/use-presence";
 import { useEffect, useState } from "react";
-import Link from "next/link";
 import { usePathname, useSearchParams } from "next/navigation";
 import { spacePath } from "@/lib/capture-context";
 import {
@@ -166,7 +165,7 @@ export function MobileDock({ lifeAuto }: { lifeAuto?: LifeAutoConfig }) {
                   const Icon = item.icon;
                   const active = pathname.startsWith(item.href);
                   return (
-                    <Link
+                    <SpaceLink
                       key={item.href}
                       href={hrefWithLife(item.href, life)}
                       onClick={() => setMoreOpen(false)}
@@ -191,7 +190,7 @@ export function MobileDock({ lifeAuto }: { lifeAuto?: LifeAutoConfig }) {
                         style={{ color: item.color }}
                       />
                       {item.label}
-                    </Link>
+                    </SpaceLink>
                   );
                 })}
               </div>
@@ -215,7 +214,7 @@ export function MobileDock({ lifeAuto }: { lifeAuto?: LifeAutoConfig }) {
           )}
           <div className="pointer-events-auto flex w-10 shrink-0 flex-col items-center overflow-hidden rounded-full border border-border bg-surface shadow-sm">
             <AboutPummaButton className="h-8 w-full rounded-none text-muted [&>svg]:size-4" />
-            <Link
+            <SpaceLink
               href={hrefWithLife("/settings", life)}
               onClick={() => setMoreOpen(false)}
               aria-label="Settings"
@@ -227,14 +226,14 @@ export function MobileDock({ lifeAuto }: { lifeAuto?: LifeAutoConfig }) {
               )}
             >
               <Settings className="h-[18px] w-[18px]" strokeWidth={2} />
-            </Link>
+            </SpaceLink>
           </div>
           <div className="pointer-events-auto flex items-center gap-0.5 rounded-full border border-border bg-surface px-1.5 py-1.5 shadow-sm">
             {DOCK.map((item) => {
               const active = item === activeItem;
               const Icon = item.icon;
               return (
-                <Link
+                <SpaceLink
                   key={item.href}
                   href={hrefWithLife(item.href, life)}
                   onClick={() => setMoreOpen(false)}
@@ -256,7 +255,6 @@ export function MobileDock({ lifeAuto }: { lifeAuto?: LifeAutoConfig }) {
                       : undefined
                   }
                 >
-                  <NavigationPending />
                   <Icon
                     className={cn(
                       "shrink-0 transition-transform duration-200",
@@ -269,7 +267,7 @@ export function MobileDock({ lifeAuto }: { lifeAuto?: LifeAutoConfig }) {
                       {item.label}
                     </span>
                   )}
-                </Link>
+                </SpaceLink>
               );
             })}
             <button
