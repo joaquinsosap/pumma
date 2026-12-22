@@ -97,6 +97,47 @@ async function main() {
       }
     }
 
+    // Shared projects: a seat or a link into nothing, and a project's tag held by somebody who is not in it.
+    type SharedDoc = {
+      _id: string;
+      userId: string;
+      projectId?: string | null;
+      ownerId?: string;
+    };
+    const shared = (col: string) => db.collection<SharedDoc>(col);
+    const holders = new Set(
+      (await shared("projects").find({}).toArray()).map(
+        (p) => `${p._id} ${p.userId}`
+      )
+    );
+    const seats = await shared("projectMembers").find({}).toArray();
+    for (const m of seats) {
+      if (holders.has(`${m.projectId} ${m.ownerId}`)) continue;
+      report("person->project", String(m._id), String(m.projectId));
+      if (fix) await shared("projectMembers").deleteOne({ _id: m._id });
+    }
+    for (const i of await shared("projectInvites").find({}).toArray()) {
+      if (holders.has(`${i.projectId} ${i.userId}`)) continue;
+      report("link->project", String(i._id), String(i.projectId));
+      if (fix) await shared("projectInvites").deleteOne({ _id: i._id });
+    }
+    for (const m of seats) {
+      if (holders.has(`${m.projectId} ${m.ownerId}`)) {
+        holders.add(`${m.projectId} ${m.userId}`);
+      }
+    }
+    for (const t of await shared("tags").find({ projectId: { $ne: null } }).toArray()) {
+      if (holders.has(`${t.projectId} ${t.userId}`)) continue;
+      report("tag->project", String(t._id), String(t.projectId));
+      if (fix)
+        await db
+          .collection<SharedDoc & { isProjectPrimary?: boolean }>("tags")
+          .updateOne(
+            { _id: t._id },
+            { $set: { projectId: null, isProjectPrimary: false } }
+          );
+    }
+
     const orphanEntries = await linked("habitEntries").find({}).toArray();
     const dead = orphanEntries.filter((e) => !habits.has(String(e.habitId)));
     if (dead.length) {

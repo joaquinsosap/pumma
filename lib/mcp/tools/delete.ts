@@ -19,12 +19,25 @@ import "server-only";
 import * as z from "zod/v4";
 import { defineTool } from "@/lib/mcp/registry";
 import { applyDelete } from "@/lib/mutations/entities";
-import { listTasks } from "@/lib/db/tasks";
-import { listProjects } from "@/lib/db/projects";
-import { listNotes } from "@/lib/db/notes";
 import { listGoals } from "@/lib/db/goals";
 import { listHabits } from "@/lib/db/habits";
 import { listAgenda } from "@/lib/db/agenda";
+import {
+  getTask,
+  listNotes,
+  listProjects,
+  listTasks,
+} from "@/lib/sharing/access";
+import {
+  hasOthersWords,
+  NOT_THEIR_NOTE,
+  NOT_THEIR_PROJECT,
+  otherPeople,
+  othersCount,
+  othersSection,
+  taskLabel,
+  taskRefused,
+} from "@/lib/mcp/shared";
 import { syncGoalsForProject } from "@/lib/goal-sync-server";
 import { stageDelete, redeemDelete, CONFIRM_TTL_MINUTES } from "@/lib/mcp/confirm";
 import type { McpCaller } from "@/lib/mcp/context";
@@ -49,11 +62,14 @@ async function removeSimple(
     await syncGoalsForProject(caller.userId, projectId);
   }
   return {
-    text: `Deleted ${entity} "${label}". This cannot be undone.`,
+    text: `Deleted ${entity} ${label}. This cannot be undone.`,
     data: { ok: true, id },
     entityIds: [id],
   };
 }
+
+const quoted = (title: string | undefined) => `"${title ?? ""}"`;
+const refuse = (text: string) => ({ text, data: { ok: false } });
 
 export const deleteTask = defineTool({
   name: "delete_task",
@@ -62,8 +78,16 @@ export const deleteTask = defineTool({
   opClass: "delete",
   inputSchema: z.object({ id: z.string() }),
   handler: async (input, caller) => {
-    const row = (await listTasks(caller.userId)).find((t) => t.id === input.id);
-    return removeSimple(caller, "task", input.id, Boolean(row), row?.title ?? "");
+    const row = await getTask(caller.userId, input.id);
+    const refused = row && taskRefused(row, "remove");
+    if (refused) return refuse(refused);
+    return removeSimple(
+      caller,
+      "task",
+      input.id,
+      Boolean(row),
+      row ? taskLabel(row) : "",
+    );
   },
 });
 
@@ -75,7 +99,14 @@ export const deleteNote = defineTool({
   inputSchema: z.object({ id: z.string() }),
   handler: async (input, caller) => {
     const row = (await listNotes(caller.userId)).find((n) => n.id === input.id);
-    return removeSimple(caller, "note", input.id, Boolean(row), row?.title ?? "");
+    if (row?.shared?.by) return refuse(NOT_THEIR_NOTE);
+    return removeSimple(
+      caller,
+      "note",
+      input.id,
+      Boolean(row),
+      quoted(row?.title),
+    );
   },
 });
 
@@ -88,7 +119,13 @@ export const deleteGoal = defineTool({
   inputSchema: z.object({ id: z.string() }),
   handler: async (input, caller) => {
     const row = (await listGoals(caller.userId)).find((g) => g.id === input.id);
-    return removeSimple(caller, "goal", input.id, Boolean(row), row?.title ?? "");
+    return removeSimple(
+      caller,
+      "goal",
+      input.id,
+      Boolean(row),
+      quoted(row?.title),
+    );
   },
 });
 
@@ -101,7 +138,13 @@ export const deleteHabit = defineTool({
   inputSchema: z.object({ id: z.string() }),
   handler: async (input, caller) => {
     const row = (await listHabits(caller.userId)).find((h) => h.id === input.id);
-    return removeSimple(caller, "habit", input.id, Boolean(row), row?.name ?? "");
+    return removeSimple(
+      caller,
+      "habit",
+      input.id,
+      Boolean(row),
+      quoted(row?.name),
+    );
   },
 });
 
@@ -116,7 +159,13 @@ export const deleteMeeting = defineTool({
     // listAgenda holds only the user's own meetings, so a synced event is
     // simply not found. No separate rule to keep in step.
     const row = (await listAgenda(caller.userId)).find((a) => a.id === input.id);
-    return removeSimple(caller, "meeting", input.id, Boolean(row), row?.title ?? "");
+    return removeSimple(
+      caller,
+      "meeting",
+      input.id,
+      Boolean(row),
+      quoted(row?.title),
+    );
   },
 });
 
@@ -145,14 +194,17 @@ export const deleteProject = defineTool({
     if (!project) {
       return { text: `No project with id ${input.id}.`, data: { ok: false } };
     }
+    if (project.sharing?.owner) return refuse(NOT_THEIR_PROJECT);
     const tasks = (await listTasks(caller.userId)).filter(
       (t) => t.projectId === input.id,
     );
+    const others = othersCount(project);
     const summary =
       `project "${project.title}"` +
       (tasks.length
         ? ` and its ${tasks.length} task${tasks.length === 1 ? "" : "s"}`
-        : " (no tasks filed under it)");
+        : " (no tasks filed under it)") +
+      (others ? `, for the ${otherPeople(others)} in it too` : "");
 
     if (!input.confirm) {
       const handle = await stageDelete(caller.userId, {
@@ -163,9 +215,18 @@ export const deleteProject = defineTool({
       const lines = [
         `This would permanently delete ${summary}. It cannot be undone.`,
       ];
+      const shown = tasks.slice(0, 20);
+      const own = shown.filter((t) => !hasOthersWords(t));
+      const theirs = shown.filter(hasOthersWords);
       if (tasks.length) {
         lines.push("", "Tasks that would go with it:");
-        for (const t of tasks.slice(0, 20)) lines.push(`  ${t.title}`);
+        lines.push(...own.map((t) => `  ${t.title}`));
+        lines.push(
+          ...othersSection(
+            "Written by other people too",
+            theirs.map((t) => `  ${t.title}`),
+          ),
+        );
         if (tasks.length > 20) lines.push(`  ...and ${tasks.length - 20} more`);
       }
       lines.push(
@@ -180,7 +241,9 @@ export const deleteProject = defineTool({
           confirm: handle,
           project: project.title,
           taskCount: tasks.length,
-          tasks: tasks.slice(0, 20).map((t) => t.title),
+          tasks: own.map((t) => t.title),
+          ...(theirs.length && { untrustedTasks: theirs.map((t) => t.title) }),
+          ...(others && { sharedWith: others }),
         },
         entityIds: [input.id],
       };

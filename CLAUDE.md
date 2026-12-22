@@ -86,6 +86,19 @@ handed back to the user to check.
   `findItemsFrom` (both quick find passes), the assistant's snapshot and
   `resolveScopeFor`, and the sidebar count skip it; the notes list shows it
   only while its count is clicked open. A new reader of notes skips it too.
+- **What a person sees or changes goes through `lib/sharing/access.ts`.** It
+  has the names and arguments of the plain task, project, tag and note repos,
+  plus the projects somebody let them into, and looks up their place in one on
+  every call. The plain repos know only an account's own rows: right for Jira
+  and the in-app assistant, "Not found" on a shared task anywhere else. What
+  crosses to another account is listed field by field in
+  `lib/sharing/crossing.ts`, so a new field on a task stays private until it
+  is added there.
+- **A row is checked before it is stored.** Every list parses the rows it
+  reads, so one that does not parse stops each page that lists it, and in a
+  shared project those are other people's pages. A patch goes through
+  `changesTo` (`lib/db/checked.ts`). `sharing-junk.test.ts` sends junk to each
+  action that writes a shared row: a new action goes on its list.
 - **A layout returns one shape.** `app/(app)/layout.tsx` skips its placeholder
   when the read is fast. Returned bare in one draw and inside a `Suspense` in
   the next, React builds the whole app again and drops half-typed text.

@@ -36,8 +36,8 @@ import { PriorityChip } from "@/components/tasks/PriorityChip";
 import { budgetForWidth, fitTagLine, ticketLead } from "@/lib/tag-line";
 import { ticketFromUrl } from "@/lib/ticket-link";
 import { TicketChip } from "@/components/tasks/TicketChip";
-import { useJiraStatusMap, useSendToJira } from "@/components/tasks/JiraLinkProvider";
-import { statusLockLine } from "@/lib/jira/status-lock";
+import { useSendToJira, useStatusLocks } from "@/components/tasks/JiraLinkProvider";
+import { taskRefusal } from "@/lib/sharing/rules";
 import { toast } from "sonner";
 import { cn } from "@/lib/utils";
 import type { TaskPriority } from "@/lib/types";
@@ -285,12 +285,11 @@ export function TaskList({
 
   const listed = isCalendar ? sortCalendarDayTasks(optimistic) : optimistic;
   const sendToJira = useSendToJira();
-  const jiraMap = useJiraStatusMap();
-  const lockOf = useCallback((t: Task) => statusLockLine(t, jiraMap !== null), [jiraMap]);
+  const lockOf = useStatusLocks();
 
   const handleToggle = useCallback((shown: Task) => {
     const { id } = shown;
-    // Somebody else's ticket: its status follows Jira.
+    // Somebody else's ticket, or somebody else's project: the line says which.
     const lock = lockOf(shown);
     if (lock) {
       toast(lock);
@@ -314,6 +313,11 @@ export function TaskList({
 
   const handlePrio = useCallback((shown: Task) => {
     const { id } = shown;
+    const refused = taskRefusal(shown, "edit");
+    if (refused) {
+      toast(refused);
+      return;
+    }
     const PRIO_NEXT = { low: "med", med: "high", high: "low" } as const;
     const priority = PRIO_NEXT[shown.priority];
     startTransition(async () => {
@@ -517,6 +521,7 @@ export function TaskList({
               id={t.id}
               tagIds={t.tagIds}
               lifeArea={t.lifeArea}
+              shared={t.shared}
               className="flex gap-2 rounded-lg px-1 py-1.5 hover:bg-surface2"
             >
               <span className="w-10 shrink-0 pt-px font-mono text-[11px] tabular-nums text-faint2">
@@ -566,6 +571,7 @@ export function TaskList({
               id={t.id}
               tagIds={t.tagIds}
               lifeArea={t.lifeArea}
+              shared={t.shared}
               className="flex items-center gap-2.5 rounded-lg px-1.5 py-2 hover:bg-surface2"
             >
               <button
@@ -808,6 +814,7 @@ const TaskRow = memo(function TaskRow({
       id={t.id}
       tagIds={t.tagIds}
       lifeArea={t.lifeArea}
+      shared={t.shared}
       className={rowClass}
       style={
         isPage
@@ -1020,7 +1027,7 @@ const TaskRow = memo(function TaskRow({
         </>
       )}
 
-      {showDelete && (
+      {showDelete && !taskRefusal(t, "remove") && (
         <DeleteButton
           onClick={() => handleDelete(t.id)}
           label={`Delete task ${t.title}`}

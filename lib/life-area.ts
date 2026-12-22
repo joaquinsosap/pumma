@@ -49,6 +49,11 @@ export function viewShowing(
   return view === "both" || item === "both" || item === view ? view : item;
 }
 
+/** The side of life being looked at, as the cookie the server draws the frame around a page from. */
+export function lifeViewCookie(view: LifeView): string {
+  return `${LIFE_AREA_COOKIE}=${view}; path=/; max-age=31536000; SameSite=Lax`;
+}
+
 export function lifeAreaForCreate(view: LifeView): LifeArea {
   return view === "work" ? "work" : "personal";
 }

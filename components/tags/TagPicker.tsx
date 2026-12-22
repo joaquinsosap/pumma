@@ -21,6 +21,8 @@ type Props = {
   labelsOnly?: boolean;
   /** While a save is out: the chips wait, the box stays typeable. */
   disabled?: boolean;
+  /** Only the tags given, each a click on or off: nothing to search, nothing new. */
+  fixed?: boolean;
 };
 
 /** Compact chips (life tags, then what it wears) and "+ Tag", a box that suggests as you type and creates a name nobody has. */
@@ -32,6 +34,7 @@ export function TagPicker({
   projectId = null,
   labelsOnly = false,
   disabled = false,
+  fixed = false,
 }: Props) {
   const [open, setOpen] = useState(false);
   // A tag made here shows before the page's own list catches up.
@@ -104,8 +107,18 @@ export function TagPicker({
     <div className="flex flex-col">
       <div className="flex flex-wrap items-center gap-1.5">
         {lifeTags.map((tag) => chip(tag, on.has(tag.id)))}
-        {chosen.map((tag) => chip(tag, true))}
-        {open ? box.input : <AddTagButton onClick={() => setOpen(true)} />}
+        {fixed ? (
+          tags.map((tag) => chip(tag, on.has(tag.id)))
+        ) : (
+          <>
+            {chosen.map((tag) => chip(tag, true))}
+            {open ? (
+              box.input
+            ) : (
+              <AddTagButton onClick={() => setOpen(true)} />
+            )}
+          </>
+        )}
       </div>
       {open && box.list}
     </div>

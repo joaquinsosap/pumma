@@ -2,8 +2,11 @@ import { getStore, newId } from "@/lib/store/memory";
 import { SPECIAL_LIFE_TAGS, LIFE_TAG_COLORS } from "@/lib/life-area-sync";
 import { toDto, type Tag, tagSchema } from "@/lib/schemas";
 import type { TagDoc } from "@/lib/schemas";
+import { changesTo } from "@/lib/db/checked";
 import { TAG_PALETTE } from "@/lib/types";
 import { iso } from "@/lib/date";
+
+const changes = changesTo<TagDoc>(tagSchema);
 
 export async function listTags(userId: string): Promise<Tag[]> {
   const store = getStore();
@@ -95,7 +98,7 @@ export async function updateTag(
   ) {
     return null;
   }
-  store.tags[idx] = { ...store.tags[idx], ...patch };
+  store.tags[idx] = { ...store.tags[idx], ...changes(patch) };
   return toDto(tagSchema.parse(store.tags[idx]));
 }
 

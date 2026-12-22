@@ -15,6 +15,9 @@ import { addDaysToIsoDate } from "@/lib/timezone";
 
 type Props = {
   projects: Project[];
+  /** What this person can work on: their day. */
+  tasks: Task[];
+  /** Every task in view, for how far each project is. */
   allTasks: Task[];
   carryover: Task[];
   tags: Tag[];
@@ -27,6 +30,7 @@ type Props = {
 
 export function HomeTasksProjects({
   projects,
+  tasks,
   allTasks,
   carryover,
   tags,
@@ -41,7 +45,7 @@ export function HomeTasksProjects({
   return (
     <div className="flex flex-col gap-4 max-xl:shrink-0 xl:min-h-0 xl:overflow-y-auto">
       <TodayTasksCard
-        allTasks={allTasks}
+        allTasks={tasks}
         carryover={carryover}
         tags={tags}
         lifeView={lifeView}

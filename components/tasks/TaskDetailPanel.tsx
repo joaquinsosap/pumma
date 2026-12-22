@@ -16,6 +16,7 @@ import type { Project, Subtask, Tag, Task } from "@/lib/schemas";
 import { oid, taskDueDateInput } from "@/lib/date";
 import {
   changeTaskSubtask,
+  saveTaskWords,
   updateTaskDetail,
   moveTaskStatus,
   setTaskProject,
@@ -29,9 +30,16 @@ import { DueQuickPick } from "@/components/shell/DueQuickPick";
 import { ScrollHint } from "@/components/ui/scroll-hint";
 import { EditableTitle } from "@/components/ui/editable-title";
 import { cn } from "@/lib/utils";
+import {
+  capturableTags,
+  moveRefusal,
+  othersIn,
+  taskRefusal,
+} from "@/lib/sharing/rules";
 import { useSyncedDraft } from "@/lib/use-synced-draft";
 import { useAutosaveDraft } from "@/lib/use-autosave-draft";
 import { trySave } from "@/lib/try-save";
+import { toast } from "sonner";
 import { applySubtaskChange, type SubtaskChange } from "@/lib/subtask-changes";
 import { paint } from "@/lib/themes";
 
@@ -151,13 +159,29 @@ export function TaskDetailPanel({
 }: Props) {
   const router = useRouter();
   const bodyRef = useRef<HTMLDivElement>(null);
+  const project = projects.find((p) => p.id === task.projectId);
+  const others = othersIn(project ?? null);
+  // Where other people write too, a save says what it was written over, so nobody's words go under.
+  const saveWords = async (
+    field: "title" | "description",
+    id: string,
+    value: string,
+    over: string[],
+  ) => {
+    if (!others) return updateTaskDetail({ id, [field]: value });
+    const res = await saveTaskWords({ id, field, value, over });
+    if (res.ok && res.data?.merged) {
+      toast(
+        "Somebody else changed this text while you were typing. Both changes are in it now.",
+        { id: "both-changes" },
+      );
+    }
+    return res;
+  };
   const [title, setTitle, flushTitle, cancelTitle] = useAutosaveDraft(
     task.title,
     task.id,
-    useCallback(
-      (id: string, value: string) => updateTaskDetail({ id, title: value }),
-      [],
-    ),
+    (id, value, over) => saveWords("title", id, value, over),
     { delay: null, required: true },
   );
   const [storedSubtasks, setStoredSubtasks] = useSyncedDraft(
@@ -180,17 +204,25 @@ export function TaskDetailPanel({
   const [dueTime, setDueTime] = useSyncedDraft(dueTimeOf(task.due), task.id);
   const [pending, startTransition] = useTransition();
   const sendToJira = useSendToJira();
-  // Somebody else's ticket in Jira: the status follows Jira and is not set here.
+  // Somebody else's ticket in Jira, or somebody else's project: the status is not set here.
   const statusLock = useStatusLock(task);
 
-  const project = projects.find((p) => p.id === task.projectId);
+  // In somebody else's project: no clock, no ticket, and only its own tags.
+  const theirs = Boolean(task.shared?.owner);
+  const viewOnly = task.shared?.edit === false;
+  const addedBy = task.shared?.mine ? "you" : task.shared?.by;
+  const pickable = theirs
+    ? tags.filter((t) => t.shared && t.projectId === task.projectId)
+    : capturableTags(tags, true);
 
   const moveToProject = (projectId: string | null) => {
     startTransition(async () => {
       const res = await trySave(() =>
         setTaskProject({ id: task.id, projectId }),
       );
-      if (res) router.refresh();
+      if (!res?.ok) return;
+      if (res.data?.said) toast(res.data.said);
+      router.refresh();
     });
   };
 
@@ -225,11 +257,7 @@ export function TaskDetailPanel({
   const [description, setDescription, flushDescription] = useAutosaveDraft(
     task.description,
     task.id,
-    useCallback(
-      (id: string, value: string) =>
-        updateTaskDetail({ id, description: value }),
-      [],
-    ),
+    (id, value, over) => saveWords("description", id, value, over),
   );
 
   // The box grows with what is written in it, up to most of the screen, so a
@@ -282,7 +310,8 @@ export function TaskDetailPanel({
       const res = await trySave(() =>
         toggleEntityTag("task", task.id, tagId, apply),
       );
-      if (!res) return;
+      if (!res?.ok) return;
+      if (res.data?.said) toast(res.data.said);
       setTagIds((prev) =>
         apply
           ? [...prev.filter((id) => id !== tagId), tagId]
@@ -371,16 +400,22 @@ export function TaskDetailPanel({
         )}
         <div className="flex items-start gap-2">
           <div className="min-w-0 flex-1">
-            <EditableTitle
-              value={title}
-              onChange={setTitle}
-              onCommit={flushTitle}
-              onCancel={cancelTitle}
-              placeholder="Task title"
-              ariaLabel="Task title"
-              className="text-lg font-bold text-ink"
-            />
-            <div className="mt-1.5 flex flex-wrap gap-2 font-mono text-[10px] text-faint">
+            {viewOnly ? (
+              <h3 className="m-0 break-words text-lg font-bold leading-snug text-ink">
+                {task.title}
+              </h3>
+            ) : (
+              <EditableTitle
+                value={title}
+                onChange={setTitle}
+                onCommit={flushTitle}
+                onCancel={cancelTitle}
+                placeholder="Task title"
+                ariaLabel="Task title"
+                className="text-lg font-bold text-ink"
+              />
+            )}
+            <div className="mt-1.5 flex flex-wrap gap-x-2 gap-y-0.5 font-mono text-[10px] text-faint">
               {project && (
                 <span className="flex items-center gap-1">
                   <span
@@ -390,6 +425,8 @@ export function TaskDetailPanel({
                   {project.title}
                 </span>
               )}
+              {others && <span>shared with {others}</span>}
+              {addedBy && <span>added by {addedBy}</span>}
             </div>
           </div>
           {!onBack && (
@@ -399,6 +436,8 @@ export function TaskDetailPanel({
       </header>
 
       <div ref={bodyRef} className="min-h-0 flex-1 overflow-y-auto px-4 py-4">
+        {/* Only to look at: everything in here is off, and reads the same. */}
+        <fieldset disabled={viewOnly} className="contents">
         <div className="mb-4 flex flex-wrap items-center gap-2">
           {STATUS_OPTIONS.map(([value, label]) => {
             const active = status === value;
@@ -406,14 +445,14 @@ export function TaskDetailPanel({
               <button
                 key={value}
                 type="button"
-                disabled={!!statusLock && !active}
+                disabled={!!statusLock && (viewOnly || !active)}
                 title={statusLock ?? undefined}
                 onClick={() => setTaskStatus(value)}
                 className={cn(
-                  "rounded-md border px-2.5 py-1 font-mono text-[10px] font-bold uppercase tracking-wide transition-colors disabled:cursor-not-allowed disabled:opacity-40",
+                  "rounded-md border px-2.5 py-1 font-mono text-[10px] font-bold uppercase tracking-wide transition-colors disabled:cursor-not-allowed",
                   active
                     ? "border-ink bg-ink text-background"
-                    : "border-border bg-surface2 text-faint hover:border-faint hover:text-ink",
+                    : "border-border bg-surface2 text-faint hover:border-faint hover:text-ink disabled:opacity-40",
                 )}
               >
                 {label}
@@ -543,33 +582,46 @@ export function TaskDetailPanel({
             />
             <select
               value={task.projectId ?? ""}
-              disabled={pending}
+              disabled={pending || taskRefusal(task, "moveOut") !== null}
+              title={taskRefusal(task, "moveOut") ?? undefined}
               onChange={(e) => moveToProject(e.target.value || null)}
               aria-label="Project"
               className="min-w-0 flex-1 truncate rounded-lg border border-border bg-surface px-2 py-1.5 text-[12.5px] text-ink outline-none transition-colors focus:border-faint disabled:opacity-50"
             >
               <option value="">No project</option>
-              {projects.map((p) => (
-                <option key={p.id} value={p.id}>
-                  {p.title}
-                </option>
-              ))}
+              {/* Only the ones it can go to, and the one it is in. */}
+              {projects
+                .filter((p) => moveRefusal(task, p) === null)
+                .map((p) => (
+                  <option key={p.id} value={p.id}>
+                    {p.title}
+                  </option>
+                ))}
             </select>
           </div>
         </section>
 
-        <TicketBlock
-          taskId={task.id}
-          url={task.ticketUrl}
-          column={status}
-          seen={task.ticketSeen}
-          mine={task.ticketMine}
-        />
+        {!theirs && (
+          <TicketBlock
+            taskId={task.id}
+            url={task.ticketUrl}
+            column={status}
+            seen={task.ticketSeen}
+            mine={task.ticketMine}
+          />
+        )}
 
         <section className="mb-5">
           <h4 className="mb-2 font-mono text-[10px] font-semibold uppercase tracking-widest text-faint2">
             Description
           </h4>
+          {viewOnly ? (
+            <p className="m-0 whitespace-pre-wrap break-words text-[14px] leading-relaxed text-ink">
+              {task.description || (
+                <span className="text-faint2">No description</span>
+              )}
+            </p>
+          ) : (
           <div className="relative">
             <textarea
               ref={descriptionRef}
@@ -590,6 +642,7 @@ export function TaskDetailPanel({
               <Maximize2 className="h-3 w-3" strokeWidth={2.4} />
             </button>
           </div>
+          )}
           <Dialog
             open={wideOpen}
             onOpenChange={(open) => {
@@ -632,6 +685,7 @@ export function TaskDetailPanel({
           </Dialog>
         </section>
 
+        {(!viewOnly || subtasks.length > 0) && (
         <section className="mb-5">
           <div className="mb-2 flex items-center gap-2">
             <h4 className="m-0 font-mono text-[10px] font-semibold uppercase tracking-widest text-faint2">
@@ -659,6 +713,7 @@ export function TaskDetailPanel({
                 onChange={(change) => changeSubtask(change)}
               />
             ))}
+            {!viewOnly && (
             <div className="mt-1 flex items-center gap-2 rounded-lg border border-dashed border-border px-2 py-1.5">
               <Plus className="h-3.5 w-3.5 shrink-0 text-faint2" />
               <input
@@ -674,21 +729,27 @@ export function TaskDetailPanel({
                 className="min-w-0 flex-1 border-none bg-transparent p-0 text-[13px] text-ink outline-none placeholder:text-faint2"
               />
             </div>
+            )}
           </div>
         </section>
+        )}
 
-        <section>
-          <h4 className="mb-2 font-mono text-[10px] font-semibold uppercase tracking-widest text-faint2">
-            Tags
-          </h4>
-          <TagPicker
-            tags={tags}
-            selectedTagIds={tagIds}
-            onToggle={toggleTag}
-            projects={projects}
-            projectId={task.projectId}
-          />
-        </section>
+        {(!theirs || pickable.length > 0) && (
+          <section>
+            <h4 className="mb-2 font-mono text-[10px] font-semibold uppercase tracking-widest text-faint2">
+              Tags
+            </h4>
+            <TagPicker
+              tags={pickable}
+              selectedTagIds={tagIds}
+              onToggle={toggleTag}
+              projects={projects}
+              projectId={task.projectId}
+              fixed={theirs}
+            />
+          </section>
+        )}
+        </fieldset>
       </div>
       <ScrollHint targetRef={bodyRef} direction="down" />
     </aside>

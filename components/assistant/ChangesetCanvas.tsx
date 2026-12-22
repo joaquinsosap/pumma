@@ -23,6 +23,7 @@ import {
   Sparkles,
   EyeOff,
   Eye,
+  Users,
 } from "@/components/icons";
 import { toast } from "sonner";
 import {
@@ -49,8 +50,8 @@ import {
   undoChangesetAction,
   type ApplyChangesetResult,
   type DeleteRadius,
-  type OpProblem,
 } from "@/lib/actions/changeset";
+import type { DraftLine } from "@/lib/sharing/draft-check";
 import { cn } from "@/lib/utils";
 import { entityHref } from "@/lib/entity-href";
 import { trySave } from "@/lib/try-save";
@@ -146,6 +147,7 @@ export function ChangesetCanvas({
   const [excluded, setExcluded] = useState<Set<string>>(new Set());
   const [phase, setPhase] = useState<Phase>({ name: "editing" });
   const [problems, setProblems] = useState<Map<string, string>>(new Map());
+  const [notices, setNotices] = useState<Map<string, string>>(new Map());
   const [deletes, setDeletes] = useState<DeleteRadius[]>([]);
   const [names, setNames] = useState<Record<string, string>>({});
   const [undoDone, setUndoDone] = useState(false);
@@ -154,24 +156,21 @@ export function ChangesetCanvas({
   // The draft references ops by index in the preview API; map back to keys.
   const keyAt = useCallback((index: number) => draft[index]?.key, [draft]);
 
-  // Stale-check + delete radius against live data, once per draft shape.
+  // Stale-check + delete radius against live data, once per draft shape. What a
+  // row is filed under counts: dragged into a shared project, others will see it.
   const previewedFor = useRef<string>("");
   useEffect(() => {
-    const signature = draft.map((d) => d.key).join(",");
+    const signature = draft.map((d) => `${d.key}:${parentOf(d.op)}`).join(",");
     if (previewedFor.current === signature) return;
     previewedFor.current = signature;
     const ops = draft.map((d) => d.op);
     void previewChangesetAction({ summary: changeset.summary, ops }).then(
       (res) => {
         if (!res.ok || !res.data) return;
-        setProblems(
-          new Map(
-            res.data.problems.map((p: OpProblem) => [
-              keyAt(p.index)!,
-              p.message,
-            ]),
-          ),
-        );
+        const byKey = (lines: DraftLine[]) =>
+          new Map(lines.map((l) => [keyAt(l.index)!, l.message]));
+        setProblems(byKey(res.data.problems));
+        setNotices(byKey(res.data.notices));
         setDeletes(res.data.deletes);
         setNames(res.data.names);
       },
@@ -437,6 +436,7 @@ export function ChangesetCanvas({
                 childrenOf={childrenOf}
                 excluded={excluded}
                 problems={problems}
+                notices={notices}
                 deleteRadius={deleteRadius}
                 intent={intent}
                 allDraft={draft}
@@ -562,6 +562,7 @@ export function ChangesetCanvas({
         <ConfirmDeletes
           deletes={includedDeletes}
           radius={deleteRadius}
+          notices={notices}
           pending={pending}
           onConfirm={apply}
           onWithout={applyWithoutDeletes}
@@ -581,6 +582,8 @@ function NodeTree(props: {
   childrenOf: Map<string, DraftOp[]>;
   excluded: Set<string>;
   problems: Map<string, string>;
+  /** Who else a row reaches, for the ones that touch a shared project. */
+  notices: Map<string, string>;
   deleteRadius: Map<string | undefined, string[]>;
   intent: string;
   allDraft: DraftOp[];
@@ -636,6 +639,7 @@ function NodeRow({
   childrenOf,
   excluded,
   problems,
+  notices,
   deleteRadius,
   intent,
   allDraft,
@@ -647,6 +651,7 @@ function NodeRow({
   const { op } = node;
   const isExcluded = excluded.has(node.key);
   const problem = problems.get(node.key);
+  const notice = notices.get(node.key);
   const color = ENTITY_COLOR[op.entity];
   const title = opTitle(op);
   const [renaming, setRenaming] = useState(op.op === "create" && !title);
@@ -827,6 +832,12 @@ function NodeRow({
                   : op.op === "update"
                     ? "changed"
                     : "deleted"}
+              </p>
+            )}
+            {notice && !isExcluded && (
+              <p className="m-0 mt-1 flex items-start gap-1.5 text-[12px] leading-snug text-muted">
+                <Users className="mt-0.5 h-3 w-3 shrink-0" />
+                {notice}
               </p>
             )}
             {problem && !isExcluded && (
@@ -1161,6 +1172,7 @@ function RepromptPopover({
 function ConfirmDeletes({
   deletes,
   radius,
+  notices,
   pending,
   onConfirm,
   onWithout,
@@ -1168,6 +1180,7 @@ function ConfirmDeletes({
 }: {
   deletes: DraftOp[];
   radius: Map<string | undefined, string[]>;
+  notices: Map<string, string>;
   pending: boolean;
   onConfirm: () => void;
   onWithout: () => void;
@@ -1211,6 +1224,11 @@ function ConfirmDeletes({
               {(radius.get(d.key)?.length ?? 0) > 5 && (
                 <span className="mt-1 block pl-4 text-[12px] text-faint">
                   …and {radius.get(d.key)!.length - 5} more
+                </span>
+              )}
+              {notices.has(d.key) && (
+                <span className="mt-1 block pl-4 text-[12.5px] text-ink">
+                  {notices.get(d.key)}
                 </span>
               )}
             </div>

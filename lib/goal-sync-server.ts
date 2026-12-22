@@ -3,10 +3,11 @@
 // Client Components can import the pure helpers without pulling in the data layer.
 import "server-only";
 import { listGoals, updateGoal } from "@/lib/db/goals";
-import { listProjects } from "@/lib/db/projects";
+import { getProject } from "@/lib/db/projects";
 import { listHabits } from "@/lib/db/habits";
 import { listHabitEntries } from "@/lib/db/habitEntries";
-import { listTasks } from "@/lib/db/tasks";
+import { listMemberships } from "@/lib/db/sharing";
+import { listProjects, listTasks } from "@/lib/sharing/access";
 import { computeGoalProgress } from "@/lib/goal-sync";
 import type { Goal, Project, Habit, HabitEntry, Task } from "@/lib/schemas";
 
@@ -75,7 +76,16 @@ export async function syncGoalsForProjects(
   projectIds: string[],
   data?: GoalSyncData,
 ): Promise<void> {
-  const ids = [...new Set(projectIds.filter(Boolean))];
+  const named = [...new Set(projectIds.filter(Boolean))];
+  if (!named.length) return;
+  // A project somebody else let this person into feeds its owner's goal.
+  const joined = await listMemberships(userId);
+  for (const { ownerId, projectId } of joined) {
+    if (!named.includes(projectId)) continue;
+    const project = await getProject(ownerId, projectId);
+    if (project?.goalId) await syncGoalProgress(ownerId, project.goalId);
+  }
+  const ids = named.filter((id) => !joined.some((m) => m.projectId === id));
   if (!ids.length) return;
   const loaded = data ?? (await loadGoalSyncData(userId));
   const goalIds = new Set<string>();

@@ -33,6 +33,7 @@ import { CSS } from "@dnd-kit/utilities";
 import type { Task, Tag } from "@/lib/schemas";
 import { tagBg } from "@/lib/parse";
 import { moveTaskOnBoard } from "@/lib/actions/tasks";
+import { AddedBy } from "@/components/tasks/AddedBy";
 import { TaskTimer } from "@/components/tasks/TaskTimer";
 import { useTagMenu } from "@/components/tags/TagMenuProvider";
 import {
@@ -50,8 +51,8 @@ import {
 } from "@/lib/new-task-arrival";
 import { landCard } from "@/lib/land-card";
 import { TicketChip } from "@/components/tasks/TicketChip";
-import { useJiraStatusMap, useSendToJira } from "@/components/tasks/JiraLinkProvider";
-import { statusLockLine } from "@/lib/jira/status-lock";
+import { useSendToJira, useStatusLocks } from "@/components/tasks/JiraLinkProvider";
+import { taskRefusal } from "@/lib/sharing/rules";
 import { paint } from "@/lib/themes";
 import { removalKey, useRemoval } from "@/components/shell/RemovalProvider";
 
@@ -62,6 +63,15 @@ const COLS: { key: ColumnId; label: string; color: string }[] = [
   { key: "doing", label: "Doing", color: "oklch(0.58 0.14 245)" },
   { key: "done", label: "Done", color: "oklch(0.6 0.13 155)" },
 ];
+
+/** What an empty column says. Somebody who can only look is not told to do anything. */
+function emptyLine(column: ColumnId, viewOnly: boolean): string {
+  if (viewOnly) return "Nothing here";
+  if (column === "todo") return "Nothing to do. Capture a task with +";
+  return column === "doing"
+    ? "Long-press a card and drag it here"
+    : "Finished tasks land here";
+}
 
 type ItemsByColumn = Record<ColumnId, Task[]>;
 
@@ -208,6 +218,8 @@ type Props = {
   tags: Tag[];
   /** The project on the board. Another one is always drawn at once, saves or not. */
   boardId?: string;
+  /** Somebody else's project this person can only look at. */
+  viewOnly?: boolean;
   /** Open the in-place task editor (right panel). Card click + pencil. */
   onEditTask: (taskId: string) => void;
   /**
@@ -236,6 +248,7 @@ export function KanbanBoard({
   tasks,
   tags,
   boardId,
+  viewOnly = false,
   onEditTask,
   rail,
   railHost,
@@ -249,7 +262,7 @@ export function KanbanBoard({
   // Pending while any drop or rail move is still saving.
   const [saving, startTransition] = useTransition();
   const sendToJira = useSendToJira();
-  const jiraMap = useJiraStatusMap();
+  const statusLock = useStatusLocks();
   const [items, setItems] = useState<ItemsByColumn>(() =>
     groupByStatus(tasks, sort, sortReversed),
   );
@@ -546,7 +559,11 @@ export function KanbanBoard({
     reorderedRef.current = false;
 
     // Somebody else's ticket: the card goes back to the column Jira has it in.
-    const lock = from !== nextStatus ? statusLockLine(original, jiraMap !== null) : null;
+    // In a shared project: a card this person can't move goes back too.
+    const lock =
+      from !== nextStatus
+        ? statusLock(original)
+        : taskRefusal(original, "edit");
     if (lock) {
       putBack();
       toast(lock);
@@ -603,11 +620,7 @@ export function KanbanBoard({
       ))}
       {shown[col.key].length === 0 ? (
         <div className="flex flex-1 items-center justify-center rounded-lg border border-dashed border-border2 px-4 py-8 text-center text-[11px] leading-relaxed text-faint">
-          {col.key === "todo"
-            ? "Nothing to do. Capture a task with +"
-            : col.key === "doing"
-              ? "Long-press a card and drag it here"
-              : "Finished tasks land here"}
+          {emptyLine(col.key, viewOnly)}
         </div>
       ) : null}
     </>
@@ -674,11 +687,7 @@ export function KanbanBoard({
               ))}
               {shown[col.key].length === 0 ? (
                 <div className="flex flex-1 items-center justify-center rounded-lg border border-dashed border-border2 px-4 py-8 text-center text-[11px] leading-relaxed text-faint">
-                  {col.key === "todo"
-                    ? "Nothing to do. Capture a task with +"
-                    : col.key === "doing"
-                      ? "Long-press a card and drag it here"
-                      : "Finished tasks land here"}
+                  {emptyLine(col.key, viewOnly)}
                 </div>
               ) : null}
             </SortableContext>
@@ -799,6 +808,8 @@ function KanbanCard({
   onEdit: (taskId: string, e: React.MouseEvent) => void;
   selection?: SelectionController;
 }) {
+  // Only to look at: the card stays where it is, and opens like any other.
+  const fixed = task.shared?.edit === false;
   const {
     attributes,
     listeners,
@@ -806,7 +817,11 @@ function KanbanCard({
     transform,
     transition,
     isDragging,
-  } = useSortable({ id: task.id, data: { type: "task", status: task.status } });
+  } = useSortable({
+    id: task.id,
+    data: { type: "task", status: task.status },
+    disabled: fixed,
+  });
 
   const style = {
     transform: CSS.Transform.toString(transform),
@@ -819,10 +834,13 @@ function KanbanCard({
       style={style}
       data-task-id={task.id}
       className={cn(
-        "kanban-card cursor-grab touch-manipulation active:cursor-grabbing",
+        "kanban-card touch-manipulation",
+        !fixed && "cursor-grab active:cursor-grabbing",
         isDragging && "kanban-card--dragging opacity-35",
       )}
       {...attributes}
+      // A card that stays put still opens, so it is not announced as off.
+      aria-disabled={undefined}
       {...listeners}
     >
       <KanbanCardShell
@@ -863,6 +881,7 @@ function KanbanCardShell({
           tagIds: task.tagIds,
           lifeArea: task.lifeArea,
           projectId: task.projectId,
+          shared: task.shared,
           x: e.clientX,
           y: e.clientY,
           selection: selection
@@ -914,7 +933,7 @@ function KanbanCardShell({
         <div className="min-w-0 flex-1 text-[13px] font-medium leading-snug">
           {task.title}
         </div>
-        {!overlay && (
+        {!overlay && !taskRefusal(task, "edit") && (
           <button
             type="button"
             title="Edit task"
@@ -952,6 +971,7 @@ function KanbanCardShell({
             </span>
           );
         })}
+        <AddedBy shared={task.shared} className="ml-auto" />
       </div>
     </div>
   );

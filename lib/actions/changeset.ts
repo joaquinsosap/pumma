@@ -24,10 +24,12 @@ import {
 import { listGoals, updateGoal, deleteGoal } from "@/lib/db/goals";
 import { listProjects, updateProject, deleteProject } from "@/lib/db/projects";
 import { listHabits, updateHabit, deleteHabit } from "@/lib/db/habits";
-import { getTask, listTasks, updateTask, deleteTask } from "@/lib/db/tasks";
+import { getTask, listTasks } from "@/lib/db/tasks";
 import { statusLockOf } from "@/lib/jira/status-lock-server";
-import { listNotes, updateNote, deleteNote } from "@/lib/db/notes";
+import { listNotes } from "@/lib/db/notes";
 import { listTags } from "@/lib/db/tags";
+import * as access from "@/lib/sharing/access";
+import { sharedInDraft, type DraftLine } from "@/lib/sharing/draft-check";
 import { syncGoalsForProject } from "@/lib/goal-sync-server";
 import {
   applyCreate,
@@ -83,12 +85,6 @@ export async function repromptNodeAction(input: {
 // ---------------------------------------------------------------------------
 // Preview: stale checks + delete blast radius, against live data
 
-export type OpProblem = {
-  /** Index into the changeset's ops array. */
-  index: number;
-  message: string;
-};
-
 export type DeleteRadius = {
   index: number;
   label: string;
@@ -99,7 +95,9 @@ export type DeleteRadius = {
 
 export async function previewChangesetAction(raw: Changeset): Promise<
   ActionResult<{
-    problems: OpProblem[];
+    problems: DraftLine[];
+    /** Rows that reach other people: who will see them, or lose them. */
+    notices: DraftLine[];
     deletes: DeleteRadius[];
     /** id → display name, so a parentRef diff reads as a name not a hex id. */
     names: Record<string, string>;
@@ -112,7 +110,12 @@ export async function previewChangesetAction(raw: Changeset): Promise<
   const existing = await liveIds(userId);
   const tasks = await listTasks(userId);
 
-  const problems: OpProblem[] = [];
+  // The draft changes this person's own things. What it adds can still land in a shared project.
+  const { problems, notices } = sharedInDraft(parsed.data.ops, {
+    projects: await access.listProjects(userId),
+    tags: await access.listTags(userId),
+    tasks,
+  });
   const deletes: DeleteRadius[] = [];
 
   parsed.data.ops.forEach((op, index) => {
@@ -156,7 +159,7 @@ export async function previewChangesetAction(raw: Changeset): Promise<
   for (const t of tasks) names[t.id] = t.title;
   for (const n of notes) names[n.id] = n.title;
 
-  return { ok: true, data: { problems, deletes, names } };
+  return { ok: true, data: { problems, notices, deletes, names } };
 }
 
 // ---------------------------------------------------------------------------
@@ -232,6 +235,12 @@ export async function applyChangesetAction(
           created.push({ entity: op.entity, id: id.id, title: id.title });
           undo.created.push({ entity: op.entity, id: id.id });
           applied++;
+        } else {
+          // Only a shared project turns one away: closed to this person, or view only.
+          skipped.push({
+            label: op.fields.title || "A task",
+            reason: "could not be added to its project",
+          });
         }
         continue;
       }
@@ -309,8 +318,8 @@ export async function undoChangesetAction(
       goal: updateGoal,
       project: updateProject,
       habit: updateHabit,
-      task: updateTask,
-      note: updateNote,
+      task: access.updateTask,
+      note: access.updateNote,
       meeting: updateAgendaItem,
     }[u.entity] as (
       uid: string,
@@ -345,8 +354,8 @@ export async function undoChangesetAction(
         return deleted;
       },
       habit: deleteHabit,
-      task: deleteTask,
-      note: deleteNote,
+      task: access.deleteTask,
+      note: access.deleteNote,
       meeting: deleteAgendaItem,
     }[c.entity](userId, c.id);
     if (ok) reverted++;

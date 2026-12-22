@@ -7,9 +7,10 @@ import type { Project, Task } from "@/lib/schemas";
 import { projectProgress } from "@/lib/metrics";
 import { NewProjectCard } from "@/components/projects/NewProjectCard";
 import { ScrollHint } from "@/components/ui/scroll-hint";
-import { JiraMark } from "@/components/icons";
+import { JiraMark, Users } from "@/components/icons";
 import { cn } from "@/lib/utils";
 import type { LifeArea } from "@/lib/types";
+import { isViewOnly } from "@/lib/sharing/rules";
 import { paint } from "@/lib/themes";
 import { useWheelSideways } from "@/lib/use-wheel-sideways";
 
@@ -165,6 +166,9 @@ function ProjectRailCard({
   const takingPlace =
     somethingOver && projectDrag && dragged?.data.current?.projectId !== p.id;
 
+  // Two or more once somebody else is in it; a link nobody used yet does not count.
+  const people = p.sharing?.people.length ?? 1;
+
   // The browser still fires a click on the card a drag ends on; swallow it so letting go never switches project.
   const justDragged = useRef(false);
   useEffect(() => {
@@ -225,6 +229,17 @@ function ProjectRailCard({
         />
         <span className="min-w-0 truncate">{p.title}</span>
         {active && <span className="font-mono text-[10px] text-muted lg:hidden">{prog.progress}%</span>}
+        {people > 1 && (
+          <span
+            title={`${people} people`}
+            className="ml-auto flex shrink-0 items-center gap-1 pl-1 font-mono text-[10px] font-medium text-faint"
+          >
+            <Users aria-hidden className="size-3" strokeWidth={2.2} />
+            <span className="sr-only">Shared, </span>
+            {people}
+            <span className="sr-only"> people</span>
+          </span>
+        )}
       </div>
       <div className="mb-1.5 h-1.5 overflow-hidden max-lg:hidden rounded-full bg-border2">
         <div
@@ -233,7 +248,13 @@ function ProjectRailCard({
         />
       </div>
       <div className="flex justify-between font-mono text-[10px] text-faint max-lg:hidden">
-        <span>{isOver ? "drop to move here" : prog.label}</span>
+        <span>
+          {!isOver
+            ? prog.label
+            : isViewOnly(p)
+              ? "you can only view it"
+              : "drop to move here"}
+        </span>
         <span>{prog.progress}%</span>
       </div>
     </button>

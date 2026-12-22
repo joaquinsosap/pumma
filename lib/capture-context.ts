@@ -13,7 +13,12 @@ export type CaptureContext = {
   placeholder: string;
 };
 
-type ProjectRef = { id: string; title: string };
+type ProjectRef = {
+  id: string;
+  title: string;
+  /** Somebody else's, only to look at: the bar never files into it by itself. */
+  viewOnly?: boolean;
+};
 
 /** What each kind of capture is called on a button. */
 export const CAPTURE_NAMES: Record<OmniType, string> = {
@@ -89,7 +94,7 @@ function withActiveProject(
   base: CaptureContext,
   project: ProjectRef | null,
 ): CaptureContext {
-  if (!project) return base;
+  if (!project || project.viewOnly) return base;
   const hintParts = [project.title, base.hint].filter(Boolean);
   return {
     ...base,
@@ -159,6 +164,9 @@ export function getCaptureContext(
   if (pathname === "/projects") {
     const projectId = searchParams.get("project") ?? projects[0]?.id ?? null;
     const project = projects.find((p) => p.id === projectId);
+    if (project?.viewOnly) {
+      return { type: "task", placeholder: KIND_PLACEHOLDER.task };
+    }
     return {
       type: "task",
       projectId,

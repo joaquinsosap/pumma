@@ -10,19 +10,41 @@ import {
   parseNoteCapture,
   autoTaskTitle,
 } from "@/lib/parse";
-import { listTags, ensureTags } from "@/lib/db/tags";
+import { ensureTags } from "@/lib/db/tags";
+import { listProjects as listOwnProjects } from "@/lib/db/projects";
 import {
-  insertTask,
-  updateTask,
+  changeSubtask,
+  deleteNote,
   deleteTask as removeTask,
-} from "@/lib/db/tasks";
-import { getProject, listProjects } from "@/lib/db/projects";
-import { insertNote } from "@/lib/db/notes";
+  deleteTasks,
+  getProject,
+  getTask,
+  getTasksByIds,
+  insertNote,
+  insertTask,
+  insertTasks,
+  listProjects,
+  listTags,
+  updateTask,
+  updateTasks,
+} from "@/lib/sharing/access";
+import {
+  addRefusal,
+  GONE,
+  movedInto,
+  moveRefusal,
+  othersIn,
+  ownTagIds,
+  readIn,
+  tagRefusal,
+  taskRefusal,
+  VIEW_ONLY,
+} from "@/lib/sharing/rules";
 import { insertHabit } from "@/lib/db/habits";
 import { insertGoal, listGoals, nextGoalOrder } from "@/lib/db/goals";
 import { getSettings } from "@/lib/db/settings";
 import { userToday } from "@/lib/timezone-server";
-import type { Subtask, Task } from "@/lib/schemas";
+import type { Project, Subtask, Tag, Task } from "@/lib/schemas";
 import {
   syncGoalsForProject,
   syncGoalsForProjects,
@@ -50,6 +72,7 @@ import { mergeTaskDueDate, mergeTaskDueTime } from "@/lib/date";
 import { TICKET_URL_MAX, cleanTicketUrl } from "@/lib/ticket-link";
 import { ticketUrlFromInput } from "@/lib/jira/connection-server";
 import { statusLockOf } from "@/lib/jira/status-lock-server";
+import { mergeText, wasSeen } from "@/lib/merge-text";
 import { MAX_SUBTASKS, type SubtaskChange } from "@/lib/subtask-changes";
 
 const omniSchema = z.object({
@@ -64,6 +87,45 @@ const omniSchema = z.object({
   lifeView: z.enum(["personal", "work", "both"]).optional(),
   tagIds: z.array(z.string()).optional(),
 });
+
+/**
+ * Why a capture can't go where its tags file it: into a project of somebody
+ * else's that this person can only look at. Asked before anything is made, so
+ * a capture for two projects lands in both or in neither.
+ */
+async function captureRefusal(
+  userId: string,
+  tagIds: string[],
+  projectId: string | null | undefined,
+  tags: Tag[],
+): Promise<string | null> {
+  const named = splitTagsByProject(tagIds, tags).flatMap(
+    (bucket) => bucket.projectId ?? [],
+  );
+  for (const id of named.length ? named : [projectId]) {
+    const refused = id ? addRefusal(await getProject(userId, id)) : null;
+    if (refused) return refused;
+  }
+  return null;
+}
+
+/** ", Ana and Leo will see it": who else opens the projects something just went into. Empty when nobody does. A label of one's own doesn't go into somebody else's project, and that is said too. */
+function seenBy(
+  projects: (Project | null)[],
+  askedTagIds: string[],
+  tags: Tag[],
+): string {
+  const others = [...new Set(projects.flatMap((p) => othersIn(p) ?? []))];
+  if (!others.length) return "";
+  const joined = projects.some((p) => p?.sharing && p.sharing.role !== "owner");
+  // A tag made by this capture is in no list yet, and is always a label.
+  const labels = askedTagIds.some((id) => {
+    const tag = tags.find((t) => t.id === id);
+    return !tag?.projectId && !isLifeTag(tag?.name ?? "");
+  });
+  const without = joined && labels ? " without your own tags" : "";
+  return `, ${others.join(" and ")} will see it${without}`;
+}
 
 export async function createFromOmni(
   input: z.infer<typeof omniSchema>,
@@ -100,17 +162,30 @@ export async function createFromOmni(
     { dateOrder: settings?.dateOrder },
     timeZone,
   );
-  const newTagIds = await ensureTags(userId, p.newTagNames);
   // A stale client can send ids of tags/projects deleted since its last render —
   // silently drop dead links instead of persisting dangling references.
   const validPickedTagIds = (pickedTagIds ?? []).filter((id) =>
     tags.some((t) => t.id === id),
   );
+  if (type === "task") {
+    const refused = await captureRefusal(
+      userId,
+      [...validPickedTagIds, ...p.tagIds],
+      projectId,
+      tags,
+    );
+    if (refused) return { ok: false, error: refused };
+  }
+  const newTagIds = await ensureTags(userId, p.newTagNames);
   const view = lifeView ?? "personal";
   // Every item leaves here carrying a life tag — that's the only thing the
   // personal/work split reads from.
+  const askedTagIds = [
+    ...new Set([...validPickedTagIds, ...p.tagIds, ...newTagIds]),
+  ];
   const tagIds = withLifeTags(
-    [...new Set([...validPickedTagIds, ...p.tagIds, ...newTagIds])],
+    // A joined project's other tags go on its tasks only.
+    type === "task" ? askedTagIds : ownTagIds(askedTagIds, tags),
     view,
     tags,
   );
@@ -133,12 +208,14 @@ export async function createFromOmni(
     const typedLife = p.tagIds.some((id) =>
       isLifeTag(tags.find((t) => t.id === id)?.name ?? ""),
     );
+    // Only this person's own: somebody else's project called Work is not where "#work" goes.
     const lifeProject =
       typedLife && buckets.length === 1 && !buckets[0].projectId
-        ? lifeProjectFromTyped(p.tagIds, tags, await listProjects(userId))
+        ? lifeProjectFromTyped(p.tagIds, tags, await listOwnProjects(userId))
         : null;
 
-    const created = [];
+    const created: Task[] = [];
+    const targets: (Project | null)[] = [];
     for (const bucket of buckets) {
       // An untagged capture still files into the project you're looking at.
       const target = bucket.projectId
@@ -157,28 +234,31 @@ export async function createFromOmni(
         (target && lifeSideOfProject(target.title)) ?? target?.lifeArea,
         tags,
       );
-      created.push(
-        await insertTask({
-          userId,
-          title: named.title,
-          description: named.description,
-          tagIds: bucketTags,
-          // A "!high" in the text is the more specific instruction, so it wins
-          // over whatever the picker is showing — the picker hides itself then.
-          priority: p.hasPriorityToken
-            ? p.priority
-            : (priorityOverride ?? p.priority),
-          status: "todo",
-          due,
-          projectId: target?.id ?? null,
-          goalId: null,
-          lifeArea: deriveLifeAreaFromTags(bucketTags, tags),
-          order: -Date.now(),
-          createdAt: td,
-          completedAt: null,
-        }),
-      );
+      const task = await insertTask({
+        userId,
+        title: named.title,
+        description: named.description,
+        tagIds: bucketTags,
+        // A "!high" in the text is the more specific instruction, so it wins
+        // over whatever the picker is showing — the picker hides itself then.
+        priority: p.hasPriorityToken
+          ? p.priority
+          : (priorityOverride ?? p.priority),
+        status: "todo",
+        due,
+        projectId: target?.id ?? null,
+        goalId: null,
+        lifeArea: deriveLifeAreaFromTags(bucketTags, tags),
+        order: -Date.now(),
+        createdAt: td,
+        completedAt: null,
+      });
+      if (!task) continue;
+      created.push(task);
+      targets.push(target);
     }
+    // Closed to them between the check above and here.
+    if (!created.length) return { ok: false, error: VIEW_ONLY };
 
     // Every project that took a task, however it was filed, so its progress and goal move.
     const filed = new Set(
@@ -188,9 +268,9 @@ export async function createFromOmni(
 
     revalidatePath("/", "layout");
     const label =
-      created.length > 1
+      (created.length > 1
         ? `Task added to ${created.length} projects`
-        : "Task added";
+        : "Task added") + seenBy(targets, askedTagIds, tags);
     return {
       ok: true,
       data: {
@@ -211,7 +291,10 @@ export async function createFromOmni(
   if (type === "note") {
     const noteParsed = parseNoteCapture(text, tags, undefined, timeZone);
     const noteTagIds = withLifeTags(
-      [...new Set([...validPickedTagIds, ...noteParsed.tagIds, ...newTagIds])],
+      ownTagIds(
+        [...validPickedTagIds, ...noteParsed.tagIds, ...newTagIds],
+        tags,
+      ),
       view,
       tags,
     );
@@ -226,9 +309,14 @@ export async function createFromOmni(
       updatedAt: td,
     });
     revalidatePath("/", "layout");
+    const read = readIn(noteTagIds, tags, await listProjects(userId));
     return {
       ok: true,
-      data: { id: note.id, label: "Note saved", lifeArea: note.lifeArea },
+      data: {
+        id: note.id,
+        label: `Note saved${seenBy(read, [], tags)}`,
+        lifeArea: note.lifeArea,
+      },
       undo: { type: "create", entity: "note", snapshot: note.id },
     };
   }
@@ -321,6 +409,13 @@ export async function addTask(
     { dateOrder: settings?.dateOrder },
     timeZone,
   );
+  const refused = await captureRefusal(
+    userId,
+    p.tagIds,
+    parsed.data.projectId,
+    tags,
+  );
+  if (refused) return { ok: false, error: refused };
   const newTagIds = await ensureTags(userId, p.newTagNames);
   const tagIds = withLifeTags(
     [...new Set([...p.tagIds, ...newTagIds])],
@@ -362,12 +457,21 @@ export async function addTask(
     createdAt: td,
     completedAt: null,
   });
+  if (!task) return { ok: false, error: VIEW_ONLY };
   revalidatePath("/", "layout");
   return {
     ok: true,
     data: task,
     undo: { type: "create", entity: "task", snapshot: task.id },
   };
+}
+
+/** Why this person can't change this task's status, or null: it is somebody else's to move, or its ticket is. */
+async function statusRefusal(
+  userId: string,
+  task: Task,
+): Promise<string | null> {
+  return taskRefusal(task, "tick") ?? statusLockOf(userId, task);
 }
 
 export async function toggleTask(
@@ -377,21 +481,21 @@ export async function toggleTask(
   const want = z.boolean().optional().safeParse(wantDone);
   if (!want.success) return { ok: false, error: "Invalid input" };
   const userId = await requireUserId();
-  const { getTask } = await import("@/lib/db/tasks");
   const task = await getTask(userId, id);
   if (!task) return { ok: false, error: "Not found" };
   const isDone = task.status === "done";
   const done = want.data ?? !isDone;
   // Somebody else's ticket: its status follows Jira and is not changed here.
-  const lock = done !== isDone ? await statusLockOf(userId, task) : null;
+  const lock = done !== isDone ? await statusRefusal(userId, task) : null;
   if (lock) return { ok: false, error: lock };
   // A click on an old screen says which way it wanted the task. Already there: keep the date, and send the real state.
   if (done !== isDone) {
     const { today: td } = await userToday();
-    await updateTask(userId, id, {
+    const saved = await updateTask(userId, id, {
       status: done ? "done" : "todo",
       completedAt: done ? td : null,
     });
+    if (!saved) return { ok: false, error: GONE };
     if (task.projectId) await syncGoalsForProject(userId, task.projectId);
   }
   revalidatePath("/", "layout");
@@ -405,17 +509,24 @@ export async function renameTask(
   const parsedTitle = titleField.safeParse(title);
   if (!parsedTitle.success) return { ok: false, error: "Invalid title" };
   const userId = await requireUserId();
-  await updateTask(userId, id, { title: parsedTitle.data });
+  const task = await getTask(userId, id);
+  if (!task) return { ok: false, error: "Not found" };
+  const refused = taskRefusal(task, "edit");
+  if (refused) return { ok: false, error: refused };
+  if (!(await updateTask(userId, id, { title: parsedTitle.data }))) {
+    return { ok: false, error: GONE };
+  }
   revalidatePath("/", "layout");
   return { ok: true };
 }
 
 export async function deleteTaskAction(id: string): Promise<ActionResult> {
   const userId = await requireUserId();
-  const { getTask } = await import("@/lib/db/tasks");
   const task = await getTask(userId, id);
   if (!task) return { ok: false, error: "Not found" };
-  await removeTask(userId, id);
+  const refused = taskRefusal(task, "remove");
+  if (refused) return { ok: false, error: refused };
+  if (!(await removeTask(userId, id))) return { ok: false, error: GONE };
   revalidatePath("/", "layout");
   return {
     ok: true,
@@ -433,18 +544,18 @@ export async function moveTaskStatus(
     return { ok: false, error: "Invalid status" };
   }
   const userId = await requireUserId();
-  const { getTask } = await import("@/lib/db/tasks");
   const task = await getTask(userId, id);
   if (!task) return { ok: false, error: "Not found" };
-  const lock = task.status !== status ? await statusLockOf(userId, task) : null;
+  const lock = task.status !== status ? await statusRefusal(userId, task) : null;
   if (lock) return { ok: false, error: lock };
   // A click on an old screen: already there keeps the date, and still repairs the goal above it.
   if (task.status !== status) {
     const { today: td } = await userToday();
-    await updateTask(userId, id, {
+    const saved = await updateTask(userId, id, {
       status,
       completedAt: status === "done" ? td : null,
     });
+    if (!saved) return { ok: false, error: GONE };
   }
   if (task.projectId) await syncGoalsForProject(userId, task.projectId);
   revalidatePath("/", "layout");
@@ -486,19 +597,22 @@ export async function moveTaskOnBoard(input: {
   const { id, status, columnIds, fromColumnIds } = parsed.data;
 
   const userId = await requireUserId();
-  const { getTask } = await import("@/lib/db/tasks");
   const task = await getTask(userId, id);
   if (!task) return { ok: false, error: "Not found" };
   // Reordering within its column is fine; another column is not, for somebody else's ticket.
-  const lock = task.status !== status ? await statusLockOf(userId, task) : null;
+  const lock =
+    task.status !== status
+      ? await statusRefusal(userId, task)
+      : taskRefusal(task, "edit");
   if (lock) return { ok: false, error: lock };
 
   if (task.status !== status) {
     const { today: td } = await userToday();
-    await updateTask(userId, id, {
+    const saved = await updateTask(userId, id, {
       status,
       completedAt: status === "done" ? td : null,
     });
+    if (!saved) return { ok: false, error: GONE };
   }
 
   // Renumber. Ids the client sent that no longer exist are skipped rather than
@@ -508,7 +622,6 @@ export async function moveTaskOnBoard(input: {
   // for whichever of them actually moved — not a getTask/updateTask round
   // trip per id, which is what made dragging a card in a long column cost as
   // many round trips as the column had cards.
-  const { getTasksByIds, updateTasks } = await import("@/lib/db/tasks");
   const touchedIds = [...columnIds, ...(fromColumnIds ?? [])];
   const existingById = new Map(
     (await getTasksByIds(userId, touchedIds)).map((t) => [t.id, t]),
@@ -540,7 +653,6 @@ export async function undoCreate(
   if (entity === "task") {
     for (const one of ids) await removeTask(userId, one);
   } else if (entity === "note") {
-    const { deleteNote } = await import("@/lib/db/notes");
     for (const one of ids) await deleteNote(userId, one);
   }
   revalidatePath("/", "layout");
@@ -569,7 +681,7 @@ export async function undoDeleteTask(snapshot: string): Promise<ActionResult> {
   const project = task.projectId
     ? await getProject(userId, task.projectId)
     : null;
-  await insertTask({
+  const restored = await insertTask({
     ...task,
     _id: task.id,
     userId,
@@ -579,6 +691,7 @@ export async function undoDeleteTask(snapshot: string): Promise<ActionResult> {
     // The snapshot is echoed back by the browser, so its link is vetted again.
     ticketUrl: cleanTicketUrl(task.ticketUrl),
   });
+  if (!restored) return { ok: false, error: addRefusal(project) ?? GONE };
   revalidatePath("/", "layout");
   return { ok: true };
 }
@@ -607,9 +720,17 @@ const bulkUpdateSchema = z.object({
 
 export type BulkTaskPatch = z.infer<typeof bulkUpdateSchema>;
 
-export async function bulkUpdateTasks(
-  input: BulkTaskPatch,
-): Promise<ActionResult<{ updated: number; leftToJira: number }>> {
+export async function bulkUpdateTasks(input: BulkTaskPatch): Promise<
+  ActionResult<{
+    updated: number;
+    leftToJira: number;
+    /** Shared tasks this person may not change this way, left as they were, and why. */
+    refused: number;
+    why: string | null;
+    /** Who can see the ones that went into a shared project. */
+    said?: string;
+  }>
+> {
   const parsed = bulkUpdateSchema.safeParse(input);
   if (!parsed.success) return { ok: false, error: "Invalid input" };
 
@@ -625,7 +746,6 @@ export async function bulkUpdateTasks(
   if (!touchesSomething) return { ok: false, error: "Nothing to update" };
 
   const userId = await requireUserId();
-  const { getTasksByIds, updateTasks } = await import("@/lib/db/tasks");
   const tags = await listTags(userId);
 
   // A stale client can name a project deleted since it last rendered. Refuse
@@ -655,10 +775,31 @@ export async function bulkUpdateTasks(
   const patches: { id: string; patch: Parameters<typeof updateTask>[2] }[] = [];
   // Tasks whose ticket is somebody else's keep the status Jira gives them; the rest of the batch still applies.
   let leftToJira = 0;
+  let refused = 0;
+  let why: string | null = null;
+  // Every task here goes to one project: the one picked, or the one a tag names.
+  let movedTo: Project | null = null;
+  const moved: Task[] = [];
 
   for (const id of ids) {
     const task = tasksById.get(id);
     if (!task) continue;
+
+    const taggedWith = [...add, ...remove].flatMap(
+      (tagId) => tags.find((t) => t.id === tagId) ?? [],
+    );
+    const no =
+      taskRefusal(task, "edit") ??
+      (status !== undefined && status !== task.status
+        ? taskRefusal(task, "tick")
+        : null) ??
+      (projectId !== undefined ? moveRefusal(task, target) : null) ??
+      taggedWith.map((tag) => tagRefusal(task, tag)).find(Boolean);
+    if (no) {
+      refused += 1;
+      why ??= no;
+      continue;
+    }
 
     const patch: Parameters<typeof updateTask>[2] = {};
     if (priority !== undefined) patch.priority = priority;
@@ -687,6 +828,12 @@ export async function bulkUpdateTasks(
           target && target.id === nextProjectId
             ? target
             : await getProject(userId, nextProjectId);
+        const stays = moveRefusal(task, dest);
+        if (stays) {
+          refused += 1;
+          why ??= stays;
+          continue;
+        }
         // The project decides the side of life now — a task in a work project
         // is work, whatever it used to carry.
         tagIds = withProjectTags(
@@ -694,6 +841,8 @@ export async function bulkUpdateTasks(
           dest,
           tags,
         );
+        movedTo = dest;
+        moved.push(task);
       }
 
       patch.tagIds = tagIds;
@@ -719,7 +868,16 @@ export async function bulkUpdateTasks(
   // touched project, instead of that fetch repeated per project.
   await syncGoalsForProjects(userId, [...projectsToSync]);
   revalidatePath("/", "layout");
-  return { ok: true, data: { updated, leftToJira } };
+  return {
+    ok: true,
+    data: {
+      updated,
+      leftToJira,
+      refused,
+      why,
+      said: movedInto(movedTo, moved, tags),
+    },
+  };
 }
 
 const bulkDeleteSchema = z.object({
@@ -732,12 +890,13 @@ const bulkDeleteSchema = z.object({
  */
 export async function bulkDeleteTasks(
   input: z.infer<typeof bulkDeleteSchema>,
-): Promise<ActionResult<{ deleted: number }>> {
+): Promise<
+  ActionResult<{ deleted: number; refused: number; why: string | null }>
+> {
   const parsed = bulkDeleteSchema.safeParse(input);
   if (!parsed.success) return { ok: false, error: "Invalid input" };
 
   const userId = await requireUserId();
-  const { getTasksByIds, deleteTasks } = await import("@/lib/db/tasks");
   const projectsToSync = new Set<string>();
 
   // One read for the whole selection, one delete for the whole selection —
@@ -745,25 +904,40 @@ export async function bulkDeleteTasks(
   const tasksById = new Map(
     (await getTasksByIds(userId, parsed.data.ids)).map((t) => [t.id, t]),
   );
-  const snapshots: Task[] = [];
+  let snapshots: Task[] = [];
+  let refused = 0;
+  let why: string | null = null;
   for (const id of parsed.data.ids) {
     const task = tasksById.get(id);
     if (!task) continue;
+    const no = taskRefusal(task, "remove");
+    if (no) {
+      refused += 1;
+      why ??= no;
+      continue;
+    }
     snapshots.push(task);
     if (task.projectId) projectsToSync.add(task.projectId);
   }
+  // Refused ones only: the rows never leave the screen, and the reason is said once.
+  if (!snapshots.length && why) return { ok: false, error: why };
   if (snapshots.length) {
-    await deleteTasks(
-      userId,
-      snapshots.map((t) => t.id),
-    );
+    const asked = snapshots.map((t) => t.id);
+    const gone = await deleteTasks(userId, asked);
+    // An undo brings back what went, so it never holds a task that is still there.
+    if (gone < asked.length) {
+      const left = new Set(
+        (await getTasksByIds(userId, asked)).map((t) => t.id),
+      );
+      snapshots = snapshots.filter((t) => !left.has(t.id));
+    }
   }
 
   await syncGoalsForProjects(userId, [...projectsToSync]);
   revalidatePath("/", "layout");
   return {
     ok: true,
-    data: { deleted: snapshots.length },
+    data: { deleted: snapshots.length, refused, why },
     undo: { type: "delete", entity: "task", snapshot: snapshots },
   };
 }
@@ -831,13 +1005,16 @@ export async function undoDeleteTasks(snapshot: string): Promise<ActionResult> {
 
   // One insertMany for the whole batch instead of a getProject + insertTask
   // round trip per task.
-  const { insertTasks } = await import("@/lib/db/tasks");
-  if (docs.length) await insertTasks(docs);
+  const restored = docs.length ? await insertTasks(docs) : [];
+  if (docs.length && !restored.length) return { ok: false, error: GONE };
 
   await syncGoalsForProjects(userId, [...projectsToSync]);
   revalidatePath("/", "layout");
   return { ok: true };
 }
+
+/** A task after a move, and what to say about it when other people now see it. */
+type MovedTask = Task & { said?: string };
 
 const setTaskProjectSchema = z.object({
   id: entityId,
@@ -853,12 +1030,11 @@ const setTaskProjectSchema = z.object({
  */
 export async function setTaskProject(
   input: z.infer<typeof setTaskProjectSchema>,
-): Promise<ActionResult<Task>> {
+): Promise<ActionResult<MovedTask>> {
   const parsed = setTaskProjectSchema.safeParse(input);
   if (!parsed.success) return { ok: false, error: "Invalid input" };
 
   const userId = await requireUserId();
-  const { getTask } = await import("@/lib/db/tasks");
   const existing = await getTask(userId, parsed.data.id);
   if (!existing) return { ok: false, error: "Not found" };
 
@@ -873,6 +1049,8 @@ export async function setTaskProject(
 
   const nextProjectId = project ? parsed.data.projectId : null;
   if (nextProjectId === existing.projectId) return { ok: true, data: existing };
+  const refused = moveRefusal(existing, project);
+  if (refused) return { ok: false, error: refused };
 
   // Tags and projectId are two views of one fact, so moving by drag or by the
   // picker has to rewrite the tags the same way tagging would.
@@ -890,14 +1068,17 @@ export async function setTaskProject(
     tagIds,
     lifeArea: deriveLifeAreaFromTags(tagIds, tags),
   });
-  if (!updated) return { ok: false, error: "Not found" };
+  if (!updated) return { ok: false, error: GONE };
 
   // Goal progress rolls up per project, so both ends of the move resettle.
   if (existing.projectId) await syncGoalsForProject(userId, existing.projectId);
   if (nextProjectId) await syncGoalsForProject(userId, nextProjectId);
 
   revalidatePath("/", "layout");
-  return { ok: true, data: updated };
+  return {
+    ok: true,
+    data: { ...updated, said: movedInto(project, [existing], tags) },
+  };
 }
 
 const updateTaskDetailSchema = z.object({
@@ -942,9 +1123,16 @@ export async function updateTaskDetail(
     patch.ticketUrl = ticket.url;
   }
 
-  const { getTask } = await import("@/lib/db/tasks");
   const existing = await getTask(userId, id);
   if (!existing) return { ok: false, error: "Not found" };
+  const refused = taskRefusal(existing, "edit");
+  if (refused) return { ok: false, error: refused };
+  if (existing.shared?.owner && patch.ticketUrl !== undefined) {
+    return {
+      ok: false,
+      error: `Only ${existing.shared.owner} can link this task to a ticket.`,
+    };
+  }
 
   let duePatch: { due: string | null } | undefined;
   if (dueDate !== undefined || dueTime !== undefined) {
@@ -984,7 +1172,7 @@ export async function updateTaskDetail(
   };
 
   const updated = await updateTask(userId, id, normalized);
-  if (!updated) return { ok: false, error: "Not found" };
+  if (!updated) return { ok: false, error: GONE };
 
   if (existing.projectId) await syncGoalsForProject(userId, existing.projectId);
 
@@ -995,6 +1183,75 @@ export async function updateTaskDetail(
   // stale, and a stale number is a worse bug than an extra fetch.
   revalidatePath("/", "layout");
   return { ok: true, data: updated };
+}
+
+const saveTaskWordsSchema = z
+  .object({
+    id: entityId,
+    /** What the stored text may have been when these words were written, newest last. */
+    over: z.array(noteBody).min(1).max(10),
+  })
+  .and(
+    z.discriminatedUnion("field", [
+      z.object({ field: z.literal("title"), value: titleField }),
+      z.object({ field: z.literal("description"), value: noteBody }),
+    ]),
+  );
+
+/**
+ * A task's title or description, where other people write too. Written over what
+ * its writer had seen, it is saved like any edit. When somebody else changed it
+ * meanwhile, two descriptions go in together and a title is refused: neither
+ * one ever replaces words its writer never saw.
+ */
+export async function saveTaskWords(
+  input: z.infer<typeof saveTaskWordsSchema>,
+): Promise<ActionResult<{ merged: boolean }>> {
+  const parsed = saveTaskWordsSchema.safeParse(input);
+  if (!parsed.success) return { ok: false, error: refusal(parsed.error) };
+  const { id, field, value, over } = parsed.data;
+  const userId = await requireUserId();
+
+  // Read again whenever another write got in between the read and the save.
+  for (let attempt = 0; attempt < 5; attempt++) {
+    const [task] = await getTasksByIds(userId, [id]);
+    if (!task) return { ok: false, error: GONE };
+    const refused = taskRefusal(task, "edit");
+    if (refused) return { ok: false, error: refused };
+
+    const stored = task[field];
+    const merged = stored !== value && !wasSeen(stored, over);
+    if (merged && field === "title") {
+      // The page comes back with this answer, so the box shows the new name.
+      revalidatePath("/", "layout");
+      return {
+        ok: false,
+        error: `This was renamed to "${stored}" while you were typing. Yours is not saved.`,
+      };
+    }
+    const text = merged ? mergeText(over[over.length - 1], stored, value) : value;
+    if (!noteBody.safeParse(text).success) {
+      return {
+        ok: false,
+        error:
+          "Somebody else changed this while you were typing, and both texts together are too long. Copy yours before you close it.",
+      };
+    }
+    const saved = await updateTask(
+      userId,
+      id,
+      { [field]: text },
+      { updatedAt: task.updatedAt },
+    );
+    if (saved) {
+      revalidatePath("/", "layout");
+      return { ok: true, data: { merged } };
+    }
+  }
+  return {
+    ok: false,
+    error: "This task kept changing while saving. Your words are still here.",
+  };
 }
 
 const subtaskId = z.string().min(1).max(64);
@@ -1019,10 +1276,11 @@ export async function changeTaskSubtask(input: {
   const { id, change } = parsed.data;
 
   const userId = await requireUserId();
-  const { changeSubtask, getTask } = await import("@/lib/db/tasks");
-  const task =
-    (await changeSubtask(userId, id, change)) ?? (await getTask(userId, id));
+  const saved = await changeSubtask(userId, id, change);
+  const task = saved ?? (await getTask(userId, id));
   if (!task) return { ok: false, error: "Not found" };
+  const refused = saved ? null : taskRefusal(task, "edit");
+  if (refused) return { ok: false, error: refused };
   // An add that isn't there didn't land, and a full list is the only reason it wouldn't.
   if (change.kind === "add" && !task.subtasks.some((s) => s.id === change.id)) {
     return { ok: false, error: `A task can hold ${MAX_SUBTASKS} subtasks.` };

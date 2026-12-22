@@ -45,7 +45,7 @@ export default async function HomePage({ searchParams }: Props) {
         <AgendaPanel
           agenda={data.agenda}
           meetingBodies={data.bodies}
-          tasks={data.allTasks}
+          tasks={data.tasks}
           lifeView={lifeView}
           weekStart={weekStart}
           feedCount={data.calendarFeeds.filter((f) => f.enabled).length}
@@ -54,6 +54,7 @@ export default async function HomePage({ searchParams }: Props) {
         />
         <HomeTasksProjects
           projects={data.projects}
+          tasks={data.tasks}
           allTasks={data.allTasks}
           carryover={data.carryover}
           tags={data.tags}

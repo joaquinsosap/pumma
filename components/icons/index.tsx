@@ -96,5 +96,6 @@ export {
   Sun,
   Tag,
   TriangleAlert,
+  Users,
   Zap,
 } from "lucide-react";

@@ -23,7 +23,7 @@ import {
   Square,
   Trash2,
 } from "@/components/icons";
-import type { Tag, ShellTask, ShellNote } from "@/lib/schemas";
+import type { Tag, ShellTask, ShellNote, TaskSharing } from "@/lib/schemas";
 import type { EntityLifeArea } from "@/lib/types";
 import {
   bulkToggleEntityTag,
@@ -53,6 +53,11 @@ import {
 import { paint } from "@/lib/themes";
 import { canCreateTag, filterTagsByName, tagQuery } from "@/lib/tag-suggest";
 import { isReservedTagName } from "@/lib/omni-reserved";
+import {
+  capturableTags,
+  taskRefusal,
+  VIEW_ONLY,
+} from "@/lib/sharing/rules";
 
 /**
  * Multi-select, offered by whoever opened the menu. On a phone this menu IS
@@ -98,6 +103,8 @@ type TagTarget = {
   lifeArea: EntityLifeArea;
   /** Set by surfaces that want the project's usual tags offered first. */
   projectId?: string | null;
+  /** A task in a shared project: what may be done with it. */
+  shared?: TaskSharing;
   x: number;
   y: number;
   selection?: MenuSelection;
@@ -224,10 +231,11 @@ export function TagMenuProvider({
       dirtyRef.current = false;
       setMenu(target);
       setTagIds(target.tagIds);
-      setMenuTags(tagsByUsage(tags, tasks, notes));
+      const usable = capturableTags(tags, target.entity === "task");
+      setMenuTags(tagsByUsage(usable, tasks, notes));
       setProjectTags(
         target.projectId
-          ? tagsUsedInProject(tags, tasks, target.projectId)
+          ? tagsUsedInProject(usable, tasks, target.projectId)
           : [],
       );
       setNewTag("");
@@ -274,7 +282,10 @@ export function TagMenuProvider({
     );
     setPending(false);
     if (!res?.ok) return;
-    const { changed, failed, error } = res.data ?? { changed: 0, failed: 0 };
+    const { changed, failed, error, said } = res.data ?? {
+      changed: 0,
+      failed: 0,
+    };
     dirtyRef.current = true;
     const name = tags.find((t) => t.id === tagId)?.name ?? "tag";
     if (failed && error) {
@@ -284,6 +295,7 @@ export function TagMenuProvider({
         `${apply ? "Tagged" : "Untagged"} #${name} · ${changed} ${
           changed === 1 ? "item" : "items"
         }`,
+        { description: said },
       );
     } else {
       toast.info(`Already ${apply ? "tagged" : "untagged"}`);
@@ -316,8 +328,9 @@ export function TagMenuProvider({
       () => setTagIds(menu.tagIds),
     );
     setPending(false);
-    if (!res) return;
+    if (!res?.ok) return;
     dirtyRef.current = true;
+    if (res.data?.said) toast(res.data.said);
 
     // Picking another project's tag moves the task: its project, its life tags
     // and its other project tags all change at once. The menu was opened
@@ -389,10 +402,38 @@ export function TagMenuProvider({
     await toggle(made.id);
   };
 
+  // What the menu is about, when it is all in somebody else's project: only
+  // that project's tags go on it, and somebody who can only look changes nothing.
+  // The row says so for itself: the frame's own list can be on another side of life.
+  const about =
+    menu?.entity === "task"
+      ? (selectionIds ?? [menu.id]).map((id) => {
+          const known = tasks.find((t) => t.id === id);
+          return id === menu.id || !known
+            ? {
+                shared: menu.shared ?? known?.shared,
+                projectId: menu.projectId ?? known?.projectId ?? null,
+              }
+            : known;
+        })
+      : [];
+  const theirs = about.length > 0 && about.every((t) => t.shared?.owner);
+  const viewOnly = theirs && about.every((t) => !t.shared?.edit);
+  const theirTags =
+    theirs && about.every((t) => t.projectId === about[0].projectId)
+      ? tags.filter((t) => t.shared && t.projectId === about[0].projectId)
+      : [];
+  // Delete is about the row under the pointer, selection or not.
+  const pointed = tasks.find((t) => t.id === menu?.id);
+  const canDelete = !taskRefusal(
+    { shared: menu?.shared ?? pointed?.shared },
+    "remove",
+  );
+
   // Life tags are the personal/work split, not labels — they get their own
   // outlined box so they read as a different kind of thing, while still being
   // tags you toggle rather than a separate control.
-  const lifeTags = menu
+  const lifeTags = menu && !theirs
     ? SPECIAL_LIFE_TAGS.map((name) =>
         menuTags.find((t) => t.name.toLowerCase() === name),
       ).filter((t): t is NonNullable<typeof t> => Boolean(t))
@@ -403,9 +444,9 @@ export function TagMenuProvider({
         (t) => !isLifeTag(t.name) && !projectTags.some((p) => p.id === t.id),
       )
     : [];
-  const shownProject = filterTagsByName(projectTags, newTag);
-  const shownRanked = filterTagsByName(ranked, newTag);
-  const offerCreate = canCreateTag(menuTags, newTag);
+  const shownProject = theirs ? theirTags : filterTagsByName(projectTags, newTag);
+  const shownRanked = theirs ? [] : filterTagsByName(ranked, newTag);
+  const offerCreate = !theirs && canCreateTag(menuTags, newTag);
   // Enter: the tag of that exact name, else the first one listed, else a new one.
   const pickTyped = () => {
     const q = tagQuery(newTag);
@@ -490,8 +531,17 @@ export function TagMenuProvider({
     void (async () => {
       const res = await trySave(() => bulkUpdateTasks({ ids, ...patch }));
       setPending(false);
-      if (!res) return;
-      toast.success(ids.length > 1 ? `${label} · ${ids.length} tasks` : label);
+      if (!res?.ok) return;
+      const { updated, refused, why } = res.data ?? {
+        updated: ids.length,
+        refused: 0,
+        why: null,
+      };
+      if (refused && why) {
+        toast.warning(updated ? `${updated} updated, ${refused} refused: ${why}` : why);
+      } else {
+        toast.success(ids.length > 1 ? `${label} · ${ids.length} tasks` : label);
+      }
       router.refresh();
     })();
   };
@@ -535,7 +585,12 @@ export function TagMenuProvider({
                 retargeting a "set to high" at four other tasks because
                 something was selected elsewhere would be the worst kind of
                 surprise, so the count is spelled out above them. */}
-            {menu.entity === "task" && (
+            {viewOnly && (
+              <p className="m-0 px-2 py-1.5 text-[11px] leading-snug text-faint">
+                {VIEW_ONLY}
+              </p>
+            )}
+            {menu.entity === "task" && !viewOnly && (
               <div className="mb-1 border-b border-border2 pb-1">
                 {bulkTargets.length > 1 && (
                   <p className="m-0 px-2 pb-1 pt-0.5 font-mono text-[10px] uppercase tracking-widest text-faint2">
@@ -642,6 +697,7 @@ export function TagMenuProvider({
                 })}
               </div>
             )}
+            {!theirs && (
             <div className="px-1 pb-1 pt-0.5">
               <input
                 value={newTag}
@@ -661,10 +717,11 @@ export function TagMenuProvider({
                 className="w-full select-text rounded-md border border-border bg-surface2 px-2 py-1 font-mono text-[11px] outline-none focus:border-faint"
               />
             </div>
-            {shownProject.length > 0 && (
+            )}
+            {shownProject.length > 0 && !viewOnly && (
               <>
                 <div className="px-2 py-1.5 font-mono text-[9px] font-medium tracking-widest text-faint2">
-                  USED IN THIS PROJECT
+                  {theirs ? "TAGS OF THIS PROJECT" : "USED IN THIS PROJECT"}
                 </div>
                 {shownProject.map(tagRow)}
               </>
@@ -675,7 +732,8 @@ export function TagMenuProvider({
               </div>
             )}
             <div className="max-h-[220px] overflow-y-auto [-ms-overflow-style:none] [scrollbar-width:none]">
-              {shownRanked.length === 0 &&
+              {!theirs &&
+                shownRanked.length === 0 &&
                 shownProject.length === 0 &&
                 !offerCreate &&
                 !menuTags.some((t) => t.name.toLowerCase() === tagQuery(newTag)) && (
@@ -702,6 +760,7 @@ export function TagMenuProvider({
                 </button>
               )}
             </div>
+            {(canDelete || Boolean(menu.actions?.length)) && (
             <div className="mt-1 border-t border-border2 pt-1">
               {menu.actions?.map((action) => (
                 <button
@@ -718,6 +777,7 @@ export function TagMenuProvider({
                   {action.label}
                 </button>
               ))}
+              {canDelete && (
               <button
                 type="button"
                 disabled={pending}
@@ -727,7 +787,9 @@ export function TagMenuProvider({
                 <Trash2 className="h-3.5 w-3.5" />
                 Delete {menu.entity}
               </button>
+              )}
             </div>
+            )}
           </div>
         </>
       )}
@@ -740,6 +802,7 @@ export function Taggable({
   id,
   tagIds,
   lifeArea,
+  shared,
   className,
   style,
   children,
@@ -752,6 +815,8 @@ export function Taggable({
   id: string;
   tagIds: string[];
   lifeArea: EntityLifeArea;
+  /** The task's own: what may be done with it in a shared project. */
+  shared?: TaskSharing;
   className?: string;
   /** Inline overrides for things a utility class cannot win, such as a
    *  border-left colour competing with the border-color shorthand. */
@@ -780,7 +845,7 @@ export function Taggable({
   const menuPress = useMenuPress();
   const openAt = (x: number, y: number) => {
     onContextSelect?.();
-    open({ entity, id, tagIds, lifeArea, x, y, selection, actions });
+    open({ entity, id, tagIds, lifeArea, shared, x, y, selection, actions });
   };
 
   return (

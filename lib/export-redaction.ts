@@ -34,9 +34,14 @@ export const NEVER_EXPORT = [
   "hiddenMeetingWordsEnc",
 ] as const;
 
-/** Fields secret only in one collection: a calendar feed's address reads the whole calendar to anyone holding it. */
+/**
+ * Fields kept out of one collection only. A calendar feed's address reads the
+ * whole calendar to anyone holding it. A task somebody added to a shared
+ * project holds that person's account id, which is theirs and no use in a file.
+ */
 export const NEVER_EXPORT_IN: Partial<Record<string, readonly string[]>> = {
   calendarFeeds: ["url"],
+  tasks: ["addedBy"],
 };
 
 /** A copy of `rows` with every never-export field removed, for the collection they came from. */

@@ -15,13 +15,21 @@ import { TaskTimeEditDialog } from "@/components/tasks/TaskTimeEditDialog";
 import { cn } from "@/lib/utils";
 
 type Props = {
-  task: Pick<Task, "id" | "title" | "timeSpentSec" | "timerStartedAt">;
+  task: Pick<
+    Task,
+    "id" | "title" | "timeSpentSec" | "timerStartedAt" | "shared"
+  >;
   compact?: boolean;
   className?: string;
   stopPropagation?: boolean;
 };
 
-export function TaskTimer({
+/** The clock on a task. None in somebody else's project: the time tracked there is its owner's. */
+export function TaskTimer(props: Props) {
+  return props.task.shared?.owner ? null : <Clock {...props} />;
+}
+
+function Clock({
   task,
   compact = false,
   className,

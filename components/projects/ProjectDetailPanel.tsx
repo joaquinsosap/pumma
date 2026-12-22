@@ -11,9 +11,11 @@ import {
 } from "@/lib/actions/projects";
 import { linkProjectToGoal } from "@/lib/actions/links";
 import { GoalLinkField } from "@/components/links/GoalLinkField";
+import { ProjectPeople } from "@/components/projects/ProjectPeople";
 import { ProjectTagsField } from "@/components/projects/ProjectTagsField";
 import { EntityTagRow } from "@/components/tags/EntityTagRow";
 import { PROJECT_COLOR_NAMES, PROJECT_COLORS } from "@/lib/project-colors";
+import { lostBy } from "@/lib/sharing/rules";
 import { useSyncedDraft } from "@/lib/use-synced-draft";
 import { useAutosaveDraft } from "@/lib/use-autosave-draft";
 import { trySave } from "@/lib/try-save";
@@ -35,6 +37,8 @@ type Props = {
   goals: Goal[];
   tasks: Task[];
   tags: Tag[];
+  /** Notes under the project's own tag. */
+  noteCount: number;
   onDeleted?: () => void;
 };
 
@@ -43,6 +47,7 @@ export function ProjectDetailPanel({
   goals,
   tasks,
   tags,
+  noteCount,
   onDeleted,
 }: Props) {
   const router = useRouter();
@@ -92,6 +97,7 @@ export function ProjectDetailPanel({
 
   const [deleteOpen, setDeleteOpen] = useState(false);
   const taskCount = tasks.filter((t) => t.projectId === project.id).length;
+  const theyLoseIt = lostBy(project);
 
   // The project leaves the rail and the next one opens at once; a refused or
   // lost delete brings it back.
@@ -114,6 +120,7 @@ export function ProjectDetailPanel({
     if (taskCount === 0) {
       const ok = await confirm({
         title: `Delete "${project.title}"?`,
+        description: theyLoseIt ?? undefined,
         confirmLabel: "Delete",
         destructive: true,
       });
@@ -168,6 +175,13 @@ export function ProjectDetailPanel({
             className="w-full resize-y rounded-lg border border-border bg-surface2/50 px-3 py-2.5 text-[13px] leading-relaxed text-ink outline-none transition-colors placeholder:text-faint2 focus:border-faint"
           />
         </section>
+
+        <ProjectPeople
+          project={project}
+          tags={tags}
+          taskCount={taskCount}
+          noteCount={noteCount}
+        />
 
         <section className="mb-5">
           <h4 className="mb-2 font-mono text-[10px] font-semibold uppercase tracking-widest text-faint2">
@@ -254,6 +268,7 @@ export function ProjectDetailPanel({
             <p className="m-0 mt-1 text-[13px] leading-relaxed text-muted">
               It has {taskCount} task{taskCount === 1 ? "" : "s"}. Keep them as
               standalone tasks, or delete them along with the project.
+              {theyLoseIt && ` ${theyLoseIt}`}
             </p>
           </div>
           <div className="flex flex-col gap-2 px-5 py-4">

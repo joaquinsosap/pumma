@@ -66,6 +66,7 @@ import { useOmniHold } from "@/components/shell/OmniHold";
 import { HOLD_MS, POP_EASE } from "@/lib/omni-hold";
 import { nextOmniKind, type OmniMode } from "@/lib/omni-switch";
 import { useTapKeepsFocus } from "@/lib/use-tap-keeps-focus";
+import { capturableTags, isViewOnly } from "@/lib/sharing/rules";
 
 /**
  * The bar's bottom row, the same height in both modes.
@@ -173,7 +174,11 @@ export function OmniBox({
         pathname,
         searchParams,
         defaultType,
-        projects.map((p) => ({ id: p.id, title: p.title })),
+        projects.map((p) => ({
+          id: p.id,
+          title: p.title,
+          viewOnly: isViewOnly(p),
+        })),
       ),
     [pathname, searchParams, defaultType, projects],
   );
@@ -198,6 +203,11 @@ export function OmniBox({
   // Everything you can capture carries tags — habits and goals included, since
   // their life area is read from them like everything else's.
   const isTask = type === "task";
+  // What Tab and the picker offer. A tag typed out in full is still read against all of them.
+  const offeredTags = useMemo(
+    () => capturableTags(tags, isTask),
+    [tags, isTask],
+  );
   const makingProject = mode === "capture" && isTask && asProject;
   // A project takes its own tag from its name, so there is nothing to pick.
   const taggable = mode === "capture" && !makingProject;
@@ -322,7 +332,7 @@ export function OmniBox({
         // A project's name has no tags or type words in it to finish.
         pool: makingProject
           ? []
-          : [...tags.map((t) => t.name), ...RESERVED_WORDS],
+          : [...offeredTags.map((t) => t.name), ...RESERVED_WORDS],
         typeWords: makingProject ? [] : RESERVED_TYPE_WORDS,
         // Matches the handler's "again" test: the text before the caret is what Tab left.
         cycle:
@@ -331,7 +341,7 @@ export function OmniBox({
             : null,
       });
     },
-    [tags, makingProject],
+    [offeredTags, makingProject],
   );
 
   // A "New note" button somewhere on the page: become what it named, take the
@@ -487,7 +497,7 @@ export function OmniBox({
         const done = completeOmniToken(
           value,
           caretNow,
-          [...tags.map((t) => t.name), ...RESERVED_WORDS],
+          [...offeredTags.map((t) => t.name), ...RESERVED_WORDS],
           again ? rotateRef.current!.index + 1 : undefined,
           again ? rotateRef.current!.base : undefined,
         );
@@ -579,7 +589,7 @@ export function OmniBox({
       window.removeEventListener("keyup", onKeyUp);
       window.removeEventListener("blur", hold.release);
     };
-  }, [mode, type, tags, setText, makingProject, hold]);
+  }, [mode, type, offeredTags, setText, makingProject, hold]);
 
   useEffect(() => {
     const OMNI_CLEAR_MS = 3000;
@@ -1090,7 +1100,7 @@ export function OmniBox({
                     aria-hidden
                   />
                   <TagQuickPick
-                    tags={tags}
+                    tags={offeredTags}
                     tasks={tasks}
                     notes={notes}
                     selectedTagIds={selectedTagIds}

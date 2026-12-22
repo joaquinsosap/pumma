@@ -17,6 +17,7 @@ import { toast } from "sonner";
 import { cn } from "@/lib/utils";
 import { trySave } from "@/lib/try-save";
 import { removalKey, useRemoval } from "@/components/shell/RemovalProvider";
+import { isViewOnly, taskRefusal, VIEW_ONLY } from "@/lib/sharing/rules";
 import { paint } from "@/lib/themes";
 
 const STATUS_OPTIONS = [
@@ -76,6 +77,12 @@ export function BulkEditPanel({
   const [confirmDelete, setConfirmDelete] = useState(false);
   const [adding, setAdding] = useState(false);
   const ids = tasks.map((t) => t.id);
+  // In somebody else's projects: what this person can't do is left out, and said.
+  const viewOnly =
+    tasks.length > 0 && tasks.every((t) => taskRefusal(t, "edit") !== null);
+  const theirs = tasks.length > 0 && tasks.every((t) => t.shared?.owner);
+  const deletable = tasks.filter((t) => taskRefusal(t, "remove") === null);
+  const kept = tasks.find((t) => taskRefusal(t, "remove") !== null);
 
   /** A field's value when every selected task agrees, else null. */
   const shared = <K extends keyof Task>(key: K): Task[K] | null => {
@@ -120,8 +127,18 @@ export function BulkEditPanel({
       if (!res?.ok) return;
       const n = res.data?.updated ?? ids.length;
       const left = res.data?.leftToJira ?? 0;
-      if (n === 0 && !left) toast.info("Nothing to change");
-      else if (n > 0) toast.success(`${n} ${n === 1 ? "task" : "tasks"} ${describe}`);
+      const refused = res.data?.refused ?? 0;
+      if (n === 0 && !left && !refused) toast.info("Nothing to change");
+      else if (n > 0) {
+        toast.success(`${n} ${n === 1 ? "task" : "tasks"} ${describe}`, {
+          description: res.data?.said,
+        });
+      }
+      if (refused && res.data?.why) {
+        toast.warning(
+          `${refused} ${refused === 1 ? "task" : "tasks"} left as ${refused === 1 ? "it was" : "they were"}: ${res.data.why}`,
+        );
+      }
       if (left > 0) {
         toast(
           `${left} ${left === 1 ? "task keeps its" : "tasks keep their"} status: ${left === 1 ? "its ticket is" : "their tickets are"} not assigned to you in Jira.`,
@@ -162,7 +179,7 @@ export function BulkEditPanel({
   // The tasks leave their lists and the selection clears at once; the toast,
   // with UNDO, follows the server's yes, and a no brings the tasks back.
   const handleDelete = () => {
-    const picked = [...ids];
+    const picked = deletable.map((t) => t.id);
     (onDeleted ?? onClear)();
     remove(
       picked.map((id) => removalKey.task(id)),
@@ -171,6 +188,7 @@ export function BulkEditPanel({
         const n = res.data?.deleted ?? picked.length;
         const snapshot = res.undo ? JSON.stringify(res.undo.snapshot) : null;
         toast.success(`${n} ${n === 1 ? "task" : "tasks"} deleted`, {
+          description: res.data?.why ?? undefined,
           action: snapshot
             ? {
                 label: "UNDO",
@@ -213,6 +231,9 @@ export function BulkEditPanel({
         </div>
       </header>
 
+      {viewOnly ? (
+        <p className="m-0 px-4 py-4 text-[12.5px] text-faint">{VIEW_ONLY}</p>
+      ) : (
       <div className="min-h-0 flex-1 overflow-y-auto px-4 py-4">
         <Section label="Status">
           <div className="flex flex-wrap gap-1.5">
@@ -312,15 +333,17 @@ export function BulkEditPanel({
           >
             {mixedProject && <option value={MIXED}>(mixed)</option>}
             <option value="">No project</option>
-            {projects.map((p) => (
-              <option key={p.id} value={p.id}>
-                {p.title}
-              </option>
-            ))}
+            {projects
+              .filter((p) => !isViewOnly(p) || p.id === sharedProject)
+              .map((p) => (
+                <option key={p.id} value={p.id}>
+                  {p.title}
+                </option>
+              ))}
           </select>
         </Section>
 
-        {lifeTags.length > 0 && (
+        {lifeTags.length > 0 && !theirs && (
           <Section label="Life area">
             <div className="flex flex-wrap gap-1.5">
               {lifeTags.map((tag) => (
@@ -336,6 +359,7 @@ export function BulkEditPanel({
           </Section>
         )}
 
+        {!theirs && (
         <Section label="Tags">
           <div className="flex flex-wrap items-center gap-1.5">
             {shownTags.map((tag) => (
@@ -363,9 +387,17 @@ export function BulkEditPanel({
             clicking a full one takes it off all.
           </p>
         </Section>
+        )}
 
         <div className="mt-5 border-t border-border2 pt-4">
-          {confirmDelete ? (
+          {kept && (
+            <p className="m-0 mb-2 text-[11.5px] leading-relaxed text-faint">
+              {deletable.length > 0 &&
+                `${tasks.length - deletable.length} of them ${tasks.length - deletable.length === 1 ? "stays" : "stay"}. `}
+              {taskRefusal(kept, "remove")}
+            </p>
+          )}
+          {!deletable.length ? null : confirmDelete ? (
             <div className="flex items-center gap-2">
               <button
                 type="button"
@@ -374,7 +406,7 @@ export function BulkEditPanel({
                 className="flex flex-1 items-center justify-center gap-2 rounded-lg bg-tasks px-3 py-2 text-[12.5px] font-bold text-white transition-opacity disabled:opacity-50"
               >
                 <Trash2 className="h-3.5 w-3.5" />
-                Delete {tasks.length}
+                Delete {deletable.length}
               </button>
               <button
                 type="button"
@@ -392,11 +424,13 @@ export function BulkEditPanel({
               className="flex w-full items-center justify-center gap-2 rounded-lg border border-tasks/40 px-3 py-2 text-[12.5px] font-semibold text-tasks transition-colors hover:bg-tasks/10 disabled:opacity-50"
             >
               <Trash2 className="h-3.5 w-3.5" />
-              Delete {tasks.length} {tasks.length === 1 ? "task" : "tasks"}
+              Delete {deletable.length}{" "}
+              {deletable.length === 1 ? "task" : "tasks"}
             </button>
           )}
         </div>
       </div>
+      )}
     </div>
   );
 }

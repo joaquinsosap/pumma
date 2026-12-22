@@ -22,6 +22,7 @@ import {
 import { reorderProjectsAction } from "@/lib/actions/projects";
 import { SortMenu } from "@/components/ui/sort-menu";
 import { updateSettingsAction } from "@/lib/actions/settings";
+import { JoinedProjectPanel } from "@/components/projects/JoinedProjectPanel";
 import { ProjectDetailPanel } from "@/components/projects/ProjectDetailPanel";
 import { TaskDetailPanel } from "@/components/tasks/TaskDetailPanel";
 import { BulkEditPanel } from "@/components/tasks/BulkEditPanel";
@@ -36,6 +37,7 @@ import {
 import { JiraImportButton } from "@/components/projects/JiraImportButton";
 import { JiraSyncButton } from "@/components/projects/JiraSyncButton";
 import { CaptureButton } from "@/components/shell/CaptureButton";
+import { isViewOnly, moveRefusal } from "@/lib/sharing/rules";
 import { ticketFromUrl } from "@/lib/ticket-link";
 import { setTaskProject } from "@/lib/actions/tasks";
 import { toast } from "sonner";
@@ -59,6 +61,8 @@ type Props = {
   sortReversed?: string[];
   /** A Jira address and token are saved, so tickets can be brought in. */
   jiraConnected?: boolean;
+  /** Your notes under each project's own tag, by project. */
+  noteCounts?: Record<string, number>;
 };
 
 export function ProjectsView({
@@ -73,6 +77,7 @@ export function ProjectsView({
   projectTaskSort = "priority",
   sortReversed: sortReversedSetting = [],
   jiraConnected = false,
+  noteCounts = {},
 }: Props) {
   const searchParams = useSearchParams();
   const lifeView = parseLifeView(searchParams.get("life"));
@@ -230,16 +235,23 @@ export function ProjectsView({
   // Runs inside the board's own transition, so the board keeps the card off
   // until this answers.
   const handleMoveToProject = async (taskId: string, nextProjectId: string) => {
-    const destination =
-      projects.find((p) => p.id === nextProjectId)?.title ?? "project";
+    const target = projects.find((p) => p.id === nextProjectId);
+    const task = tasks.find((t) => t.id === taskId);
+    const refused = task && target ? moveRefusal(task, target) : null;
+    if (refused) {
+      toast(refused);
+      return;
+    }
     const res = await trySave(() =>
       setTaskProject({
         id: taskId,
         projectId: nextProjectId,
       }),
     );
-    if (!res) return;
-    toast.success(`Moved to ${destination}`);
+    if (!res?.ok) return;
+    toast.success(`Moved to ${target?.title ?? "project"}`, {
+      description: res.data?.said,
+    });
   };
 
   // Multi-select across the board's three columns, in the order they render.
@@ -292,6 +304,42 @@ export function ProjectsView({
     if (taskId && !editingTask) void setTaskId(null);
   }, [taskId, editingTask, setTaskId]);
 
+  const viewOnly = selected ? isViewOnly(selected) : false;
+  const joined =
+    selected?.sharing && selected.sharing.role !== "owner"
+      ? selected.sharing
+      : null;
+  // The right panel, or the sheet on a phone: one of your own projects, or one somebody let you into.
+  const projectPanel = (onGone?: () => void) => {
+    if (!selected) return null;
+    const next = () => {
+      onGone?.();
+      const remaining = projects.filter((p) => p.id !== selected.id);
+      void setProjectId(remaining[0]?.id ?? null);
+    };
+    return joined ? (
+      <JoinedProjectPanel
+        key={selected.id}
+        project={selected}
+        sharing={joined}
+        tasks={tasks}
+        tags={tags}
+        noteCount={noteCounts[selected.id] ?? 0}
+        onLeft={next}
+      />
+    ) : (
+      <ProjectDetailPanel
+        key={selected.id}
+        project={selected}
+        goals={goals}
+        tasks={tasks}
+        tags={tags}
+        noteCount={noteCounts[selected.id] ?? 0}
+        onDeleted={next}
+      />
+    );
+  };
+
   const boardActions = (
     <>
       {selected && jiraConnected && selectedHoldsTickets && (
@@ -322,8 +370,8 @@ export function ProjectsView({
                 onClick={() => setDetailsOpen(true)}
                 className="flex shrink-0 items-center gap-1 rounded-lg border border-border bg-surface px-2 py-2 text-xs font-semibold text-muted transition-all active:scale-95 lg:hidden"
               >
-                <Pencil className="h-3 w-3" strokeWidth={2.2} />
-                Edit
+                {!joined && <Pencil className="h-3 w-3" strokeWidth={2.2} />}
+                {joined ? "Details" : "Edit"}
               </button>
             </div>
           )
@@ -406,7 +454,15 @@ export function ProjectsView({
                   {selected.title}
                 </h3>
                 {/* Wide screens only, like the title's New button: a phone has the dock's plus. */}
-                <CaptureButton type="task" className="max-lg:hidden" />
+                {!viewOnly && (
+                  <CaptureButton type="task" className="max-lg:hidden" />
+                )}
+                {joined && (
+                  <span className="min-w-0 truncate font-mono text-[10px] text-faint">
+                    {viewOnly ? "view only, from " : "from "}
+                    {joined.owner}
+                  </span>
+                )}
                 <span className="min-w-0 flex-1" />
                 {isDesktop && boardActions}
               </div>
@@ -429,6 +485,7 @@ export function ProjectsView({
                   onReorderProject={handleReorderProject}
                   tasks={spTasks}
                   boardId={selected.id}
+                  viewOnly={viewOnly}
                   tags={tags}
                   onEditTask={(id) => void setTaskId(id)}
                   selection={selection}
@@ -501,40 +558,13 @@ export function ProjectsView({
               </>
             ) : (
               <div className="hidden min-h-0 lg:block">
-                {isDesktop && (
-                  <ProjectDetailPanel
-                    key={selected.id}
-                    project={selected}
-                    goals={goals}
-                    tasks={tasks}
-                    tags={tags}
-                    onDeleted={() => {
-                      const remaining = projects.filter(
-                        (p) => p.id !== selected.id,
-                      );
-                      void setProjectId(remaining[0]?.id ?? null);
-                    }}
-                  />
-                )}
+                {isDesktop && projectPanel()}
               </div>
             )}
             {detailsOpen && !isDesktop && (
               <BottomSheet open onClose={() => setDetailsOpen(false)}>
                 <div className="h-full px-3 pb-4">
-                  <ProjectDetailPanel
-                    key={selected.id}
-                    project={selected}
-                    goals={goals}
-                    tasks={tasks}
-                    tags={tags}
-                    onDeleted={() => {
-                      setDetailsOpen(false);
-                      const remaining = projects.filter(
-                        (p) => p.id !== selected.id,
-                      );
-                      void setProjectId(remaining[0]?.id ?? null);
-                    }}
-                  />
+                  {projectPanel(() => setDetailsOpen(false))}
                 </div>
               </BottomSheet>
             )}

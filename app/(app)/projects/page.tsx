@@ -12,7 +12,8 @@ export default async function ProjectsPage({ searchParams }: Props) {
   return (
     <ProjectsView
       projects={data.projects}
-      tasks={data.tasks}
+      // Every task in view: a board shows the ones this person can only look at too.
+      tasks={data.allTasks}
       tags={data.tags}
       goals={data.goals}
       stats={data.stats}
@@ -22,6 +23,7 @@ export default async function ProjectsPage({ searchParams }: Props) {
       projectTaskSort={data.settings?.projectTaskSort ?? "priority"}
       sortReversed={data.settings?.sortReversed ?? []}
       jiraConnected={Boolean(jira.baseUrlEnc && jira.tokenEnc)}
+      noteCounts={data.noteCounts}
     />
   );
 }

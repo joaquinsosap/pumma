@@ -19,9 +19,13 @@ import { isLifeTag } from "@/lib/life-area-sync";
 export function tagDeleteBlock(tag: {
   name: string;
   isProjectPrimary?: boolean;
+  joined?: boolean;
 }): string | null {
   if (isLifeTag(tag.name)) {
     return `"${tag.name}" is a life tag and can't be deleted`;
+  }
+  if (tag.joined) {
+    return "That's your tag for a shared project, so rename it or leave the project";
   }
   if (tag.isProjectPrimary && !isLifeTagTwin(tag.name)) {
     return "That's the project's own tag, so rename it or delete the project";

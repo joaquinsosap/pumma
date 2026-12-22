@@ -32,6 +32,7 @@ import {
   FolderClosed,
   MoreHorizontal,
   Star,
+  Users,
 } from "@/components/icons";
 import {
   NoteGroups,
@@ -347,7 +348,24 @@ export function NotesView({
       : { label: "Hide note", icon: <EyeOff />, onSelect: () => setHidden(n, true) };
 
   // One card, the same in the plain list and inside a folder.
-  const renderCard = (n: Note) => (
+  const renderCard = (n: Note) => {
+    const className = cn(
+      "flex items-start gap-1 rounded-[10px] border p-3 hover:bg-hover",
+      n.hidden && "opacity-60",
+      // The theme's hover fill beats an inline one, so a coloured card that is open leaves it out.
+      selected?.id === n.id
+        ? cn("border-faint2", !n.color && "bg-hover")
+        : "border-border",
+    );
+    // Somebody else's note is read here and nothing more: no menu, no star.
+    if (n.shared?.by) {
+      return (
+        <div key={n.id} className={className}>
+          {cardLink(n)}
+        </div>
+      );
+    }
+    return (
     <Taggable
       key={n.id}
       entity="note"
@@ -359,14 +377,7 @@ export function NotesView({
       // note it lands on. Otherwise the menu would be about a note
       // while a different one sat highlighted beside it.
       onContextSelect={() => pickNote(n.id)}
-      className={cn(
-        "flex items-start gap-1 rounded-[10px] border p-3 hover:bg-hover",
-        n.hidden && "opacity-60",
-        // The theme's hover fill beats an inline one, so a coloured card that is open leaves it out.
-        selected?.id === n.id
-          ? cn("border-faint2", !n.color && "bg-hover")
-          : "border-border",
-      )}
+      className={className}
       // A picked colour tints the card and its edge, a little stronger on the open note.
       style={
         n.color
@@ -380,6 +391,18 @@ export function NotesView({
           : undefined
       }
     >
+      {cardLink(n)}
+      <NotePinButton
+        pinned={n.pinned}
+        onToggle={() => togglePin(n.id, !n.pinned)}
+      />
+    </Taggable>
+    );
+  };
+
+  /** The card's words, a link to the note. */
+  function cardLink(n: Note) {
+    return (
       <Link
         href={hrefWithLife(noteHref(n.id), lifeView)}
         className="min-w-0 flex-1"
@@ -414,17 +437,19 @@ export function NotesView({
               </span>
             );
           })}
-          <span className="ml-auto font-mono text-[9px] text-faint2">
-            {n.updatedAt.slice(5)}
+          <span className="ml-auto flex min-w-0 items-center gap-1.5 font-mono text-[9px] text-faint2">
+            {n.shared?.by && (
+              <span className="truncate text-faint">by {n.shared.by}</span>
+            )}
+            {n.shared && !n.shared.by && (
+              <Users className="size-3 shrink-0 text-faint" aria-label="Shared" />
+            )}
+            <span className="shrink-0">{n.updatedAt.slice(5)}</span>
           </span>
         </div>
       </Link>
-      <NotePinButton
-        pinned={n.pinned}
-        onToggle={() => togglePin(n.id, !n.pinned)}
-      />
-    </Taggable>
-  );
+    );
+  }
 
   return (
     <>
@@ -615,7 +640,8 @@ export function NotesView({
               <NoteGroups
                 mode={groupMode}
                 notes={listed}
-                tags={tags}
+                // A joined project's other tags are its owner's: they go in nobody else's folders.
+                tags={tags.filter((t) => !t.shared)}
                 openNoteId={selected?.id ?? null}
                 renderNote={renderCard}
                 onModeChange={changeGroupMode}
@@ -634,17 +660,65 @@ export function NotesView({
               !explicit && "max-md:hidden",
             )}
           >
-            <NoteEditor
-              key={selected.id}
-              note={selected}
-              onRefresh={() => router.refresh()}
-              onTogglePin={(pinned) => togglePin(selected.id, pinned)}
-              actions={[hideAction(selected)]}
-            />
+            {selected.shared?.by ? (
+              <NoteToRead
+                note={selected}
+                by={selected.shared.by}
+                project={selected.shared.project}
+              />
+            ) : (
+              <NoteEditor
+                key={selected.id}
+                note={selected}
+                onRefresh={() => router.refresh()}
+                onTogglePin={(pinned) => togglePin(selected.id, pinned)}
+                actions={[hideAction(selected)]}
+              />
+            )}
           </div>
         )}
       </div>
     </>
+  );
+}
+
+/** Whose note it is, or who reads it, over a note that is shared. */
+function SharedStrip({ children }: { children: React.ReactNode }) {
+  return (
+    <p className="m-0 flex shrink-0 items-center gap-2 border-b border-border2 bg-surface2/60 px-5 py-2 text-[12px] text-muted max-lg:px-3">
+      <Users aria-hidden className="size-3.5 shrink-0 text-faint" />
+      <span className="min-w-0">{children}</span>
+    </p>
+  );
+}
+
+/** Somebody else's note, shared in a project you are both in. */
+function NoteToRead({
+  note,
+  by,
+  project,
+}: {
+  note: Note;
+  by: string;
+  project: string;
+}) {
+  return (
+    <article className="flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden rounded-[13px] border border-border bg-surface">
+      <h2 className="m-0 shrink-0 break-words border-b border-border2 px-5 py-4 text-xl font-bold tracking-tight text-ink max-lg:px-3 max-lg:py-2 max-lg:text-lg">
+        {note.title}
+      </h2>
+      <SharedStrip>
+        {by} shares this in {project}. Only {by} can change it.
+      </SharedStrip>
+      <div className="min-h-0 flex-1 overflow-y-auto whitespace-pre-wrap break-words px-5 py-4 text-[14.5px] leading-relaxed text-ink max-lg:px-3 max-lg:py-2">
+        {note.body}
+      </div>
+      <div className="flex shrink-0 flex-wrap items-center gap-x-2.5 gap-y-1 border-t border-border2 px-5 py-2.5 font-mono text-[11.5px] text-faint max-lg:px-3 max-lg:py-2">
+        <span>Created {shortDate(note.createdAt)}</span>
+        <span className="text-faint2">·</span>
+        <span>Edited {shortDate(note.updatedAt)}</span>
+      </div>
+    </article>
   );
 }
 
@@ -786,6 +860,11 @@ function NoteEditor({
           <MoreHorizontal className="h-[18px] w-[18px]" />
         </button>
       </div>
+      {note.shared && (
+        <SharedStrip>
+          Everyone in {note.shared.project} can read this note.
+        </SharedStrip>
+      )}
       <textarea
         aria-label="Note body"
         className="min-h-0 flex-1 resize-none max-lg:px-3 max-lg:py-2 border-none bg-transparent px-5 py-4 text-[14.5px] leading-relaxed text-ink outline-none"

@@ -328,7 +328,8 @@ export function SettingsView({
   const { gone: removed } = useRemoval();
   const sortedTags = (() => {
     const base = sortTags(
-      tags.filter((t) => !removed.has(removalKey.tag(t.id))),
+      // A joined project's other tags are its owner's to change.
+      tags.filter((t) => !t.shared && !removed.has(removalKey.tag(t.id))),
       tagSort,
       countsMap,
       tagReversed,

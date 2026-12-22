@@ -141,9 +141,10 @@ export function GoalDetailPanel({
 
   const linkedHabits = breakdown.habitParts;
   const linkedProjects = breakdown.projectParts;
-  const availableProjects = projects
-    .filter((p) => !p.goalId || p.goalId === goal.id)
-    .filter((p) => p.goalId !== goal.id);
+  // A project somebody else shared counts toward its owner's goals, not these.
+  const availableProjects = projects.filter(
+    (p) => !p.goalId && (!p.sharing || p.sharing.role === "owner"),
+  );
   const availableHabits = habits.filter(
     (h) => !h.archived && !h.goalIds.includes(goal.id),
   );
@@ -680,7 +681,9 @@ function GoalTrackTags({
   const box = useTagSearch({
     open,
     tags: all,
-    candidates: all.filter((t) => !isLifeTag(t.name) && !followed.includes(t.id)),
+    candidates: all.filter(
+      (t) => !isLifeTag(t.name) && !t.shared && !followed.includes(t.id),
+    ),
     onPick: (tag) => add(tag.id),
     onCreated: (tag) => {
       setMade((prev) => [...prev, tag]);

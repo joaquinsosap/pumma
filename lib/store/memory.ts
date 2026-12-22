@@ -1,8 +1,14 @@
 import type { SeedData } from "@/lib/seed";
 import { createSeedData } from "@/lib/seed";
 import { oid } from "@/lib/date";
+import type { ProjectInviteDoc, ProjectMemberDoc } from "@/lib/schemas";
 
-export type MemoryStore = SeedData & { seeded: boolean };
+export type MemoryStore = SeedData & {
+  seeded: boolean;
+  /** Who is in whose project. Never seeded: a sample account shares nothing. */
+  projectMembers: ProjectMemberDoc[];
+  projectInvites: ProjectInviteDoc[];
+};
 
 const globalForStore = globalThis as unknown as {
   __pummaStore?: MemoryStore;
@@ -10,17 +16,22 @@ const globalForStore = globalThis as unknown as {
 
 const SEED_USER_ID = "seed-user-alex";
 
+function freshStore(): MemoryStore {
+  return {
+    ...createSeedData(SEED_USER_ID),
+    projectMembers: [],
+    projectInvites: [],
+    seeded: true,
+  };
+}
+
 export function getStore(): MemoryStore {
-  if (!globalForStore.__pummaStore) {
-    const seed = createSeedData(SEED_USER_ID);
-    globalForStore.__pummaStore = { ...seed, seeded: true };
-  }
+  globalForStore.__pummaStore ??= freshStore();
   return globalForStore.__pummaStore;
 }
 
 export function resetStore(): MemoryStore {
-  const seed = createSeedData(SEED_USER_ID);
-  globalForStore.__pummaStore = { ...seed, seeded: true };
+  globalForStore.__pummaStore = freshStore();
   return globalForStore.__pummaStore;
 }
 

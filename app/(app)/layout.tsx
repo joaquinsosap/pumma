@@ -5,6 +5,7 @@ import { SpaceShortcuts } from "@/components/shell/SpaceShortcuts";
 import { TimeZoneProvider } from "@/components/shell/TimeZoneProvider";
 import { TimezoneSync } from "@/components/shell/TimezoneSync";
 import { SaveCatchUp } from "@/components/shell/SaveCatchUp";
+import { SharedPulse } from "@/components/shell/SharedPulse";
 import { ShellFrame } from "@/components/shell/ShellFrame";
 import { RemovalProvider } from "@/components/shell/RemovalProvider";
 import { AssistantProvider } from "@/components/assistant/AssistantProvider";
@@ -25,6 +26,7 @@ import { loadShellData } from "@/lib/data";
 import { tutorialDisabled } from "@/lib/tutorial";
 import { displayName } from "@/lib/user-display";
 import { resolveLifeView } from "@/lib/life-view-server";
+import { isOnMyPlate } from "@/lib/sharing/rules";
 import { getSessionUserId, isAuthEnabled } from "@/lib/auth/session";
 import { jiraStatusMap } from "@/lib/jira/connection-server";
 import { requireAccess } from "@/lib/auth/session";
@@ -64,13 +66,14 @@ function slimTasks(tasks: Task[]): ShellTask[] {
     projectId: t.projectId, tagIds: t.tagIds,
     createdAt: t.createdAt, updatedAt: t.updatedAt,
     timerStartedAt: t.timerStartedAt, timeSpentSec: t.timeSpentSec,
+    shared: t.shared,
   }));
 }
 
 function slimNotes(notes: Note[]): ShellNote[] {
   return notes.map((n) => ({
     id: n.id, title: n.title, tagIds: n.tagIds, hidden: n.hidden,
-    pinned: n.pinned, updatedAt: n.updatedAt,
+    pinned: n.pinned, updatedAt: n.updatedAt, shared: n.shared,
   }));
 }
 
@@ -94,6 +97,10 @@ async function renderShell({ children }: { children: React.ReactNode }) {
     overrideMins: s?.lifeAutoOverrideMins ?? 60,
   };
   const shellTasks = slimTasks(data.allTasks);
+  // The same array when nothing is left out, so the page carries one copy.
+  const plateTasks = shellTasks.every(isOnMyPlate)
+    ? shellTasks
+    : shellTasks.filter(isOnMyPlate);
   const shellNotes = slimNotes(data.notes);
   const demo = data.user?.isDemo
     ? { expiresAt: data.user.demoExpiresAt ?? null }
@@ -103,7 +110,7 @@ async function renderShell({ children }: { children: React.ReactNode }) {
     <SidebarWithTag
       counts={data.counts}
       tags={data.tags}
-      tasks={shellTasks}
+      tasks={plateTasks}
       notes={shellNotes}
       userName={displayName(data.user)}
       authEnabled={isAuthEnabled()}
@@ -118,6 +125,7 @@ async function renderShell({ children }: { children: React.ReactNode }) {
     <TimeZoneProvider timezone={data.timezone}>
       <TimezoneSync />
       <SaveCatchUp />
+      <SharedPulse mark={data.sharedMark} />
       <RemovalProvider>
       <TagMenuProvider tags={data.tags} tasks={shellTasks} notes={shellNotes}>
         <TaskTimerProvider tasks={shellTasks}>
@@ -146,7 +154,7 @@ async function renderShell({ children }: { children: React.ReactNode }) {
                   installOffered={s?.installOffered ?? false}
                   // Reminders fire for timed tasks and meetings; own meetings are not in the shell's batch, feeds are.
                   hasReason={
-                    data.allTasks.some(
+                    plateTasks.some(
                       (t) => t.status !== "done" && t.due?.includes("T"),
                     ) || data.calendarFeeds.some((f) => f.enabled)
                   }

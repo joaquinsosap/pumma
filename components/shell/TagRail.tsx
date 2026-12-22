@@ -13,7 +13,9 @@ type Props = {
 
 export function TagRail({ tags, tasks, notes, sort = "custom" }: Props) {
   const counts = tagCounts(tasks, notes);
-  const items = sortTags(tags, sort, counts).map((tag) => ({
+  // A joined project's other tags are its owner's: they show on its tasks, not among one's own.
+  const own = tags.filter((t) => !t.shared);
+  const items = sortTags(own, sort, counts).map((tag) => ({
     ...tag,
     count: counts.get(tag.id) ?? 0,
   }));

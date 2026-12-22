@@ -13,7 +13,7 @@ import {
   Zap,
 } from "@/components/icons";
 import {
-  LIFE_AREA_COOKIE,
+  lifeViewCookie,
   parseLifeView,
   hrefWithLife,
   type LifeView,
@@ -120,7 +120,7 @@ export function LifeAreaToggle({
   }, [life, setLife]);
 
   const apply = (next: LifeView) => {
-    document.cookie = `${LIFE_AREA_COOKIE}=${next}; path=/; max-age=31536000; SameSite=Lax`;
+    document.cookie = lifeViewCookie(next);
     void setLife(next).then(() => router.refresh());
   };
 

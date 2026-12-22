@@ -90,6 +90,37 @@ describe("capturePlaceholder", () => {
   });
 });
 
+describe("a project somebody can only look at", () => {
+  const projects = [
+    { id: "p1", title: "Game Dev Ops", viewOnly: true },
+    { id: "p2", title: "Story Bible" },
+  ];
+  const on = (path: string, project: string) =>
+    getCaptureContext(path, new URLSearchParams({ project }), "task", projects);
+
+  it.each(["/projects", "/tasks", "/calendar"])(
+    "is never where the bar on %s puts a task by itself",
+    (path) => {
+      expect(on(path, "p1").projectId).toBeUndefined();
+      expect(on(path, "p1").placeholder).not.toContain("Game Dev Ops");
+      expect(on(path, "p2")).toMatchObject({
+        projectId: "p2",
+        placeholder: expect.stringContaining("Add to Story Bible"),
+      });
+    },
+  );
+
+  it("is not filed into for being the first one on the board either", () => {
+    const bar = getCaptureContext(
+      "/projects",
+      new URLSearchParams(),
+      "task",
+      projects,
+    );
+    expect(bar.projectId).toBeUndefined();
+  });
+});
+
 describe("selected day", () => {
   it.each([["/daily", ""], ["/", "edition=daily"]])(
     "presets a task for today on %s even with a different default",

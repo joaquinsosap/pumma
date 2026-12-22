@@ -17,6 +17,20 @@ import { trySave } from "@/lib/try-save";
 import { useConfirm } from "@/components/ui/confirm-dialog";
 import { paint } from "@/lib/themes";
 
+/** What a tag brings along, and who sees it from then on. */
+function movesIn(
+  count: number,
+  tagName: string,
+  title: string,
+  seenBy: string | null,
+): string {
+  const what = `${count} unfiled task${count === 1 ? "" : "s"} tagged #${tagName}`;
+  const who = seenBy
+    ? `, where ${seenBy} will see ${count === 1 ? "it" : "them"}`
+    : "";
+  return `${what} will move into ${title}${who}.`;
+}
+
 /**
  * The tags that file things into this project.
  *
@@ -44,11 +58,28 @@ export function ProjectTagsField({
 
   const attach = (tagId: string) =>
     startTransition(async () => {
-      const res = await trySave(() =>
-        attachTagToProjectAction({ projectId: project.id, tagId }),
-      );
+      const save = (confirmShare?: boolean) =>
+        trySave(() =>
+          attachTagToProjectAction({
+            projectId: project.id,
+            tagId,
+            confirmShare,
+          }),
+        );
+      let res = await save();
+      // The tag brings tasks nobody else could see until now, so that is asked first.
+      if (res?.ok && res.data?.status === "needs-confirm") {
+        const { tagName, filed, seenBy } = res.data;
+        const ok = await confirm({
+          title: `Add #${tagName} to ${project.title}?`,
+          description: movesIn(filed, tagName, project.title, seenBy),
+          confirmLabel: "Add and move",
+        });
+        if (!ok) return;
+        res = await save(true);
+      }
       if (!res?.ok) return;
-      const filed = res.data?.filed ?? 0;
+      const filed = res.data?.status === "attached" ? res.data.filed : 0;
       if (filed) {
         toast.success(
           `${filed} unfiled task${filed === 1 ? "" : "s"} moved into ${project.title}`,
@@ -95,12 +126,17 @@ export function ProjectTagsField({
 
       // The name is taken by an ordinary tag, so this rename absorbs it and
       // moves work around. Say exactly how much before doing it.
-      const { tagName, willFile, willUnlabel } = res.data;
+      const { tagName, willFile, willUnlabel, willShow, seenBy } = res.data;
       const parts = [
         willFile
-          ? `${willFile} unfiled task${willFile === 1 ? "" : "s"} tagged #${tagName} will move into ${project.title}.`
+          ? movesIn(willFile, tagName, project.title, seenBy)
           : `Nothing is unfiled under #${tagName}, so no task moves.`,
       ];
+      if (willShow) {
+        parts.push(
+          `${seenBy} will also be able to read ${willShow} note${willShow === 1 ? "" : "s"} tagged #${tagName}.`,
+        );
+      }
       if (willUnlabel) {
         parts.push(
           `${willUnlabel} task${willUnlabel === 1 ? "" : "s"} already in other projects will stay put and lose the #${tagName} label.`,

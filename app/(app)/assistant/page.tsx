@@ -15,7 +15,8 @@ export default async function AssistantPage({ searchParams }: Props) {
       stats={data.stats}
       birthDate={data.birthDate}
       lifeSpanYears={data.lifeSpanYears}
-      tags={data.tags}
+      // The assistant works on your own things, so a joined project's other tags would find nothing.
+      tags={data.tags.filter((t) => !t.shared)}
       aiReady={aiReady}
     />
   );

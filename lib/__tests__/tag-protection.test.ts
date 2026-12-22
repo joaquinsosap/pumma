@@ -22,6 +22,16 @@ describe("tagDeleteBlock", () => {
     );
   });
 
+  it("points to leaving, not deleting, for a project somebody else shares", () => {
+    const line = tagDeleteBlock({
+      name: "game-dev",
+      isProjectPrimary: true,
+      joined: true,
+    });
+    expect(line).toMatch(/leave the project/);
+    expect(line).not.toMatch(/delete the project/);
+  });
+
   it("allows an ordinary tag, including one a stale flag once protected", () => {
     // "notes" carried isDefault: true on a real account and could not be
     // deleted. It is an ordinary label and must be deletable.

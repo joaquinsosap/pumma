@@ -1,7 +1,7 @@
 import "server-only";
 
 import { listAgenda } from "@/lib/db/agenda";
-import { listTasksForPlanning } from "@/lib/db/tasks";
+import { listTasksForPlanning } from "@/lib/sharing/access";
 import { listFeeds, listExternalEventsBetween } from "@/lib/db/calendar-feeds";
 import { getSettings } from "@/lib/db/settings";
 import {

@@ -1,4 +1,5 @@
 import { getDb } from "@/lib/mongodb";
+import { changesTo } from "@/lib/db/checked";
 import {
   decryptAllFor,
   decryptFor,
@@ -13,10 +14,26 @@ async function col() {
   return db.collection<NoteDoc>("notes");
 }
 
+const changes = changesTo<NoteDoc>(noteSchema);
+
 export async function listNotes(userId: string): Promise<Note[]> {
   const c = await col();
   // createdAt desc approximates the memory store's unshift (newest first).
   const docs = await c.find({ userId }).sort({ createdAt: -1 }).toArray();
+  const plain = await decryptAllFor("notes", userId, docs);
+  return plain.map((n) => toDto(noteSchema.parse(n)));
+}
+
+/** The notes wearing one tag, for the people it is shared with. A hidden note is never read here, so it can't be passed on. */
+export async function listNotesWithTag(
+  userId: string,
+  tagId: string,
+): Promise<Note[]> {
+  const c = await col();
+  const docs = await c
+    .find({ userId, tagIds: tagId, hidden: { $ne: true } })
+    .sort({ createdAt: -1 })
+    .toArray();
   const plain = await decryptAllFor("notes", userId, docs);
   return plain.map((n) => toDto(noteSchema.parse(n)));
 }
@@ -48,7 +65,7 @@ export async function updateNote(
   const c = await col();
   const doc = await c.findOneAndUpdate(
     { _id: id, userId },
-    { $set: await encryptFor("notes", userId, patch) },
+    { $set: await encryptFor("notes", userId, changes(patch)) },
     { returnDocument: "after" },
   );
   if (!doc) return null;

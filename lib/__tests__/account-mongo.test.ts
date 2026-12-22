@@ -18,7 +18,8 @@ vi.mock("@/lib/mongodb", () => ({
     collection: (name: string) => ({
       find: (filter: Record<string, unknown>) => {
         state.calls.push({ name, op: "find", filter });
-        return { toArray: async () => state.rows[name] ?? [] };
+        const rows = { toArray: async () => state.rows[name] ?? [] };
+        return { ...rows, sort: () => rows };
       },
       deleteMany: async (filter: Record<string, unknown>) => {
         state.calls.push({ name, op: "deleteMany", filter });

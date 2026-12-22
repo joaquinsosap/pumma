@@ -1,5 +1,6 @@
 import type { Filter, UpdateFilter } from "mongodb";
 import { getDb } from "@/lib/mongodb";
+import { changesTo } from "@/lib/db/checked";
 import {
   decryptAllFor,
   decryptFor,
@@ -13,12 +14,15 @@ import {
   sameSubtasks,
   type SubtaskChange,
 } from "@/lib/subtask-changes";
+import type { HandedTask, TaskScope } from "@/lib/db/memory/tasks";
 import { touchProjects } from "@/lib/db/mongo/projects";
 
 async function col() {
   const db = await getDb();
   return db.collection<TaskDoc>("tasks");
 }
+
+const changes = changesTo<TaskDoc>(taskSchema);
 
 /** The shape insertTask/insertTasks accept: a doc with everything but the
  * defaulted fields, plus an optional client-chosen _id (undo restores one). */
@@ -66,10 +70,13 @@ export async function listTasksForPlanning(
   userId: string,
   from: string,
   to: string,
+  /** Only this project's. */
+  projectId?: string,
 ): Promise<Task[]> {
   const docs = await (await col())
     .find({
       userId,
+      ...(projectId ? { projectId } : {}),
       status: { $ne: "done" },
       due: { $gte: from, $lte: `${to}\uffff` },
     })
@@ -118,6 +125,20 @@ export async function getTasksByProject(
   return tasks.filter((t) => t.projectId === projectId);
 }
 
+/** One project's tasks and nothing else read, for somebody the project is shared with. */
+export async function listProjectTasks(
+  userId: string,
+  projectId: string,
+): Promise<Task[]> {
+  const c = await col();
+  const docs = await c
+    .find({ userId, projectId })
+    .sort({ createdAt: -1, order: 1 })
+    .toArray();
+  const plain = await decryptAllFor("tasks", userId, docs);
+  return plain.map((t) => toDto(taskSchema.parse(t)));
+}
+
 /** One query for a bounded set of ids, instead of one getTask per id. */
 export async function getTasksByIds(
   userId: string,
@@ -132,7 +153,8 @@ export async function getTasksByIds(
 
 export async function insertTask(doc: NewTaskDoc): Promise<Task> {
   const c = await col();
-  const full: TaskDoc = {
+  // Checked before it is stored: see lib/db/checked.
+  const full = taskSchema.parse({
     description: "",
     subtasks: [],
     timeSpentSec: 0,
@@ -140,11 +162,11 @@ export async function insertTask(doc: NewTaskDoc): Promise<Task> {
     updatedAt: now(),
     ...doc,
     _id: doc._id ?? newId(),
-  } as TaskDoc;
+  });
   // Encrypt on the way in, return the plaintext we already hold — no second
   // round trip, and the caller gets what it just wrote.
   await c.insertOne(await encryptFor("tasks", full.userId, full));
-  return toDto(taskSchema.parse(full));
+  return toDto(full);
 }
 
 /** insertTask for a batch: one insertMany instead of N insertOne round trips.
@@ -153,36 +175,39 @@ export async function insertTasks(docs: NewTaskDoc[]): Promise<Task[]> {
   if (!docs.length) return [];
   const c = await col();
   const stamp = now();
-  const fulls: TaskDoc[] = docs.map(
-    (doc) =>
-      ({
-        description: "",
-        subtasks: [],
-        timeSpentSec: 0,
-        timerStartedAt: null,
-        updatedAt: stamp,
-        ...doc,
-        _id: doc._id ?? newId(),
-      }) as TaskDoc,
+  const fulls = docs.map((doc) =>
+    taskSchema.parse({
+      description: "",
+      subtasks: [],
+      timeSpentSec: 0,
+      timerStartedAt: null,
+      updatedAt: stamp,
+      ...doc,
+      _id: doc._id ?? newId(),
+    }),
   );
   const encrypted = await Promise.all(
     fulls.map((full) => encryptFor("tasks", full.userId, full)),
   );
   await c.insertMany(encrypted);
-  return fulls.map((full) => toDto(taskSchema.parse(full)));
+  return fulls.map((full) => toDto(full));
 }
 
 export async function updateTask(
   userId: string,
   id: string,
   patch: Partial<TaskDoc>,
+  scope?: TaskScope,
 ): Promise<Task | null> {
   const c = await col();
   // A moved task carries its stamp into the project it lands in.
   const doc = await c.findOneAndUpdate(
-    { _id: id, userId },
+    { _id: id, userId, ...scope },
     {
-      $set: await encryptFor("tasks", userId, { updatedAt: now(), ...patch }),
+      $set: await encryptFor("tasks", userId, {
+        updatedAt: now(),
+        ...changes(patch),
+      }),
     },
     { returnDocument: "after" },
   );
@@ -195,9 +220,10 @@ export async function changeSubtask(
   userId: string,
   id: string,
   change: SubtaskChange,
+  scope?: TaskScope,
 ): Promise<Task | null> {
   const c = await col();
-  const task = { _id: id, userId };
+  const task = { _id: id, userId, ...scope };
   const row = { ...task, "subtasks.id": change.id };
   const seal = async (title: string) =>
     (await encryptFor("tasks", userId, { title })).title;
@@ -258,17 +284,18 @@ export async function rewriteSubtasks(
   userId: string,
   id: string,
   build: (current: Subtask[]) => Subtask[],
+  scope?: TaskScope,
 ): Promise<Task | null> {
   const c = await col();
   for (let attempt = 0; attempt < 5; attempt++) {
-    const raw = await c.findOne({ _id: id, userId });
+    const raw = await c.findOne({ _id: id, userId, ...scope });
     if (!raw) return null;
     const task = toDto(taskSchema.parse(await decryptFor("tasks", userId, raw)));
     const subtasks = build(task.subtasks);
     if (sameSubtasks(subtasks, task.subtasks)) return task;
     // Titles seal differently on every write, so an exact match means nobody touched the list.
     const doc = await c.findOneAndUpdate(
-      { _id: id, userId, subtasks: raw.subtasks },
+      { _id: id, userId, ...scope, subtasks: raw.subtasks },
       {
         $set: await encryptFor("tasks", userId, {
           subtasks,
@@ -293,6 +320,7 @@ export async function rewriteSubtasks(
 export async function updateTasks(
   userId: string,
   patches: { id: string; patch: Partial<TaskDoc> }[],
+  scope?: TaskScope,
 ): Promise<number> {
   if (!patches.length) return 0;
   const c = await col();
@@ -300,11 +328,11 @@ export async function updateTasks(
   const ops = await Promise.all(
     patches.map(async ({ id, patch }) => ({
       updateOne: {
-        filter: { _id: id, userId },
+        filter: { _id: id, userId, ...scope },
         update: {
           $set: await encryptFor("tasks", userId, {
             updatedAt: stamp,
-            ...patch,
+            ...changes(patch),
           }),
         },
       },
@@ -318,14 +346,14 @@ export async function updateTasks(
 export async function deleteTasks(
   userId: string,
   ids: string[],
+  scope?: TaskScope,
 ): Promise<number> {
   if (!ids.length) return 0;
   const c = await col();
+  const which = { userId, _id: { $in: ids }, ...scope };
   // Deleted tasks leave no row behind, so their projects take the stamp. One read for the batch.
-  const gone = await c
-    .find({ userId, _id: { $in: ids } }, { projection: { projectId: 1 } })
-    .toArray();
-  const res = await c.deleteMany({ userId, _id: { $in: ids } });
+  const gone = await c.find(which, { projection: { projectId: 1 } }).toArray();
+  const res = await c.deleteMany(which);
   await touchProjects(
     userId,
     gone.flatMap((t) => (t.projectId ? [t.projectId] : [])),
@@ -362,10 +390,58 @@ export async function stopRunningTimers(
 
 export { accumulateRunningTime };
 
-export async function deleteTask(userId: string, id: string): Promise<boolean> {
+/**
+ * Hand a task to another account, in one write: it is never in both and never
+ * in neither, and what is sealed is sealed again with the other account's key.
+ *
+ * `build` gets the task as it is stored now and returns it as the other account
+ * will keep it, or null to leave it where it is. Null too when it is not there.
+ */
+export async function transferTask(
+  from: string,
+  id: string,
+  to: string,
+  build: (current: Task) => HandedTask | null,
+): Promise<Task | null> {
+  const c = await col();
+  for (let attempt = 0; attempt < 5; attempt++) {
+    const raw = await c.findOne({ _id: id, userId: from });
+    if (!raw) return null;
+    const task = toDto(taskSchema.parse(await decryptFor("tasks", from, raw)));
+    const next = build(task);
+    if (!next) return null;
+    const full = taskSchema.parse({
+      ...next,
+      updatedAt: now(),
+      _id: id,
+      userId: to,
+    });
+    // Only the row that was read: an edit that landed since is read again, not lost.
+    const res = await c.replaceOne(
+      {
+        _id: id,
+        userId: from,
+        title: raw.title,
+        updatedAt: raw.updatedAt ?? null,
+      },
+      await encryptFor("tasks", to, full),
+    );
+    if (res.matchedCount) {
+      if (task.projectId) await touchProjects(from, [task.projectId]);
+      return toDto(full);
+    }
+  }
+  throw new Error("This task kept changing while it was being moved. Try again.");
+}
+
+export async function deleteTask(
+  userId: string,
+  id: string,
+  scope?: TaskScope,
+): Promise<boolean> {
   const c = await col();
   const gone = await c.findOneAndDelete(
-    { _id: id, userId },
+    { _id: id, userId, ...scope },
     { projection: { projectId: 1 } },
   );
   if (!gone) return false;

@@ -3,6 +3,7 @@ import { getDb } from "@/lib/mongodb";
 import { decryptAllFor, SPECS } from "@/lib/db/mongo/encrypted";
 import { redactForExport } from "@/lib/export-redaction";
 import { userIdCandidates } from "@/lib/db/mongo/user-id";
+import { endSharing, listPeopleOf } from "@/lib/db/mongo/sharing";
 import {
   DELETE_ONLY_COLLECTIONS,
   EXPORTED_COLLECTIONS,
@@ -76,6 +77,10 @@ export async function deleteAllUserData(
       .deleteMany({ userId: { $in: ids } });
     removed[name] = res.deletedCount ?? 0;
   }
+
+  // Rows other people hold on this account's projects are keyed by them, not by it.
+  const shared = new Set((await listPeopleOf(userId)).map((m) => m.projectId));
+  for (const projectId of shared) await endSharing(userId, projectId);
 
   for (const name of EXPORTED_COLLECTIONS) {
     const res = await db

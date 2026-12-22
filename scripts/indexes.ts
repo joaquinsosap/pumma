@@ -86,6 +86,20 @@ async function main() {
       .collection("lifeDays")
       .createIndex({ userId: 1, date: 1 }, { unique: true });
 
+    // Shared projects. "What did I join" and "who is in mine" are both asked on
+    // every page and again and again by an open one, so both need an index.
+    await db
+      .collection("projectMembers")
+      .createIndexes([
+        { key: { userId: 1 } },
+        { key: { ownerId: 1, projectId: 1 } },
+      ]);
+    // A link is looked up by its fingerprint alone.
+    await db
+      .collection("projectInvites")
+      .createIndex({ tokenHash: 1 }, { unique: true });
+    await db.collection("projectInvites").createIndex({ userId: 1 });
+
     // Billing + demo (landing/payments feature)
     await db
       .collection("subscriptions")

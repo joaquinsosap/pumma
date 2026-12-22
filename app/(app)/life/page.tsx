@@ -29,7 +29,7 @@ export default async function LifePage({ searchParams }: Props) {
       lifeCalendarFullView={settings?.lifeCalendarFullView ?? false}
       lifeDays={lifeDays}
       lifeWeeks={lifeWeeks}
-      tasks={data.allTasks}
+      tasks={data.tasks}
       stats={data.stats}
     />
   );

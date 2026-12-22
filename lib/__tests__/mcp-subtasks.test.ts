@@ -14,7 +14,7 @@ import { insertProject } from "@/lib/db/memory/projects";
 import { getSettings } from "@/lib/db/memory/settings";
 import { insertTask } from "@/lib/db/memory/tasks";
 import {
-  insertTask as insertRow,
+  insertTasks as insertRows,
   rewriteSubtasks as rewriteRow,
   updateTask as updateRow,
 } from "@/lib/db/tasks";
@@ -32,7 +32,7 @@ vi.mock("@/lib/db/tasks", async (actual) => {
   const real = await actual<typeof import("@/lib/db/tasks")>();
   return {
     ...real,
-    insertTask: vi.fn(real.insertTask),
+    insertTasks: vi.fn(real.insertTasks),
     updateTask: vi.fn(real.updateTask),
     rewriteSubtasks: vi.fn(real.rewriteSubtasks),
   };
@@ -320,7 +320,7 @@ describe("the MCP task tools", () => {
         }),
         await callerWith(false),
       );
-      expect(insertRow).toHaveBeenCalledTimes(1);
+      expect(insertRows).toHaveBeenCalledTimes(1);
       expect(updateRow).not.toHaveBeenCalled();
     });
 

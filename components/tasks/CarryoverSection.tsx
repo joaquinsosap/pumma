@@ -85,6 +85,7 @@ export function CarryoverSection({
             id={t.id}
             tagIds={t.tagIds}
             lifeArea={t.lifeArea}
+            shared={t.shared}
             className="flex items-center gap-2 text-[12.5px]"
           >
             {taskHref ? (

@@ -67,6 +67,7 @@ import { useTimezone } from "@/components/shell/TimeZoneProvider";
 import { useIsDesktop } from "@/lib/use-media-query";
 import { useTaskSelection } from "@/lib/use-task-selection";
 import { trySave } from "@/lib/try-save";
+import { moveRefusal } from "@/lib/sharing/rules";
 import { paint } from "@/lib/themes";
 
 const tabs = ["today", "upcoming", "all"] as const;
@@ -254,9 +255,13 @@ export function TasksView({
     const moved = tasks.find((t) => t.id === taskId);
     if (!moved || moved.projectId === nextProjectId) return;
 
-    const destination = nextProjectId
-      ? (projects.find((p) => p.id === nextProjectId)?.title ?? "project")
-      : "No project";
+    const into = projects.find((p) => p.id === nextProjectId) ?? null;
+    const refused = moveRefusal(moved, into);
+    if (refused) {
+      toast(refused);
+      return;
+    }
+    const destination = nextProjectId ? (into?.title ?? "project") : "No project";
 
     startTransition(async () => {
       const res = await trySave(() =>
@@ -265,8 +270,8 @@ export function TasksView({
           projectId: nextProjectId,
         }),
       );
-      if (!res) return;
-      toast.success(`Moved to ${destination}`);
+      if (!res?.ok) return;
+      toast.success(`Moved to ${destination}`, { description: res.data?.said });
     });
   };
 

@@ -169,6 +169,54 @@ describe("a fresh value while typing, afterwards", () => {
   });
 });
 
+describe("what typing was written over", () => {
+  it("is the text it started from", () => {
+    expect(send(typed(draftFrom("old"), "mine"))!.over).toEqual(["old"]);
+  });
+
+  it("is only the last save once that was answered", () => {
+    const first = send(typed(draftFrom("old"), "abc"))!;
+    const answered = landed(first.state, first.value);
+    expect(send(typed(answered, "abcd"))!.over).toEqual(["abc"]);
+  });
+
+  it("holds every save nobody answered, since any of them may have landed", () => {
+    const first = send(typed(draftFrom("old"), "a"))!;
+    const lost = sendFailed(first.state, first.value);
+    const second = send(typed(lost, "ab"))!;
+    expect(second.over).toEqual(["old", "a"]);
+    const third = send(typed(second.state, "abc"))!;
+    expect(third.over).toEqual(["old", "a", "ab"]);
+  });
+
+  it("is never somebody else's text that came in under the typing", () => {
+    const state = fromServer(typed(draftFrom("old"), "mine"), "theirs");
+    expect(send(state)!.over).toEqual(["old"]);
+    const more = typed(fromServer(state, "theirs, longer"), "mine too");
+    expect(send(more)!.over).toEqual(["old"]);
+  });
+
+  it("is somebody else's text once the box shows it", () => {
+    const shown = fromServer(draftFrom("old"), "theirs");
+    expect(send(typed(shown, "theirs and mine"))!.over).toEqual(["theirs"]);
+    const gaveUp = reverted(fromServer(typed(draftFrom("old"), "x"), "theirs"));
+    expect(send(typed(gaveUp, "theirs!"))!.over.at(-1)).toBe("theirs");
+  });
+
+  it("drops what is older than our own page", () => {
+    const one = sent(typed(draftFrom("old"), "a"));
+    const two = sent(typed(one, "b"));
+    const page = fromServer(two, "a");
+    expect(send(typed(page, "bc"))!.over).toEqual(["a", "b"]);
+  });
+
+  it("stays short when nothing is ever answered", () => {
+    let state = draftFrom("0");
+    for (let i = 1; i < 40; i++) state = sent(typed(state, String(i)));
+    expect(send(typed(state, "last"))!.over.length).toBeLessThan(10);
+  });
+});
+
 describe("a save that was answered", () => {
   it("counts a page that kept the text exactly as sent, padding and all", () => {
     const first = send(typed(draftFrom("Note "), "Other"))!;

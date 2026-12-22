@@ -42,8 +42,6 @@ import {
   nextGoalOrder,
 } from "@/lib/db/goals";
 import {
-  getProject,
-  listProjects,
   insertProject,
   updateProject,
   deleteProject,
@@ -54,15 +52,27 @@ import {
   updateHabit,
   deleteHabit,
 } from "@/lib/db/habits";
-import { listTasks, insertTask, updateTask, deleteTask } from "@/lib/db/tasks";
-import { listNotes, insertNote, updateNote, deleteNote } from "@/lib/db/notes";
+import { listNotes } from "@/lib/db/notes";
 import {
   deleteTag,
   detachTagFromProject,
-  ensureTags,
   insertTag,
-  listTags,
+  listTags as listOwnTags,
 } from "@/lib/db/tags";
+import {
+  deleteNote,
+  deleteTask,
+  ensureTags,
+  getProject,
+  getTask,
+  insertNote,
+  insertTask,
+  listProjects,
+  listTags,
+  updateNote,
+  updateTask,
+} from "@/lib/sharing/access";
+import { ownTagIds } from "@/lib/sharing/rules";
 import { pickProjectColor } from "@/lib/project-colors";
 import {
   deriveLifeAreaFromTags,
@@ -218,7 +228,8 @@ export async function applyCreate(
         createdAt: td,
         completedAt: null,
       });
-      return { id: t.id, title: t.title };
+      // A project this person can only look at takes nothing from them.
+      return t && { id: t.id, title: t.title };
     }
     case "meeting": {
       // The repeat rule is filled in rather than passed through: the model
@@ -253,7 +264,7 @@ export async function applyCreate(
     case "note": {
       const named = await ensureTags(userId, f.tagNames ?? []);
       const fresh = await listTags(userId);
-      const tagIds = setLifeTags(named, area, fresh);
+      const tagIds = setLifeTags(ownTagIds(named, fresh), area, fresh);
       const n = await insertNote({
         userId,
         title: val(f.title) ?? "Untitled note",
@@ -365,7 +376,7 @@ export async function applyUpdate(
       return (await updateHabit(userId, op.id, patch)) ? before : null;
     }
     case "task": {
-      const current = (await listTasks(userId)).find((t) => t.id === op.id);
+      const current = await getTask(userId, op.id);
       if (!current) return null;
       if (val(f.title)) {
         patch.title = f.title;
@@ -469,7 +480,7 @@ export async function releaseProjectTags(
   userId: string,
   projectId: string,
 ): Promise<void> {
-  const projectTags = (await listTags(userId)).filter(
+  const projectTags = (await listOwnTags(userId)).filter(
     (t) => t.projectId === projectId,
   );
   for (const tag of projectTags) {
@@ -492,7 +503,8 @@ export async function applyDelete(
       await deleteGoal(userId, id);
       return;
     case "project":
-      await deleteProject(userId, id, { deleteTasks: true });
+      // Not theirs to delete: the tag they file things into it with stays as well.
+      if (!(await deleteProject(userId, id, { deleteTasks: true }))) return;
       await releaseProjectTags(userId, id);
       touchedProjects.delete(id);
       return;
@@ -500,7 +512,7 @@ export async function applyDelete(
       await deleteHabit(userId, id);
       return;
     case "task": {
-      const task = (await listTasks(userId)).find((t) => t.id === id);
+      const task = await getTask(userId, id);
       if (task?.projectId) touchedProjects.add(task.projectId);
       await deleteTask(userId, id);
       return;

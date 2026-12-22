@@ -34,6 +34,7 @@ import {
 import { getCaptureContext } from "@/lib/capture-context";
 import { createProjectAction } from "@/lib/actions/projects";
 import { PROJECT_TITLE_MAX, projectCreatedLine } from "@/lib/project-created";
+import { capturableTags, isViewOnly } from "@/lib/sharing/rules";
 import { createFromOmni, undoCreate } from "@/lib/actions/tasks";
 import { announceNewTask } from "@/lib/new-task-arrival";
 import { entityHref } from "@/lib/entity-href";
@@ -217,7 +218,11 @@ export function MobileCapture({
         pathname,
         searchParams,
         defaultType,
-        projects.map((p) => ({ id: p.id, title: p.title })),
+        projects.map((p) => ({
+          id: p.id,
+          title: p.title,
+          viewOnly: isViewOnly(p),
+        })),
       ),
     [pathname, searchParams, defaultType, projects],
   );
@@ -280,11 +285,16 @@ export function MobileCapture({
   useEffect(() => {
     if (!isTask || mode !== "capture") setAsProject(false);
   }, [isTask, mode]);
+  // What the sheet offers. A tag typed out in full is still read against all of them.
+  const offeredTags = useMemo(
+    () => capturableTags(tags, isTask),
+    [tags, isTask],
+  );
   // What the "#" under the caret could become. Empty whenever the caret is
   // not inside one, which is what puts the type chips back on screen.
   const completions = useMemo(
-    () => suggestCompletions(text, caret, tags),
-    [text, caret, tags],
+    () => suggestCompletions(text, caret, offeredTags),
+    [text, caret, offeredTags],
   );
   const activeFragment = activeToken(text, caret)?.fragment ?? "";
   // Mid-token it completes; otherwise it offers the tags themselves. It used
@@ -292,8 +302,8 @@ export function MobileCapture({
   // below — the one strip always under the thumb was spending itself on a
   // duplicate.
   const chips = useMemo(
-    () => (completions.length ? completions : tagSuggestions(tags)),
-    [completions, tags],
+    () => (completions.length ? completions : tagSuggestions(offeredTags)),
+    [completions, offeredTags],
   );
 
   const complete = (choice: OmniSuggestion) => {
@@ -1014,13 +1024,13 @@ export function MobileCapture({
                   </>
                 )}
 
-                {tags.length > 0 && !makingProject && (
+                {offeredTags.length > 0 && !makingProject && (
                   <>
                     <p className="mb-2 font-mono text-[10px] font-semibold uppercase tracking-widest text-faint2">
                       Tags
                     </p>
                     <div className="flex flex-wrap gap-2" {...keepFocus}>
-                      {tags.map((tg) => {
+                      {offeredTags.map((tg) => {
                         const active = selectedTagIds.includes(tg.id);
                         return (
                           <button

@@ -87,6 +87,7 @@ function AgendaDayTasks({
           id={task.id}
           tagIds={task.tagIds}
           lifeArea={task.lifeArea}
+          shared={task.shared}
         >
           <Link
             href={taskDetailHref(task, lifeView, today)}

@@ -71,6 +71,22 @@ describe("account export", () => {
   });
 });
 
+describe("exporting tasks other people added", () => {
+  beforeEach(() => resetStore());
+
+  it("gives the words, and nobody else's account id", async () => {
+    const store = getStore();
+    store.tasks[0].addedBy = OTHER;
+    store.tasks[0].guestText = true;
+    const data = await exportUserData(store.users[0]._id);
+    const task = (data.tasks as Record<string, unknown>[]).find(
+      (t) => t._id === store.tasks[0]._id,
+    );
+    expect(task).toMatchObject({ title: store.tasks[0].title });
+    expect(JSON.stringify(data)).not.toContain(OTHER);
+  });
+});
+
 describe("account deletion", () => {
   beforeEach(() => resetStore());
 

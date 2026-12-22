@@ -32,6 +32,9 @@ export const DELETE_ONLY_COLLECTIONS = [
   "mcpAudit",
   "mcpConfirm",
   "mcpRate",
+  // Whose projects this account was let into, and the links it made. What it let other people into is ended by name in deleteAllUserData.
+  "projectMembers",
+  "projectInvites",
 ] as const;
 
 /** Rows keyed by `_id` rather than `userId`: the app profile and the Better Auth user. Handled by name in each backend. */

@@ -1,4 +1,5 @@
 import { getDb } from "@/lib/mongodb";
+import { changesTo } from "@/lib/db/checked";
 import {
   decryptAllFor,
   decryptFor,
@@ -8,11 +9,14 @@ import { newId } from "@/lib/store/memory";
 import { toDto, type Project, projectSchema } from "@/lib/schemas";
 import type { ProjectDoc, TaskDoc } from "@/lib/schemas";
 import type { NewProjectDoc } from "@/lib/db/memory/projects";
+import { endSharing } from "@/lib/db/mongo/sharing";
 
 async function col() {
   const db = await getDb();
   return db.collection<ProjectDoc>("projects");
 }
+
+const changes = changesTo<ProjectDoc>(projectSchema);
 
 export async function listProjects(userId: string): Promise<Project[]> {
   const c = await col();
@@ -67,7 +71,7 @@ export async function updateProject(
   patch: Partial<ProjectDoc>,
 ): Promise<Project | null> {
   const c = await col();
-  const stamped = { updatedAt: new Date().toISOString(), ...patch };
+  const stamped = { updatedAt: new Date().toISOString(), ...changes(patch) };
   const doc = await c.findOneAndUpdate(
     { _id: id, userId },
     { $set: await encryptFor("projects", userId, stamped) },
@@ -113,6 +117,8 @@ export async function deleteProject(
 ): Promise<boolean> {
   const c = await col();
   const db = await getDb();
+  // Whoever it was shared with loses it first, so nobody is left in half a project.
+  await endSharing(userId, id);
   // Either take the project's tasks with it, or detach them — never leave a
   // dangling projectId (no transaction, sequential).
   if (opts.deleteTasks) {

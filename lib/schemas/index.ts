@@ -307,6 +307,10 @@ export const taskSchema = z.object({
    * moves somebody else's ticket. Absent or null until a read says.
    */
   ticketMine: z.boolean().nullable().optional(),
+  /** Who added it to a shared project, when that was not the project's owner. They may take it out again. */
+  addedBy: z.string().nullable().optional(),
+  /** Somebody other than the owner wrote words in it. Never cleared: an assistant reads those words as a stranger's. */
+  guestText: z.boolean().optional(),
 });
 
 export const habitSchema = z.preprocess(
@@ -418,6 +422,46 @@ export const projectSchema = z.object({
    * again instead of making a twin. Null for a project made by hand.
    */
   ticketUrl: z.string().nullable().default(null),
+  /** The owner's switch: people in this project may read the owner's notes wearing its own tag. */
+  shareNotes: z.boolean().optional(),
+});
+
+/**
+ * One person let into somebody else's project.
+ *
+ * This row IS the access: every read and write of a shared project looks it up
+ * again, so deleting it ends the access. It holds no content. The project, its
+ * tasks and its tags stay in the owner's account under the owner's key.
+ */
+export const projectMemberSchema = z.object({
+  _id: z.string(),
+  projectId: z.string(),
+  /** Whose project it is. */
+  ownerId: z.string(),
+  /** Who was let in. */
+  userId: z.string(),
+  role: z.enum(["viewer", "editor"]),
+  /** The member's own tag that files things into the project. */
+  tagId: z.string(),
+  /** The side of life the member keeps it on. */
+  lifeArea: z.enum(["personal", "work", "both"]),
+  /** Its place among the member's projects. */
+  order: z.number().default(0),
+  /** The member's switch: people in the project may read the member's notes wearing that tag. */
+  shareNotes: z.boolean().default(false),
+  joinedAt: z.string(),
+});
+
+/** An unused way in: one link, for one person. Only the link's fingerprint is kept. */
+export const projectInviteSchema = z.object({
+  _id: z.string(),
+  projectId: z.string(),
+  /** The owner, who made it. */
+  userId: z.string(),
+  role: z.enum(["viewer", "editor"]),
+  tokenHash: z.string(),
+  createdAt: z.string(),
+  expiresAt: z.string(),
 });
 
 /**
@@ -619,6 +663,8 @@ export type HabitEntryDoc = z.infer<typeof habitEntrySchema>;
 export type NoteDoc = z.infer<typeof noteSchema>;
 export type GoalDoc = z.infer<typeof goalSchema>;
 export type ProjectDoc = z.infer<typeof projectSchema>;
+export type ProjectMemberDoc = z.infer<typeof projectMemberSchema>;
+export type ProjectInviteDoc = z.infer<typeof projectInviteSchema>;
 export type AgendaItemDoc = z.infer<typeof agendaItemSchema>;
 export type Recurrence = z.infer<typeof recurrenceSchema>;
 export type LifeDayDoc = z.infer<typeof lifeDaySchema>;
@@ -641,23 +687,83 @@ export type Settings = Omit<
   id: string;
   hiddenMeetingWords: string[];
 };
-export type Tag = Omit<TagDoc, "_id"> & { id: string };
-export type Task = Omit<TaskDoc, "_id"> & { id: string };
+export type ProjectMember = Omit<ProjectMemberDoc, "_id"> & { id: string };
+export type ProjectInvite = Omit<ProjectInviteDoc, "_id"> & { id: string };
+
+/** What the person looking may do in a project that has other people in it. */
+export type SharedRole = "owner" | "editor" | "viewer";
+
+/** On a project with other people in it, or with a link waiting to be used. Worked out per person, never stored. */
+export type ProjectSharing = {
+  role: SharedRole;
+  /** Whose project it is, by name; null when it is the viewer's own. */
+  owner: string | null;
+  /** Everybody in it, the owner first. `email` only for the owner to see. */
+  people: {
+    /** The membership row, for changing or removing it; "owner" for the owner. */
+    id: string;
+    name: string;
+    email: string | null;
+    role: SharedRole;
+    you: boolean;
+  }[];
+  /** Links not used yet. Empty for anybody but the owner. */
+  invites: { id: string; role: "viewer" | "editor"; expiresAt: string }[];
+  /** The viewer's own notes: are the ones wearing the project's tag shared here. */
+  notesShared: boolean;
+};
+
+/** On a task in somebody else's project, or one somebody else added to yours. Never stored. */
+export type TaskSharing = {
+  /** Whose project it is in, by name; null when it is the viewer's own. */
+  owner: string | null;
+  /** Who added it, when that was not the project's owner. */
+  by: string | null;
+  /** The viewer added it. */
+  mine: boolean;
+  edit: boolean;
+  /** May change its status. Not on a task that follows a ticket: that would move the ticket as its owner. */
+  tick: boolean;
+  /** May delete it or move it out of the project. */
+  remove: boolean;
+};
+
+/** On a note other people can read. Never stored. */
+export type NoteSharing = {
+  /** Who wrote it; null when it is the viewer's own. */
+  by: string | null;
+  /** The project it is shared in. */
+  project: string;
+};
+
+export type Tag = Omit<TagDoc, "_id"> & {
+  id: string;
+  /** A tag of somebody else's project: it files tasks there, and only its owner can change it. Never stored. */
+  shared?: boolean;
+  /** This person's own tag for a project they joined. Never stored. */
+  joined?: boolean;
+  /** Of a project this person can only look at, so it files no task. Never stored. */
+  viewOnly?: boolean;
+};
+export type Task = Omit<TaskDoc, "_id"> & { id: string; shared?: TaskSharing };
 export type Habit = Omit<HabitDoc, "_id"> & { id: string };
 export type HabitEntry = Omit<HabitEntryDoc, "_id"> & { id: string };
-export type Note = Omit<NoteDoc, "_id"> & { id: string };
+export type Note = Omit<NoteDoc, "_id"> & { id: string; shared?: NoteSharing };
 
 /** Shared across the sidebar, quick find, tag menu and running timer. */
 export type ShellTask = Pick<Task,
   "id" | "title" | "status" | "due" | "projectId" | "tagIds" |
-  "createdAt" | "updatedAt" | "timerStartedAt" | "timeSpentSec"
+  "createdAt" | "updatedAt" | "timerStartedAt" | "timeSpentSec" | "shared"
 >;
 export type ShellNote = Pick<Note,
-  "id" | "title" | "tagIds" | "hidden" | "pinned" | "updatedAt"
+  "id" | "title" | "tagIds" | "hidden" | "pinned" | "updatedAt" | "shared"
 >;
 
 export type Goal = Omit<GoalDoc, "_id"> & { id: string };
-export type Project = Omit<ProjectDoc, "_id"> & { id: string };
+export type Project = Omit<ProjectDoc, "_id"> & {
+  id: string;
+  sharing?: ProjectSharing;
+};
 export type AgendaItem = Omit<AgendaItemDoc, "_id"> & { id: string };
 export type LifeDay = Omit<LifeDayDoc, "_id"> & { id: string };
 export type LifeWeek = Omit<LifeWeekDoc, "_id"> & { id: string };

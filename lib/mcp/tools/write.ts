@@ -26,17 +26,30 @@ import {
   resolveExisting,
   type Ctx,
 } from "@/lib/mutations/entities";
-import { listTags } from "@/lib/db/tags";
 import { listHabits } from "@/lib/db/habits";
 import { markHabitEntry } from "@/lib/db/habitEntries";
 import { listGoals, updateGoal as updateGoalRow } from "@/lib/db/goals";
+import { updateTask as updateOwnTask } from "@/lib/db/tasks";
 import {
+  getProject,
   getTask,
+  listNotes,
+  listProjects,
+  listTags,
   listTasks,
   rewriteSubtasks,
-  updateTask as updateTaskRow,
   updateTasks,
-} from "@/lib/db/tasks";
+} from "@/lib/sharing/access";
+import { noteReadIn } from "@/lib/sharing/draft-check";
+import {
+  moveRefused,
+  NOT_THEIR_NOTE,
+  NOT_THEIR_PROJECT,
+  otherPeople,
+  othersCount,
+  taskRefused,
+} from "@/lib/mcp/shared";
+import { projectIdFromTags } from "@/lib/project-tags";
 import { TICKET_URL_MAX, ticketFromUrl } from "@/lib/ticket-link";
 import { ticketUrlFromInput } from "@/lib/jira/connection-server";
 import { statusLockOf } from "@/lib/jira/status-lock-server";
@@ -65,6 +78,7 @@ import {
 } from "@/lib/mcp/task-position";
 import type { McpCaller } from "@/lib/mcp/context";
 import type { CreateOp, UpdateOp } from "@/lib/ai/changeset-schema";
+import type { Project, Task } from "@/lib/schemas";
 
 const isoDate = z
   .string()
@@ -126,15 +140,35 @@ function fields<T extends Record<string, unknown>>(input: T): T {
   ) as T;
 }
 
+const refuse = (text: string) => ({ text, data: { ok: false } });
+
 // ---------------------------------------------------------------------------
 // Create
+
+/** The project a new task lands in: the one named, else the one its tags file into, as applyCreate decides it. */
+async function landingProject(
+  caller: McpCaller,
+  ctx: Ctx,
+  input: { projectId?: string; tags?: string[] },
+): Promise<Project | null> {
+  const names = (input.tags ?? []).map((n) => n.toLowerCase());
+  const named = ctx.tags.filter((t) => names.includes(t.name.toLowerCase()));
+  const id =
+    input.projectId ||
+    projectIdFromTags(
+      named.map((t) => t.id),
+      ctx.tags,
+    );
+  return id ? getProject(caller.userId, id) : null;
+}
 
 export const createTask = defineTool({
   name: "create_task",
   title: "Create a task",
   description:
     "Add a task. Returns its id. To put it in a project, pass a projectId from list_projects, or tag it with that project's own tag. " +
-    "A new task lands on top of its column; move_task places it elsewhere.",
+    "A new task lands on top of its column; move_task places it elsewhere. " +
+    "In a project shared with other people, all of them see the task and its text: put nothing private in it that the user did not ask to share.",
   opClass: "create",
   inputSchema: z.object({
     title: z.string().min(1).max(200),
@@ -171,6 +205,16 @@ export const createTask = defineTool({
       ticketUrl = ticket.url;
     }
     const ctx = await contextFor(caller);
+    // Asked before anything is made, tags included.
+    const project = await landingProject(caller, ctx, input);
+    if (project?.sharing?.role === "viewer") {
+      return refuse("The user can view that project, not add to it.");
+    }
+    if (project?.sharing?.owner && ticketUrl) {
+      return refuse(
+        "A task that follows a ticket stays in the user's own projects.",
+      );
+    }
     const op: CreateOp = {
       op: "create" as const,
       entity: "task",
@@ -191,8 +235,18 @@ export const createTask = defineTool({
     });
     if (!made) return { text: "Could not create that task.", data: { ok: false } };
 
-    const text = `Created task "${made.title}" (id ${made.id}).`;
-    const data = { ok: true, id: made.id, title: made.title };
+    const others = othersCount(project);
+    const text =
+      `Created task "${made.title}" (id ${made.id}).` +
+      (others
+        ? ` Its project is shared, so ${otherPeople(others)} can see it.`
+        : "");
+    const data = {
+      ok: true,
+      id: made.id,
+      title: made.title,
+      ...(others && { sharedWith: others }),
+    };
     try {
       await settle(caller, ctx);
     } catch (err) {
@@ -238,9 +292,22 @@ export const createNote = defineTool({
     );
     await settle(caller, ctx);
     if (!made) return { text: "Could not create that note.", data: { ok: false } };
+    const others = noteReadIn(input.tags, {
+      projects: await listProjects(caller.userId),
+      tags: ctx.tags,
+    }).reduce((n, p) => n + othersCount(p), 0);
     return {
-      text: `Created note "${made.title}" (id ${made.id}).`,
-      data: { ok: true, id: made.id, title: made.title },
+      text:
+        `Created note "${made.title}" (id ${made.id}).` +
+        (others
+          ? ` The user shares their notes in its project, so ${otherPeople(others)} can read it.`
+          : ""),
+      data: {
+        ok: true,
+        id: made.id,
+        title: made.title,
+        ...(others && { sharedWith: others }),
+      },
       entityIds: [made.id],
     };
   },
@@ -474,6 +541,32 @@ function assertMayDropSubtasks(caller: McpCaller, removed: number): void {
   }
 }
 
+/** What a call asks of a task in a project with other people in it that it can't have. One refused part turns the whole call down, so a reply never describes half of it. */
+async function sharedRefusal(
+  caller: McpCaller,
+  task: Task,
+  patch: Record<string, unknown>,
+  { given, tick }: { given?: SubtaskInput[]; tick?: boolean },
+): Promise<string | null> {
+  const words = Object.keys(patch).some(
+    (key) => key !== "status" && key !== "projectId",
+  );
+  if (words || given !== undefined || tick) {
+    const refused = taskRefused(task, "edit");
+    if (refused) return refused;
+  }
+  if (patch.status && patch.status !== task.status) {
+    const refused = taskRefused(task, "tick");
+    if (refused) return refused;
+  }
+  if (patch.lifeArea && task.shared?.owner) {
+    return "Which side a shared task shows up on is picked once, in its project.";
+  }
+  return typeof patch.projectId === "string"
+    ? moveRefused(task, await getProject(caller.userId, patch.projectId))
+    : null;
+}
+
 /**
  * runTaskUpdate, minding a task whose ticket is somebody else's in Jira: its
  * status follows Jira. A call that only changes the status (or completes the
@@ -486,8 +579,10 @@ async function runTaskUpdate(
   patch: Record<string, unknown>,
   opts: { given?: SubtaskInput[]; tick?: boolean } = {},
 ) {
-  if (!patch.status) return runTaskUpdateAsked(caller, id, patch, opts);
   const task = await getTask(caller.userId, id);
+  const refused = task && (await sharedRefusal(caller, task, patch, opts));
+  if (refused) return refuse(`${refused} Nothing changed.`);
+  if (!patch.status) return runTaskUpdateAsked(caller, id, patch, opts);
   const lock =
     task && task.status !== patch.status ? await statusLockOf(caller.userId, task) : null;
   if (!lock) return runTaskUpdateAsked(caller, id, patch, opts);
@@ -575,7 +670,8 @@ export const updateTask = defineTool({
   name: "update_task",
   title: "Update a task",
   description:
-    "Change a task. Only the fields you pass are touched. Setting status to done stamps the completion date unless the task is already closed, and updates the project's progress. Subtasks only change when you send a list.",
+    "Change a task. Only the fields you pass are touched. Setting status to done stamps the completion date unless the task is already closed, and updates the project's progress. Subtasks only change when you send a list. " +
+    "In a project shared with other people, all of them see the change, and a task can't be moved into one from here.",
   opClass: "update",
   inputSchema: z.object({
     id: z.string(),
@@ -627,7 +723,12 @@ export const setTaskTicket = defineTool({
       url = ticket.url;
     }
     const before = await getTask(caller.userId, input.id);
-    const updated = await updateTaskRow(caller.userId, input.id, {
+    if (before?.shared?.owner) {
+      return refuse(
+        "That task is in somebody else's project, so only they can link a ticket to it.",
+      );
+    }
+    const updated = await updateOwnTask(caller.userId, input.id, {
       ticketUrl: url,
       // Another ticket: whose it is is not known until it is read.
       ...(before && before.ticketUrl !== url ? { ticketMine: null } : {}),
@@ -687,7 +788,6 @@ export const moveTask = defineTool({
       .describe("Id of the task to go right below, or null for the top of the column."),
   }),
   handler: async ({ id, after }, caller) => {
-    const refuse = (text: string) => ({ text, data: { ok: false } });
     const tasks = await listTasks(caller.userId);
     const task = tasks.find((t) => t.id === id);
     if (!task) return refuse(`No task with id ${id}.`);
@@ -695,6 +795,8 @@ export const moveTask = defineTool({
       return refuse(`Task ${id} has no project, so it has no order to change.`);
     }
     if (after === id) return refuse(`Task ${id} can't go below itself.`);
+    const refused = taskRefused(task, "edit");
+    if (refused) return refuse(refused);
 
     const column = columnOf(tasks, task.projectId, task.status);
     const ids = placeAfter(column.map((t) => t.id), id, after);
@@ -739,8 +841,12 @@ export const updateNote = defineTool({
     body: z.string().max(20000).optional(),
     lifeArea: lifeArea.optional(),
   }),
-  handler: async (input, caller) =>
-    runUpdate(
+  handler: async (input, caller) => {
+    const note = (await listNotes(caller.userId)).find(
+      (n) => n.id === input.id,
+    );
+    if (note?.shared?.by) return refuse(NOT_THEIR_NOTE);
+    return runUpdate(
       caller,
       "note",
       input.id,
@@ -750,7 +856,8 @@ export const updateNote = defineTool({
         lifeArea: input.lifeArea,
       }),
       "note",
-    ),
+    );
+  },
 });
 
 export const updateProject = defineTool({
@@ -767,6 +874,8 @@ export const updateProject = defineTool({
   }),
   handler: async (input, caller) => {
     const { id, ...rest } = input;
+    const project = await getProject(caller.userId, id);
+    if (project?.sharing?.owner) return refuse(NOT_THEIR_PROJECT);
     return runUpdate(caller, "project", id, fields(rest), "project");
   },
 });

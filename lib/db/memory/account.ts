@@ -1,6 +1,7 @@
 import { getStore } from "@/lib/store/memory";
 import type { MemoryStore } from "@/lib/store/memory";
 import { redactForExport } from "@/lib/export-redaction";
+import { endSharing, listPeopleOf } from "@/lib/db/memory/sharing";
 import {
   DELETE_ONLY_COLLECTIONS,
   EXPORTED_COLLECTIONS,
@@ -31,6 +32,9 @@ export async function exportUserData(
 export async function deleteAllUserData(
   userId: string,
 ): Promise<Record<string, number>> {
+  // Rows other people hold on this account's projects are keyed by them, not by it.
+  const shared = new Set((await listPeopleOf(userId)).map((m) => m.projectId));
+  for (const projectId of shared) await endSharing(userId, projectId);
   const store = getStore();
   const removed: Record<string, number> = {};
   for (const key of held([...DELETE_ONLY_COLLECTIONS, ...EXPORTED_COLLECTIONS])) {

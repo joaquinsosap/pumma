@@ -6,13 +6,27 @@ import type { ActionResult, EntityLifeArea } from "@/lib/types";
 import type { Tag } from "@/lib/schemas";
 import { userToday } from "@/lib/timezone-server";
 import { requireUserId } from "@/lib/auth/session";
-import { getTask, updateTask } from "@/lib/db/tasks";
-import { getNote, updateNote } from "@/lib/db/notes";
-import { deleteTag, listTags, restoreTags, updateTag } from "@/lib/db/tags";
-import { listTasks } from "@/lib/db/tasks";
-import { listNotes } from "@/lib/db/notes";
+import { getNote, listNotes } from "@/lib/db/notes";
+import { deleteTag, restoreTags, updateTag } from "@/lib/db/tags";
+import {
+  getProject,
+  getTask,
+  listProjects,
+  listTags,
+  listTasks,
+  updateNote,
+  updateTask,
+} from "@/lib/sharing/access";
+import { setJoinedSide } from "@/lib/sharing/people-server";
+import {
+  GONE,
+  movedInto,
+  moveRefusal,
+  othersIn,
+  tagRefusal,
+} from "@/lib/sharing/rules";
 import { getSettings, updateSettings } from "@/lib/db/settings";
-import type { TagDoc } from "@/lib/schemas";
+import { tagSchema, type TagDoc } from "@/lib/schemas";
 import { cssColor, entityId, tagName } from "@/lib/validation";
 import { releaseOrphans, tagDeleteBlock } from "@/lib/tag-protection";
 import {
@@ -22,7 +36,7 @@ import {
   withProjectLifeTags,
   goalCategoryForLifeArea,
 } from "@/lib/life-area-sync";
-import { getProject, listProjects, updateProject } from "@/lib/db/projects";
+import { updateProject } from "@/lib/db/projects";
 import { listHabits, updateHabit } from "@/lib/db/habits";
 import { listGoals, nextGoalOrder, updateGoal } from "@/lib/db/goals";
 import { setProjectLifeArea } from "@/lib/project-life-server";
@@ -34,6 +48,9 @@ import {
 import { syncGoalsForProject } from "@/lib/goal-sync-server";
 
 export type TaggableEntity = "task" | "note" | "habit" | "goal" | "project";
+
+/** `said`: who can see a task the tag just moved into a shared project. */
+type TagFlip = { applied: boolean; said?: string };
 
 const toggleSchema = z.object({
   entity: z.enum(["task", "note", "habit", "goal", "project"]),
@@ -61,7 +78,7 @@ async function toggleOneEntityTag(
   id: string,
   tag: string,
   apply?: boolean,
-): Promise<ActionResult<{ applied: boolean }>> {
+): Promise<ActionResult<TagFlip>> {
   const tagRecord = tags.find((t) => t.id === tag);
   if (!tagRecord) return { ok: false, error: "Tag no longer exists" };
   const parsed = { data: { entity } };
@@ -74,6 +91,8 @@ async function toggleOneEntityTag(
     const task = await getTask(userId, id);
     if (!task) return { ok: false, error: "Not found" };
     if (alreadyThere(task.tagIds)) return unchanged;
+    const refused = tagRefusal(task, tagRecord);
+    if (refused) return { ok: false, error: refused };
     const applied = !task.tagIds.includes(tag);
     let tagIds = applied
       ? [...task.tagIds, tag]
@@ -95,8 +114,12 @@ async function toggleOneEntityTag(
 
     // Moving to a project adopts that project's side of life, replacing
     // whatever was there — a task in a work project is work, not both.
+    const target = nextProjectId
+      ? await getProject(userId, nextProjectId)
+      : null;
+    const stays = moveRefusal(task, target);
+    if (stays) return { ok: false, error: stays };
     if (nextProjectId && nextProjectId !== task.projectId) {
-      const target = await getProject(userId, nextProjectId);
       tagIds = withProjectLifeTags(
         withProjectTags(tagIds, target, tags),
         target?.lifeArea,
@@ -106,11 +129,12 @@ async function toggleOneEntityTag(
 
     const lifeArea = deriveLifeAreaFromTags(tagIds, tags);
     const previousProjectId = task.projectId;
-    await updateTask(userId, id, {
+    const saved = await updateTask(userId, id, {
       tagIds,
       lifeArea,
       projectId: nextProjectId,
     });
+    if (!saved) return { ok: false, error: GONE };
 
     // Project progress counts its tasks, and this just moved one.
     if (previousProjectId && previousProjectId !== nextProjectId) {
@@ -120,7 +144,16 @@ async function toggleOneEntityTag(
       await syncGoalsForProject(userId, nextProjectId);
     }
 
-    return { ok: true, data: { applied } };
+    const said =
+      nextProjectId !== previousProjectId
+        ? movedInto(target, [task], tags)
+        : undefined;
+    return { ok: true, data: { applied, said } };
+  }
+
+  // A joined project's other tags are its owner's: they go on its tasks and nowhere else.
+  if (tagRecord.shared) {
+    return { ok: false, error: `#${tagRecord.name} is for shared tasks only` };
   }
 
   // Every other taggable thing follows the same shape: flip the tag, refuse to
@@ -189,9 +222,16 @@ async function toggleOneEntityTag(
     const project = await getProject(userId, id);
     if (!project) return { ok: false, error: "Not found" };
     if (alreadyThere(project.tagIds)) return unchanged;
+    const joined = project.sharing && project.sharing.role !== "owner";
+    if (joined && !isLifeTag(tagRecord.name)) {
+      return { ok: false, error: "Only the project's owner can tag it" };
+    }
     const flipped = flip(project.tagIds);
     if (!flipped.ok) return { ok: false, error: flipped.error };
-    if (isLifeTag(tagRecord.name)) {
+    if (joined) {
+      // Which side it shows up on is this person's own; nobody else's view of it moves.
+      await setJoinedSide(userId, id, flipped.lifeArea);
+    } else if (isLifeTag(tagRecord.name)) {
       // Tasks are filed under the project, so they come along.
       await setProjectLifeArea(userId, project, flipped.lifeArea, tags);
     } else {
@@ -228,7 +268,7 @@ export async function toggleEntityTag(
   targetId: string,
   tagId: string,
   apply?: boolean,
-): Promise<ActionResult<{ applied: boolean }>> {
+): Promise<ActionResult<TagFlip>> {
   const parsed = toggleSchema.safeParse({
     entity,
     entityId: targetId,
@@ -277,22 +317,30 @@ export async function bulkToggleEntityTag(input: {
   ids: string[];
   tagId: string;
   apply: boolean;
-}): Promise<ActionResult<{ changed: number; failed: number; error?: string }>> {
+}): Promise<
+  ActionResult<{
+    changed: number;
+    failed: number;
+    error?: string;
+    said?: string;
+  }>
+> {
   const parsed = bulkTagSchema.safeParse(input);
   if (!parsed.success) return { ok: false, error: "Invalid input" };
   const { entity, ids, tagId, apply } = parsed.data;
 
   const userId = await requireUserId();
   const tags = await listTags(userId);
-  if (!tags.some((t) => t.id === tagId)) {
-    return { ok: false, error: "Tag no longer exists" };
-  }
+  const tag = tags.find((t) => t.id === tagId);
+  if (!tag) return { ok: false, error: "Tag no longer exists" };
 
   const current = await currentTagIds(userId, entity, ids);
 
   let changed = 0;
   let failed = 0;
   let firstError: string | undefined;
+  // What the tasks the tag took into a shared project wore before it.
+  const moved: { tagIds: string[] }[] = [];
   for (const id of ids) {
     const has = current.get(id);
     // Unknown id (deleted since the client rendered) or already where the
@@ -301,14 +349,19 @@ export async function bulkToggleEntityTag(input: {
     const res = await toggleOneEntityTag(userId, tags, entity, id, tagId);
     if (res.ok) {
       changed += 1;
+      if (res.data?.said) moved.push({ tagIds: has });
     } else {
       failed += 1;
       firstError ??= res.error;
     }
   }
 
+  const said =
+    moved.length && tag.projectId
+      ? movedInto(await getProject(userId, tag.projectId), moved, tags)
+      : undefined;
   if (changed) revalidatePath("/", "layout");
-  return { ok: true, data: { changed, failed, error: firstError } };
+  return { ok: true, data: { changed, failed, error: firstError, said } };
 }
 
 /** What each of these things is tagged with right now, in one read. */
@@ -356,9 +409,12 @@ export async function updateTagAction(input: {
     return { ok: false, error: "Nothing to update" };
 
   const userId = await requireUserId();
+  const all = await listTags(userId);
+  const existing = all.find((t) => t.id === id);
+  if (existing?.shared) {
+    return { ok: false, error: "Only the project's owner can change that tag" };
+  }
   if (patch.name !== undefined) {
-    const all = await listTags(userId);
-    const existing = all.find((t) => t.id === id);
     // The derivation matches life tags by name, so a rename would silently
     // orphan every item carrying it. Recolouring is fine.
     if (existing && isLifeTag(existing.name)) {
@@ -407,6 +463,10 @@ export type ProjectTagRename =
       willFile: number;
       /** Tasks staying in another project, which just lose the label. */
       willUnlabel: number;
+      /** Notes the others could read from then on, when this project shares them. */
+      willShow: number;
+      /** The other people in the project, who would see those tasks from then on. Null when nobody else is in it. */
+      seenBy: string | null;
     };
 
 /**
@@ -459,6 +519,10 @@ export async function renameProjectTagAction(
 
   const project = await getProject(userId, tag.projectId);
   if (!project) return { ok: false, error: "Project not found" };
+  // Merging would hand every task under that tag to somebody else's account.
+  if (project.sharing && project.sharing.role !== "owner") {
+    return { ok: false, error: `You already use "${name}" for something else` };
+  }
 
   const tasks = await listTasks(userId);
   const holders = tasks.filter((t) => t.tagIds.includes(clash.id));
@@ -467,7 +531,10 @@ export async function renameProjectTagAction(
     (t) => t.projectId && t.projectId !== project.id,
   );
 
+  const notes = await listNotes(userId);
   if (!confirmMerge) {
+    const seenBy = othersIn(project);
+    const shown = seenBy && project.sharing?.notesShared;
     return {
       ok: true,
       data: {
@@ -475,6 +542,15 @@ export async function renameProjectTagAction(
         tagName: clash.name,
         willFile: toFile.length,
         willUnlabel: elsewhere.length,
+        willShow: shown
+          ? notes.filter(
+              (n) =>
+                !n.hidden &&
+                n.tagIds.includes(clash.id) &&
+                !n.tagIds.includes(id),
+            ).length
+          : 0,
+        seenBy,
       },
     };
   }
@@ -508,7 +584,7 @@ export async function renameProjectTagAction(
 
   // Everything else carrying the tag is projectless by nature, so it just
   // follows the rename.
-  for (const note of await listNotes(userId)) {
+  for (const note of notes) {
     if (note.tagIds.includes(clash.id)) {
       await updateNote(userId, note.id, { tagIds: swap(note.tagIds) });
     }
@@ -528,6 +604,7 @@ export async function renameProjectTagAction(
     }
   }
   for (const other of await listProjects(userId)) {
+    // A joined one matches nothing here: it carries life tags only.
     if (other.tagIds.includes(clash.id)) {
       await updateProject(userId, other.id, { tagIds: swap(other.tagIds) });
     }
@@ -548,7 +625,10 @@ async function listDeletableTags(userId: string) {
     listTags(userId),
     listProjects(userId),
   ]);
-  return releaseOrphans(tags, new Set(projects.map((p) => p.id)));
+  return releaseOrphans(
+    tags.filter((t) => !t.shared),
+    new Set(projects.map((p) => p.id)),
+  );
 }
 
 export async function deleteTagAction(id: string): Promise<ActionResult> {
@@ -644,10 +724,17 @@ export async function restoreTagsAction(
 ): Promise<ActionResult<{ restored: number }>> {
   const userId = await requireUserId();
   if (!Array.isArray(snapshot)) return { ok: false, error: "Invalid snapshot" };
-  // Force ownership: a snapshot is client-echoed, so never trust its userId.
-  const docs = snapshot
-    .filter((d): d is TagDoc => Boolean(d) && typeof d === "object")
-    .map((d) => ({ ...d, userId }));
+  // The browser hands the snapshot back, so it is a swept tag again: this
+  // account's, in no project, and only when it has a tag's shape.
+  const docs = snapshot.flatMap((d) => {
+    const doc = tagSchema.safeParse({
+      ...Object(d),
+      userId,
+      projectId: null,
+      isProjectPrimary: false,
+    });
+    return doc.success ? doc.data : [];
+  });
   const restored = await restoreTags(userId, docs);
   revalidatePath("/", "layout");
   return { ok: true, data: { restored } };

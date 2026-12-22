@@ -1,11 +1,13 @@
 import { NextResponse } from "next/server";
 import { apiUserId } from "@/lib/auth/api-user";
-import { listTasks } from "@/lib/db/tasks";
-import { listNotes } from "@/lib/db/notes";
-import { listProjects } from "@/lib/db/projects";
+import {
+  listNotes,
+  listProjects,
+  listTags,
+  listTasks,
+} from "@/lib/sharing/access";
 import { listGoals } from "@/lib/db/goals";
 import { listHabits } from "@/lib/db/habits";
-import { listTags } from "@/lib/db/tags";
 import {
   filterByLifeView,
   filterGoalsByLifeView,

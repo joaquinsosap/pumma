@@ -27,6 +27,7 @@ import {
 } from "@/lib/quick-find";
 import { entityHref } from "@/lib/entity-href";
 import { hrefWithLife, type LifeView } from "@/lib/life-area";
+import { openTaskHref } from "@/lib/task-links";
 import { useLifeView } from "@/components/shell/LifeAreaToggle";
 import { isTutorialActive } from "@/lib/tutorial-lock";
 import { isLifeTag } from "@/lib/life-area-sync";
@@ -511,7 +512,9 @@ function QuickFindPanel({
       return;
     }
     onClose();
-    router.push(hrefWithLife(entityHref(row.kind, row.id), life));
+    const task = row.kind === "task" ? taskById.get(row.id) : undefined;
+    const href = task ? openTaskHref(task) : entityHref(row.kind, row.id);
+    router.push(hrefWithLife(href, life));
   };
 
   // On Tasks, the list itself can be narrowed to what was typed, as the old field did.

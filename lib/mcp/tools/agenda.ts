@@ -1,11 +1,12 @@
 /**
- * The agenda tool, and the one place third-party text reaches a model.
+ * The agenda tool, where a stranger's text reaches a model.
  *
- * Everything else this server returns was written by the account owner. A
- * synced calendar is different: those events were written by whoever publishes
- * the feed, and PUMMA subscribes to it. Their title, location and notes are
- * attacker-influenced text, and an MCP client will hand all of it straight to
- * a model that is holding the user's credentials and a set of write tools.
+ * The other place is a shared project (`lib/mcp/shared.ts`), whose people the
+ * user let in. A synced calendar takes text from anybody: its events were
+ * written by whoever publishes the feed, and PUMMA subscribes to it. Their
+ * title, location and notes are attacker-influenced text, and an MCP client
+ * will hand all of it straight to a model that is holding the user's
+ * credentials and a set of write tools.
  *
  * The ingest side is already careful (`lib/calendar-feed-url.ts` and
  * `lib/ics-sync.ts` do scheme checks, private-address blocking, DNS

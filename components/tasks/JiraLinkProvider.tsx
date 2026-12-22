@@ -7,6 +7,8 @@ import { moveKept, moveSaid } from "@/lib/jira/move-said";
 import type { JiraMove } from "@/lib/jira/move-server";
 import type { JiraStatusMap } from "@/lib/jira/status-map";
 import { statusLockLine } from "@/lib/jira/status-lock";
+import { taskRefusal } from "@/lib/sharing/rules";
+import type { TaskSharing } from "@/lib/schemas";
 import type { TaskColumn } from "@/lib/jira/status-sync";
 import { ticketFromUrl } from "@/lib/ticket-link";
 
@@ -28,12 +30,23 @@ export function useJiraStatusMap(): JiraStatusMap | null {
   return useContext(JiraLinkContext);
 }
 
-/** Why this task's status cannot be changed here (its ticket is somebody else's in Jira), or null. */
-export function useStatusLock(task: {
+type Lockable = {
   ticketUrl?: string | null;
   ticketMine?: boolean | null;
-}): string | null {
-  return statusLockLine(task, useJiraStatusMap() !== null);
+  shared?: TaskSharing;
+};
+
+/** Says why a task's status cannot be changed here, or null: it is in somebody else's project, or its ticket is somebody else's in Jira. */
+export function useStatusLocks(): (task: Lockable) => string | null {
+  const connected = useJiraStatusMap() !== null;
+  return useCallback(
+    (task) => taskRefusal(task, "tick") ?? statusLockLine(task, connected),
+    [connected],
+  );
+}
+
+export function useStatusLock(task: Lockable): string | null {
+  return useStatusLocks()(task);
 }
 
 /**

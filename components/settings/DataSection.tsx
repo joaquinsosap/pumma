@@ -126,7 +126,8 @@ export function DataSection({
         </p>
         <p className="mt-1 text-[12px] leading-relaxed text-faint">
           Removes the account and everything in it, permanently, with no way
-          back and no copy kept. Download your data first if you want it.
+          back and no copy kept. Projects you share go for the people in them
+          too. Download your data first if you want it.
         </p>
 
         {deletionBlock ? (

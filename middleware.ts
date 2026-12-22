@@ -1,8 +1,12 @@
 import { NextResponse, type NextRequest } from "next/server";
 import { getSessionCookie } from "better-auth/cookies";
+import { nextPath } from "@/lib/auth/next-path";
 
 // Reachable without a session. Everything else redirects to /login.
 const PUBLIC_PATHS = ["/login", "/register"];
+
+/** Open signed in or not: the page an invite link opens, and what it asks about the link. */
+const OPEN_PATHS = ["/join", "/api/shared/invite"];
 
 /**
  * Where anonymous visitors at "/" go. Self-hosted installs leave this unset
@@ -28,14 +32,20 @@ export function middleware(request: NextRequest) {
     return NextResponse.redirect(new URL(home, request.url));
   }
 
+  if (OPEN_PATHS.includes(pathname)) return NextResponse.next();
+
   if (PUBLIC_PATHS.some((p) => pathname.startsWith(p))) {
     if (hasSession) {
       // Signed-in users skip the auth pages — except an authenticated "buy
-      // hosted" click, which continues to the hosted checkout (proxy-routed).
+      // hosted" click, which continues to the hosted checkout (proxy-routed),
+      // and one on their way back to an invite. The browser carries the link's
+      // "#" part over by itself.
       const dest =
-        request.nextUrl.searchParams.get("plan") === "hosted" && marketingHome()
+        nextPath(request.nextUrl.searchParams.get("next")) ??
+        (request.nextUrl.searchParams.get("plan") === "hosted" &&
+        marketingHome()
           ? "/checkout/start"
-          : "/";
+          : "/");
       return NextResponse.redirect(new URL(dest, request.url));
     }
     return NextResponse.next();

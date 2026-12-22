@@ -204,6 +204,14 @@ only link surfaced is a conference URL that passed a host allowlist. You can
 stop sharing them entirely from the same settings panel. They are read-only:
 PUMMA will not edit or delete something it is only mirroring.
 
+In a [shared project](docs/tags-and-projects.md#sharing-a-project), what the
+other people wrote is fenced and labelled the same way, their names and the
+project's title included. An app you connected can do there what you can, with
+two things held back: it can't move a task that already exists into a project
+other people can open, because that would show it to them, and nothing it can
+call shares a project, invites somebody or changes what they may do. Those
+stay clicks of yours.
+
 ### Operator notes
 
 - `MCP_ENABLED=0` turns the endpoint off for the whole instance regardless of

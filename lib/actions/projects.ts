@@ -17,11 +17,14 @@ import {
   listProjects,
   updateProject,
   deleteProject,
-  reorderProjects,
 } from "@/lib/db/projects";
+import { listProjectPeople } from "@/lib/db/sharing";
+import { listTasks } from "@/lib/db/tasks";
+import * as access from "@/lib/sharing/access";
+import { othersIn } from "@/lib/sharing/rules";
 import { getSettings, updateSettings } from "@/lib/db/settings";
 import { reorderWithin, sortProjects } from "@/lib/collection-sort";
-import { entityId, refusal } from "@/lib/validation";
+import { cssColor, entityId, refusal } from "@/lib/validation";
 import { syncGoalProgress, syncGoalsForProject } from "@/lib/goal-sync-server";
 import { setProjectLifeArea } from "@/lib/project-life-server";
 import { fileTaggedTasksIntoProject } from "@/lib/project-filing-server";
@@ -35,7 +38,7 @@ import {
 const createProjectSchema = z.object({
   title: z.string().trim().min(1).max(120),
   lifeArea: z.enum(["personal", "work"]).optional(),
-  color: z.string().optional(),
+  color: cssColor.optional(),
 });
 
 export type CreatedProject = Pick<MadeProject, "project" | "adopted">;
@@ -55,7 +58,13 @@ export async function createProjectAction(
 const projectTagSchema = z.object({
   projectId: z.string(),
   tagId: z.string(),
+  /** Said yes to the tasks it brings in being seen by the others. */
+  confirmShare: z.boolean().optional(),
 });
+
+export type AttachedTag =
+  | { status: "attached"; filed: number }
+  | { status: "needs-confirm"; tagName: string; filed: number; seenBy: string };
 
 /**
  * Give an existing tag to a project.
@@ -64,10 +73,13 @@ const projectTagSchema = z.object({
  * into exactly one place, and letting two projects claim one would make "#ai"
  * ambiguous. Life tags are refused too — they mean the personal/work split,
  * not a project.
+ *
+ * The tag brings the tasks already under it. With other people in the project
+ * that shows them those tasks, so it says how many first and waits for a yes.
  */
 export async function attachTagToProjectAction(
   input: z.infer<typeof projectTagSchema>,
-): Promise<ActionResult<{ filed: number }>> {
+): Promise<ActionResult<AttachedTag>> {
   const parsed = projectTagSchema.safeParse(input);
   if (!parsed.success) return { ok: false, error: "Invalid input" };
 
@@ -94,6 +106,25 @@ export async function attachTagToProjectAction(
     };
   }
 
+  const people = await listProjectPeople(userId, project.id);
+  if (people.length && !parsed.data.confirmShare) {
+    const coming = (await listTasks(userId)).filter(
+      (t) => t.tagIds.includes(tag.id) && !t.projectId,
+    ).length;
+    const seenBy = othersIn(await access.getProject(userId, project.id));
+    if (coming && seenBy) {
+      return {
+        ok: true,
+        data: {
+          status: "needs-confirm",
+          tagName: tag.name,
+          filed: coming,
+          seenBy,
+        },
+      };
+    }
+  }
+
   await setTagProject(userId, tag.id, project.id);
   const filed = await fileTaggedTasksIntoProject(
     userId,
@@ -103,7 +134,7 @@ export async function attachTagToProjectAction(
   );
 
   revalidatePath("/", "layout");
-  return { ok: true, data: { filed } };
+  return { ok: true, data: { status: "attached", filed } };
 }
 
 /** Release a tag back to being an ordinary label. The flagship can't go. */
@@ -130,7 +161,7 @@ const updateProjectDetailSchema = z.object({
   title: z.string().optional(),
   description: z.string().optional(),
   lifeArea: z.enum(["personal", "work", "both"]).optional(),
-  color: z.string().optional(),
+  color: cssColor.optional(),
 });
 
 export async function updateProjectDetail(
@@ -208,10 +239,11 @@ export async function reorderProjectsAction(
   if (!parsed.success) return { ok: false, error: "Invalid input" };
 
   const userId = await requireUserId();
-  const all = sortProjects(await listProjects(userId), "custom").map(
+  // The rail holds joined projects too; each one's place is kept on this person's own row for it.
+  const all = sortProjects(await access.listProjects(userId), "custom").map(
     (p) => p.id,
   );
-  await reorderProjects(userId, reorderWithin(all, parsed.data));
+  await access.reorderProjects(userId, reorderWithin(all, parsed.data));
   // Custom AND forwards: this order was made by hand, and a standing
   // "reversed" would show the drop anywhere but where it landed.
   const current = await getSettings(userId);

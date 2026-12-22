@@ -1,6 +1,10 @@
 import { getStore, newId } from "@/lib/store/memory";
 import { toDto, type Project, projectSchema } from "@/lib/schemas";
 import type { ProjectDoc } from "@/lib/schemas";
+import { changesTo } from "@/lib/db/checked";
+import { endSharing } from "@/lib/db/memory/sharing";
+
+const changes = changesTo<ProjectDoc>(projectSchema);
 
 /** What insertProject accepts: the place in the order and the stamp are filled in when left out. */
 export type NewProjectDoc = Omit<
@@ -59,7 +63,7 @@ export async function updateProject(
   store.projects[idx] = {
     ...store.projects[idx],
     updatedAt: new Date().toISOString(),
-    ...patch,
+    ...changes(patch),
   };
   return toDto(projectSchema.parse(store.projects[idx]));
 }
@@ -107,6 +111,8 @@ export async function deleteProject(
     (p) => p._id === id && p.userId === userId,
   );
   if (idx < 0) return false;
+  // Whoever it was shared with loses it first.
+  await endSharing(userId, id);
   if (opts.deleteTasks) {
     store.tasks = store.tasks.filter(
       (t) => !(t.userId === userId && t.projectId === id),

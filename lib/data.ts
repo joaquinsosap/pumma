@@ -1,9 +1,12 @@
-import { listTasks } from "@/lib/db/tasks";
+import {
+  listNotes,
+  listProjects,
+  listTags,
+  listTasks,
+} from "@/lib/sharing/access";
 import { listHabits } from "@/lib/db/habits";
 import { listHabitEntries } from "@/lib/db/habitEntries";
 import { listGoals } from "@/lib/db/goals";
-import { listProjects } from "@/lib/db/projects";
-import { listTags } from "@/lib/db/tags";
 import { listAgenda } from "@/lib/db/agenda";
 import {
   listExternalEventBodies,
@@ -11,7 +14,6 @@ import {
   listFeeds,
 } from "@/lib/db/calendar-feeds";
 import { externalToAgenda, type AgendaEntry } from "@/lib/linked-agenda";
-import { listNotes } from "@/lib/db/notes";
 import { getUser } from "@/lib/db/users";
 import { getSettings } from "@/lib/db/settings";
 import { LIFE_SPAN_DEFAULT } from "@/lib/life-constants";
@@ -34,6 +36,8 @@ import {
 } from "@/lib/life-area";
 import { cache } from "react";
 import { requireUserId } from "@/lib/auth/session";
+import { sharedMark } from "@/lib/sharing/mark-server";
+import { isOnMyPlate, notesPerProject } from "@/lib/sharing/rules";
 import type { Settings } from "@/lib/schemas";
 
 export type LoadAppDataOptions = {
@@ -51,6 +55,7 @@ type CoreCollections = {
   calendarFeeds: Awaited<ReturnType<typeof listFeeds>>;
   user: Awaited<ReturnType<typeof getUser>>;
   settings: Awaited<ReturnType<typeof getSettings>>;
+  sharedMark: string | null;
 };
 
 /**
@@ -68,6 +73,10 @@ const fetchCoreCollections = cache(
       const { warmMongoConnection } = await import("@/lib/mongodb");
       await warmMongoConnection();
     }
+
+    // Before the batch, never beside it: a change that lands in between is then
+    // in the page and not in the mark, which costs a second look, not a miss.
+    const mark = await sharedMark(userId);
 
     const [
       allTasks,
@@ -104,6 +113,7 @@ const fetchCoreCollections = cache(
       calendarFeeds,
       user,
       settings,
+      sharedMark: mark,
     };
   },
 );
@@ -158,9 +168,11 @@ function shellFromCore(
   // showed every personal goal. They filter on their category rather than the
   // shared lifeArea field — see goalLifeArea.
   const goals = filterGoalsByLifeView(core.allGoals, lifeView);
+  // Somebody else's tasks this person can only look at show on their board and in search, not in a day or a list to do.
+  const plate = tasks.every(isOnMyPlate) ? tasks : tasks.filter(isOnMyPlate);
 
   return {
-    tasks,
+    tasks: plate,
     allTasks: tasks,
     habits,
     goals,
@@ -174,8 +186,11 @@ function shellFromCore(
     calendarFeeds: core.calendarFeeds,
     lifeView,
     timezone,
+    sharedMark: core.sharedMark,
+    // Counted over every note, whatever side of life is showing: the switch that shares them says how many go.
+    noteCounts: notesPerProject(core.allNotes, core.tags),
     counts: {
-      openTasks: openTaskCount(tasks),
+      openTasks: openTaskCount(plate),
       notes: notes.filter((n) => !n.hidden).length,
       habits: habits.length,
       goals: goals.length,
@@ -236,6 +251,7 @@ const loadAppDataForView = cache(async (lifeView: LifeView) => {
   const carryover = filterByLifeView(
     core.allTasks.filter(
       (t) =>
+        isOnMyPlate(t) &&
         t.status !== "done" &&
         (t.due ?? "") !== "" &&
         (t.due ?? "").slice(0, 10) < td,

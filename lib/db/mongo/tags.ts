@@ -1,4 +1,5 @@
 import { getDb } from "@/lib/mongodb";
+import { changesTo } from "@/lib/db/checked";
 import {
   blindIndexFor,
   decryptAllFor,
@@ -25,6 +26,8 @@ async function col() {
   const db = await getDb();
   return db.collection<StoredTag>("tags");
 }
+
+const changes = changesTo<TagDoc>(tagSchema);
 
 /**
  * Find a tag by name, tolerating rows written before encryption.
@@ -145,7 +148,11 @@ export async function updateTag(
   }
   // A rename has to move the blind index with it, or the row keeps answering
   // to its old name and stops answering to its new one.
-  const $set: Record<string, unknown> = await encryptFor("tags", userId, patch);
+  const $set: Record<string, unknown> = await encryptFor(
+    "tags",
+    userId,
+    changes(patch),
+  );
   if (patch.name) $set.nameKey = await blindIndexFor(userId, patch.name);
 
   const doc = await c.findOneAndUpdate(

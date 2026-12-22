@@ -6,8 +6,14 @@ import type { ActionResult } from "@/lib/types";
 import { requireUserId } from "@/lib/auth/session";
 import { userToday } from "@/lib/timezone-server";
 import { entityId, noteBody, refusal, title } from "@/lib/validation";
-import { insertNote, updateNote, deleteNote, getNote } from "@/lib/db/notes";
-import { insertTask } from "@/lib/db/tasks";
+import { getNote } from "@/lib/db/notes";
+import {
+  deleteNote,
+  insertNote,
+  insertTask,
+  listProjects,
+  updateNote,
+} from "@/lib/sharing/access";
 import { listTags, ensureLifeTags } from "@/lib/db/tags";
 import { deriveLifeAreaFromTags, withLifeTags } from "@/lib/life-area-sync";
 import { noteColorPick } from "@/lib/note-color";
@@ -49,10 +55,11 @@ export async function updateNoteAction(
   if (!parsed.success) return { ok: false, error: refusal(parsed.error) };
   const userId = await requireUserId();
   const { today: td } = await userToday();
-  await updateNote(userId, parsed.data.id, {
+  const saved = await updateNote(userId, parsed.data.id, {
     [parsed.data.field]: parsed.data.value,
     updatedAt: td,
   });
+  if (!saved) return { ok: false, error: "Not found" };
   revalidatePath("/", "layout");
   return { ok: true };
 }
@@ -140,19 +147,27 @@ export async function convertNoteToTask(id: string): Promise<ActionResult> {
   const note = await getNote(userId, parsed.data);
   if (!note) return { ok: false, error: "Not found" };
   const { today: td } = await userToday();
-  const tags = await listTags(userId);
+  const [tags, projects] = await Promise.all([
+    listTags(userId),
+    listProjects(userId),
+  ]);
+  // A project other people are in takes only what is put there on purpose, so its tag stays off the task.
+  const shared = new Set(projects.filter((p) => p.sharing).map((p) => p.id));
+  const tagIds = note.tagIds.filter(
+    (id) => !shared.has(tags.find((t) => t.id === id)?.projectId ?? ""),
+  );
   await insertTask({
     userId,
     title: note.title,
     // The note's content carries over as the task's description.
     description: note.body,
-    tagIds: note.tagIds,
+    tagIds,
     priority: "med",
     status: "todo",
     due: td,
     projectId: null,
     goalId: null,
-    lifeArea: deriveLifeAreaFromTags(note.tagIds, tags),
+    lifeArea: deriveLifeAreaFromTags(tagIds, tags),
     order: -Date.now(),
     createdAt: td,
     completedAt: null,

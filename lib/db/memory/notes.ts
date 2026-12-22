@@ -1,11 +1,26 @@
 import { getStore, newId } from "@/lib/store/memory";
 import { toDto, type Note, noteSchema } from "@/lib/schemas";
 import type { NoteDoc } from "@/lib/schemas";
+import { changesTo } from "@/lib/db/checked";
+
+const changes = changesTo<NoteDoc>(noteSchema);
 
 export async function listNotes(userId: string): Promise<Note[]> {
   const store = getStore();
   return store.notes
     .filter((n) => n.userId === userId)
+    .map((n) => toDto(noteSchema.parse(n)));
+}
+
+/** Mirrors the mongo layer: the notes wearing one tag, hidden ones left out. */
+export async function listNotesWithTag(
+  userId: string,
+  tagId: string,
+): Promise<Note[]> {
+  return getStore()
+    .notes.filter(
+      (n) => n.userId === userId && n.tagIds.includes(tagId) && !n.hidden,
+    )
     .map((n) => toDto(noteSchema.parse(n)));
 }
 
@@ -35,7 +50,7 @@ export async function updateNote(
   const store = getStore();
   const idx = store.notes.findIndex((n) => n._id === id && n.userId === userId);
   if (idx < 0) return null;
-  store.notes[idx] = { ...store.notes[idx], ...patch };
+  store.notes[idx] = { ...store.notes[idx], ...changes(patch) };
   return toDto(noteSchema.parse(store.notes[idx]));
 }
 

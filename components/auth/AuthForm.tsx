@@ -1,6 +1,6 @@
 "use client";
 
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import Link from "next/link";
 import { signIn, signUp } from "@/lib/auth/client";
 import { cn } from "@/lib/utils";
@@ -10,11 +10,18 @@ type Mode = "login" | "register";
 export function AuthForm({
   mode,
   redirectTo = "/",
+  next = null,
 }: {
   mode: Mode;
   /** Where to land after success — /checkout/start for the hosted plan. */
   redirectTo?: string;
+  /** The page somebody was on their way to (nextPath): an invite they opened before signing in. */
+  next?: string | null;
 }) {
+  // The invite itself is the "#" part of the address, which only the browser knows.
+  const [hash, setHash] = useState("");
+  useEffect(() => setHash(window.location.hash), []);
+  const back = next ? `?next=${next}${hash}` : "";
   const [name, setName] = useState("");
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
@@ -41,7 +48,7 @@ export function AuthForm({
         return;
       }
       // Full navigation so the server sees the fresh session everywhere.
-      window.location.href = redirectTo;
+      window.location.href = next ? next + window.location.hash : redirectTo;
     } catch {
       setError("Something went wrong. Try again.");
       setPending(false);
@@ -67,6 +74,13 @@ export function AuthForm({
           <p className="mt-1 font-mono text-[10px] uppercase tracking-widest text-faint">
             {mode === "login" ? "Welcome back" : "Create your account"}
           </p>
+          {next && (
+            <p className="mt-2 text-[12.5px] text-muted">
+              {mode === "login"
+                ? "Sign in, and you go back to the shared project."
+                : "Make your account, and you go back to the shared project."}
+            </p>
+          )}
         </div>
 
         <form
@@ -85,6 +99,11 @@ export function AuthForm({
                 maxLength={64}
                 className="w-full rounded-lg border border-border bg-background/50 px-3 py-2 text-sm outline-none focus:border-faint"
               />
+              {next && (
+                <span className="mt-1 block font-mono text-[10px] text-faint">
+                  The people in the project will see it
+                </span>
+              )}
             </label>
           )}
           <label className="mb-3 block">
@@ -151,7 +170,7 @@ export function AuthForm({
             <>
               No account?{" "}
               <Link
-                href="/register"
+                href={`/register${back}`}
                 className="font-semibold text-ink underline underline-offset-2"
               >
                 Create one
@@ -161,7 +180,7 @@ export function AuthForm({
             <>
               Already have an account?{" "}
               <Link
-                href="/login"
+                href={`/login${back}`}
                 className="font-semibold text-ink underline underline-offset-2"
               >
                 Sign in

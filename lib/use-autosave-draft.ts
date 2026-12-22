@@ -1,6 +1,12 @@
 "use client";
 
-import { useCallback, useEffect, useRef, useState } from "react";
+import {
+  useCallback,
+  useEffect,
+  useLayoutEffect,
+  useRef,
+  useState,
+} from "react";
 import {
   committedRequired,
   draftFrom,
@@ -13,12 +19,29 @@ import {
   typed,
   type DraftState,
 } from "@/lib/draft-state";
+import { caretAfter } from "@/lib/merge-text";
 import { trySave } from "@/lib/try-save";
 
 type Save = (
   entityKey: string,
   value: string,
+  /** What the words were written over, for a text other people write in too. */
+  over: string[],
 ) => void | Promise<{ ok: boolean; error?: string } | void>;
+
+/** The caret of the box showing this text, when it is the one being written in. */
+function caretIn(text: string) {
+  const el = document.activeElement;
+  if (
+    !(el instanceof HTMLTextAreaElement || el instanceof HTMLInputElement) ||
+    el.value !== text ||
+    el.selectionStart === null ||
+    el.selectionEnd === null
+  ) {
+    return null;
+  }
+  return { el, start: el.selectionStart, end: el.selectionEnd };
+}
 
 /**
  * A text field that saves only what you typed, and never loses it.
@@ -59,10 +82,29 @@ export function useAutosaveDraft(
   const saveRef = useRef(save);
   saveRef.current = save;
 
+  // A new text put in the box by React sends the caret to its end, so it is put back beside the words it was beside.
+  const caretRef = useRef<ReturnType<typeof caretIn>>(null);
   const apply = useCallback((next: DraftState) => {
+    const before = stateRef.current.shown;
+    // Typing is already in the box here, so this finds one only when the text changes under the caret.
+    const caret = next.shown === before ? null : caretIn(before);
+    if (caret) {
+      caretRef.current = {
+        el: caret.el,
+        start: caretAfter(before, next.shown, caret.start),
+        end: caretAfter(before, next.shown, caret.end),
+      };
+    }
     stateRef.current = next;
     setShown(next.shown);
   }, []);
+  useLayoutEffect(() => {
+    const caret = caretRef.current;
+    caretRef.current = null;
+    if (caret && caret.el.value === shown) {
+      caret.el.setSelectionRange(caret.start, caret.end);
+    }
+  }, [shown]);
 
   const sendNow = useCallback(() => {
     if (required && !stateRef.current.shown.trim()) return;
@@ -71,7 +113,7 @@ export function useAutosaveDraft(
     stateRef.current = out.state;
     const key = keyRef.current;
     void trySave(
-      () => saveRef.current(key, out.value),
+      () => saveRef.current(key, out.value, out.over),
       (why) => {
         if (keyRef.current !== key) return;
         const failed = required && why === "refused" ? nameRefused : sendFailed;
