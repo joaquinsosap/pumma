@@ -91,17 +91,17 @@ const TYPE_META: Record<
   task: {
     label: "#task",
     color: "oklch(0.64 0.18 25)",
-    text: "oklch(0.5 0.18 25)",
+    text: "var(--task-ink)",
   },
   habit: {
     label: "#habit",
     color: "oklch(0.6 0.13 155)",
-    text: "oklch(0.44 0.13 155)",
+    text: "var(--habit-ink)",
   },
   goal: {
     label: "#goal",
     color: "oklch(0.58 0.17 300)",
-    text: "oklch(0.46 0.17 300)",
+    text: "var(--goal-ink)",
   },
   note: { label: "#note", color: "var(--faint)", text: "var(--muted)" },
 };
@@ -128,13 +128,13 @@ const LIFE_META: Record<
     label: "Work",
     border: "oklch(0.58 0.14 245)",
     bg: "oklch(0.58 0.14 245 / 0.14)",
-    text: "oklch(0.44 0.14 245)",
+    text: "var(--project-ink)",
   },
   personal: {
     label: "Personal",
     border: "oklch(0.58 0.17 300)",
     bg: "oklch(0.58 0.17 300 / 0.14)",
-    text: "oklch(0.46 0.17 300)",
+    text: "var(--goal-ink)",
   },
   both: null,
 };

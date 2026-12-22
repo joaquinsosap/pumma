@@ -51,6 +51,13 @@
   --prio-med-ink: oklch(0.55 0.12 92);
   --prio-low-ink: oklch(0.54 0.13 245);
 
+  /* A picked chip of the top bar: the name on its own tint. As above, deeper
+     than the hue on a light ground and lighter on a dark one. */
+  --task-ink: oklch(0.5 0.18 25);
+  --habit-ink: oklch(0.44 0.13 155);
+  --goal-ink: oklch(0.46 0.17 300);
+  --project-ink: oklch(0.44 0.14 245);
+
   /* Minecraft's §b §6 §d and the shadow the game draws under each; the Tab hint's scramble only, every theme. */
   --mc-aqua: #55ffff;
   --mc-aqua-shadow: #153f3f;
@@ -68,6 +75,10 @@
   --prio-high-ink: oklch(0.74 0.18 25);
   --prio-med-ink: oklch(0.84 0.14 92);
   --prio-low-ink: oklch(0.76 0.12 245);
+  --task-ink: oklch(0.79 0.12 25);
+  --habit-ink: oklch(0.77 0.13 155);
+  --goal-ink: oklch(0.78 0.13 300);
+  --project-ink: oklch(0.72 0.14 245);
   --jira: #4c9aff;
 
   --bg: #161519;

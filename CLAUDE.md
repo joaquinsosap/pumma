@@ -139,7 +139,9 @@ handed back to the user to check.
   `color.replace(")", " / 0.12)")`. Each look moves their lightness so they
   read on its grounds, hue and strength kept; a raw one is dim on Graphite.
   Section colours (`var(--tasks)` and the like), the capture types and the
-  life calendar's moods are PUMMA's own and stay raw.
+  life calendar's moods are PUMMA's own and stay raw. A word written on the
+  tint of one takes its ink (`--task-ink` and its kind): a fixed dark shade
+  reads on the light looks only.
 - **The CSS build gives a missing hue a hue.** Tailwind's optimiser rewrites
   `oklch(0.3 0.14 none)` in the stylesheet, a custom property included, into
   a colour with hue 0. `paint()` needs that hue to be missing, so a look

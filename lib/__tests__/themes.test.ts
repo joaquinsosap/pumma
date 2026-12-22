@@ -74,14 +74,17 @@ function painted(color: Rgb, keep: number, [toL, toC]: [number, number]): Rgb {
 }
 
 const CSS = readFileSync(join(process.cwd(), "app/globals.css"), "utf8");
-/** A look's own block of tokens in the stylesheet. */
-function tokens(id: string): Record<string, string> {
-  const block = CSS.match(new RegExp(`:root\\[data-palette="${id}"\\] \\{([^}]*)\\}`));
-  if (!block) throw new Error(`no block for the look "${id}" in globals.css`);
+/** The tokens a selector's own block names in the stylesheet. */
+function declared(selector: string): Record<string, string> {
+  const from = CSS.indexOf(`\n${selector} {`);
+  if (from < 0) throw new Error(`no block for ${selector} in globals.css`);
+  const block = CSS.slice(from, CSS.indexOf("}", from));
   return Object.fromEntries(
-    [...block[1].matchAll(/(--[\w-]+):\s*([^;]+);/g)].map((m) => [m[1], m[2].trim()]),
+    [...block.matchAll(/(--[\w-]+):\s*([^;]+);/g)].map((m) => [m[1], m[2].trim()]),
   );
 }
+/** A look's own block. */
+const tokens = (id: string) => declared(`:root[data-palette="${id}"]`);
 
 const PICKABLE = [
   ...TAG_PALETTE,
@@ -90,6 +93,14 @@ const PICKABLE = [
   OWN_MEETING_COLOR,
 ];
 const MATTE = LOOKS.filter((l) => l.finish === "matte");
+
+/** The tinted chips of the top bar: the ink of the name, the colour under it, and how much of that colour. */
+const BAR_CHIPS: [string, string, number][] = [
+  ["--task-ink", "oklch(0.64 0.18 25)", 0.28],
+  ["--habit-ink", "oklch(0.6 0.13 155)", 0.28],
+  ["--goal-ink", "oklch(0.58 0.17 300)", 0.28],
+  ["--project-ink", "oklch(0.58 0.14 245)", 0.14],
+];
 
 describe("the looks", () => {
   it("keeps the red tour exit legible on each matte button face", () => {
@@ -136,6 +147,19 @@ describe("the looks", () => {
       expect([look.id, "accent", on("--primary") >= 4.5]).toEqual([look.id, "accent", true]);
       const button = contrast(rgb(t["--on-primary"]), rgb(t["--btn"]));
       expect([look.id, "button", button >= 4.5]).toEqual([look.id, "button", true]);
+    }
+  });
+
+  it("keeps the name on a tinted chip of the top bar readable", () => {
+    const inks = { light: declared(":root"), dark: declared('[data-theme="dark"]') };
+    for (const look of LOOKS) {
+      const card = rgb(look.card);
+      for (const [ink, tint, part] of BAR_CHIPS) {
+        const fill = rgb(tint).map((v, i) => part * v + (1 - part) * card[i]) as Rgb;
+        const reads = contrast(rgb(inks[look.mode][ink]), fill);
+        const enough = reads >= (look.mode === "dark" ? 4.5 : 4);
+        expect([look.id, ink, enough]).toEqual([look.id, ink, true]);
+      }
     }
   });
 
