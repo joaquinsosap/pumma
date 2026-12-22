@@ -86,6 +86,10 @@ handed back to the user to check.
   `findItemsFrom` (both quick find passes), the assistant's snapshot and
   `resolveScopeFor`, and the sidebar count skip it; the notes list shows it
   only while its count is clicked open. A new reader of notes skips it too.
+- **A layout returns one shape.** `app/(app)/layout.tsx` skips its placeholder
+  when the read is fast. Returned bare in one draw and inside a `Suspense` in
+  the next, React builds the whole app again and drops half-typed text.
+  `ShellFrame` keeps the shape of the first draw.
 - **An optimistic list takes a change, not a copy.**
   `useOptimistic(list, (list, change) => change(list))`, as in `TaskList`, so
   a tick survives the list under it moving. That list is a new array on every

@@ -5,6 +5,7 @@ import { SpaceShortcuts } from "@/components/shell/SpaceShortcuts";
 import { TimeZoneProvider } from "@/components/shell/TimeZoneProvider";
 import { TimezoneSync } from "@/components/shell/TimezoneSync";
 import { SaveCatchUp } from "@/components/shell/SaveCatchUp";
+import { ShellFrame } from "@/components/shell/ShellFrame";
 import { RemovalProvider } from "@/components/shell/RemovalProvider";
 import { AssistantProvider } from "@/components/assistant/AssistantProvider";
 import { TaskTimerProvider } from "@/components/tasks/TaskTimerProvider";
@@ -29,7 +30,6 @@ import { jiraStatusMap } from "@/lib/jira/connection-server";
 import { requireAccess } from "@/lib/auth/session";
 import { Bar, Panel } from "@/components/shell/skeleton";
 import { PagePlaceholder } from "@/components/shell/PagePlaceholder";
-import { Suspense } from "react";
 import type { Note, Task, ShellNote, ShellTask } from "@/lib/schemas";
 
 export const dynamic = "force-dynamic";
@@ -224,7 +224,11 @@ export default async function AppLayout({ children }: { children: React.ReactNod
         timer = setTimeout(() => resolve(null), 80);
       }),
     ]);
-    return ready ?? <Suspense fallback={<ShellFallback />}>{shell}</Suspense>;
+    return (
+      <ShellFrame waiting={!ready} placeholder={<ShellFallback />}>
+        {ready ?? shell}
+      </ShellFrame>
+    );
   } finally {
     clearTimeout(timer);
   }
