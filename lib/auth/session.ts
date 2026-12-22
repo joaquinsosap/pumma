@@ -36,6 +36,22 @@ export const getSessionUser = cache(
   },
 );
 
+/** Who is signed in, asked of the database and never of the cookie, which can be a minute old: a session that was just ended is over here. */
+export async function getSessionUserNow(): Promise<{
+  id: string;
+  email: string | null;
+} | null> {
+  if (!AUTH_ACTIVE()) return getSessionUser();
+  const { getAuth } = await import("@/lib/auth");
+  const session = await getAuth().api.getSession({
+    headers: await headers(),
+    query: { disableCookieCache: true },
+  });
+  return session
+    ? { id: session.user.id, email: session.user.email ?? null }
+    : null;
+}
+
 /** Access level, deduped per request (layout + page + actions share one read). */
 const cachedAccessLevel = cache(
   async (userId: string): Promise<AccessLevel> => getAccessLevel(userId),

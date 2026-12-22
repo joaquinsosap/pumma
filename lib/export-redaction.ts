@@ -37,11 +37,13 @@ export const NEVER_EXPORT = [
 /**
  * Fields kept out of one collection only. A calendar feed's address reads the
  * whole calendar to anyone holding it. A task somebody added to a shared
- * project holds that person's account id, which is theirs and no use in a file.
+ * project holds that person's account id, which is theirs and no use in a file,
+ * and so does the mark on an account somebody was given.
  */
 export const NEVER_EXPORT_IN: Partial<Record<string, readonly string[]>> = {
   calendarFeeds: ["url"],
   tasks: ["addedBy"],
+  users: ["given"],
 };
 
 /** A copy of `rows` with every never-export field removed, for the collection they came from. */

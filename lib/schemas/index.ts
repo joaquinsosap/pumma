@@ -2,6 +2,16 @@ import { z } from "zod";
 import { LIFE_SPAN_DEFAULT } from "@/lib/life-constants";
 import { LOOK_IDS } from "@/lib/themes";
 
+/** An account its owner gave somebody, with no subscription behind it. An ended one keeps everything, so it can be given back. */
+export const givenSchema = z.object({
+  at: z.string(),
+  /** The account of whoever gave it. */
+  by: z.string(),
+  /** When its person first got in. Null until then: nobody can sign in to it. */
+  openedAt: z.string().nullable().default(null),
+  endedAt: z.string().nullable().default(null),
+});
+
 export const userSchema = z.object({
   _id: z.string(),
   name: z.string(),
@@ -11,6 +21,18 @@ export const userSchema = z.object({
   // with sample data, and cleaned up after demoExpiresAt.
   isDemo: z.boolean().optional(),
   demoExpiresAt: z.string().optional(),
+  given: givenSchema.optional(),
+});
+
+/** The way into an account somebody was given. One per address, and a new one takes the place of the one before. Only the link's fingerprint is kept. */
+export const accountLinkSchema = z.object({
+  /** Made from the address, so it can't be claimed twice. */
+  _id: z.string(),
+  /** The account it opens. */
+  userId: z.string(),
+  tokenHash: z.string(),
+  createdAt: z.string(),
+  expiresAt: z.string(),
 });
 
 // One row per user, written by the hosted billing service; the app only READS
@@ -654,6 +676,8 @@ export type CalendarFeed = Omit<CalendarFeedDoc, "_id"> & { id: string };
 export type ExternalEvent = Omit<ExternalEventDoc, "_id"> & { id: string };
 
 export type UserDoc = z.infer<typeof userSchema>;
+export type Given = z.infer<typeof givenSchema>;
+export type AccountLinkDoc = z.infer<typeof accountLinkSchema>;
 export type SettingsDoc = z.infer<typeof settingsSchema>;
 export type TagDoc = z.infer<typeof tagSchema>;
 export type Subtask = z.infer<typeof subtaskSchema>;

@@ -80,9 +80,11 @@ import { JiraStatusMap } from "@/components/settings/JiraStatusMap";
 import type { JiraStatusMap as StatusMap } from "@/lib/jira/status-map";
 import type { McpAuditRow } from "@/lib/mcp/audit-types";
 import type { ConnectedClient } from "@/lib/mcp/connections";
+import { GivenAccounts } from "@/components/settings/GivenAccounts";
 import { NotificationSettings } from "@/components/settings/NotificationSettings";
 import { InstallCard } from "@/components/pwa/InstallCard";
 import { DEFAULT_NOTIFICATION_SETTINGS } from "@/lib/notifications";
+import type { GivenAccount } from "@/lib/given/rules";
 import { cn } from "@/lib/utils";
 import { trySave } from "@/lib/try-save";
 import { removalKey, useRemoval } from "@/components/shell/RemovalProvider";
@@ -100,6 +102,8 @@ type Props = {
   authEnabled: boolean;
   // Hosted deployments with an active subscription show the billing card.
   showSubscription?: boolean;
+  /** The accounts this owner gave. Null for everybody else, which hides the part. */
+  given?: GivenAccount[] | null;
   /** Set when a live subscription has to be cancelled before deleting. */
   deletionBlock?: DeleteAccountBlock | null;
   /** Null once the day-one examples are gone, which hides the offer. */
@@ -190,6 +194,7 @@ export function SettingsView({
   userEmail,
   authEnabled,
   showSubscription = false,
+  given = null,
   deletionBlock = null,
   starter = null,
   tags,
@@ -204,6 +209,7 @@ export function SettingsView({
 }: Props) {
   const router = useRouter();
   const [, startTransition] = useTransition();
+  const groups = given ? OWNER_GROUPS : SETTINGS_GROUPS;
 
   // Defaults filled in here so the panel always has a complete object to send
   // back: a settings row written before MCP existed has no `mcp` key at all.
@@ -392,7 +398,7 @@ export function SettingsView({
             <option value="" disabled>
               Jump to…
             </option>
-            {SETTINGS_GROUPS.map(({ id, label }) => (
+            {groups.map(({ id, label }) => (
               <option key={id} value={id}>
                 {label}
               </option>
@@ -422,7 +428,7 @@ export function SettingsView({
               from anywhere in the thing it indexes. Hidden below lg,
               where the page is one column and short enough to scroll. */}
           <SettingsNav
-            groups={SETTINGS_GROUPS}
+            groups={groups}
             scrollerRef={scrollerRef}
             className="sticky top-2 hidden self-start lg:block"
           />
@@ -508,6 +514,17 @@ export function SettingsView({
 
             </div>
             </SettingsGroupBlock>
+
+            {given && (
+              <SettingsGroupBlock id="people" label="People">
+                <SettingsSection
+                  title="Accounts you give"
+                  description="The whole app, with no subscription. You send the link, they pick their own password."
+                >
+                  <GivenAccounts accounts={given} />
+                </SettingsSection>
+              </SettingsGroupBlock>
+            )}
 
             <SettingsGroupBlock id="appearance" label="Appearance">
             <SettingsSection
@@ -1160,6 +1177,13 @@ const SETTINGS_GROUPS: SettingsGroup[] = [
   { id: "connections", label: "Connections", short: "Connections" },
   { id: "tags", label: "Tags", short: "Tags" },
   { id: "data", label: "Data", short: "Data" },
+];
+
+/** The same, with the part only an owner has. */
+const OWNER_GROUPS: SettingsGroup[] = [
+  SETTINGS_GROUPS[0],
+  { id: "people", label: "People", short: "People" },
+  ...SETTINGS_GROUPS.slice(1),
 ];
 
 /** Mon-first weekday toggles for the auto-switch schedule (values = JS getDay). */

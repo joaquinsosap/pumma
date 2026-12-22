@@ -1,7 +1,6 @@
 "use client";
 
 import { useEffect, useState, useTransition } from "react";
-import { toast } from "sonner";
 import { ChoiceRow } from "@/components/ui/choice-row";
 import {
   Dialog,
@@ -9,6 +8,7 @@ import {
   DialogHeader,
   DialogTitle,
 } from "@/components/ui/dialog";
+import { LinkToCopy } from "@/components/ui/link-to-copy";
 import { makeInviteAction } from "@/lib/actions/sharing";
 import { formatDay, iso } from "@/lib/date";
 import type { Project } from "@/lib/schemas";
@@ -48,14 +48,12 @@ export function ShareProjectDialog({
   const [link, setLink] = useState<{ url: string; expiresAt: string } | null>(
     null,
   );
-  const [copied, setCopied] = useState(false);
   const [pending, startTransition] = useTransition();
 
   // A link is for one person, so the next time it opens it starts over.
   useEffect(() => {
     if (!open) return;
     setLink(null);
-    setCopied(false);
     setRole("editor");
   }, [open]);
 
@@ -70,16 +68,6 @@ export function ShareProjectDialog({
         expiresAt: res.data.expiresAt,
       });
     });
-
-  const copy = async () => {
-    if (!link) return;
-    try {
-      await navigator.clipboard.writeText(link.url);
-      setCopied(true);
-    } catch {
-      toast("Your browser did not let PUMMA copy. Select the link and copy it.");
-    }
-  };
 
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
@@ -99,24 +87,11 @@ export function ShareProjectDialog({
           </DialogHeader>
         </div>
         {link ? (
-          <div className="px-5 py-4">
-            <input
-              readOnly
-              autoFocus
-              aria-label="Invite link"
-              value={link.url}
-              onFocus={(e) => e.currentTarget.select()}
-              className="w-full rounded-lg border border-border bg-surface2 px-2.5 py-2 font-mono text-[11px] text-ink outline-none focus:border-faint"
-            />
-            <p className="m-0 mb-3 mt-2 text-[11.5px] leading-relaxed text-faint">
-              Works once, for one person, until{" "}
-              {formatDay(iso(new Date(link.expiresAt)))}. Send it to them
-              yourself. It is not shown again, so copy it now.
-            </p>
-            <button type="button" onClick={() => void copy()} className={mainButton}>
-              {copied ? "Copied" : "Copy link"}
-            </button>
-          </div>
+          <LinkToCopy url={link.url} label="Invite link">
+            Works once, for one person, until{" "}
+            {formatDay(iso(new Date(link.expiresAt)))}. Send it to them
+            yourself. It is not shown again, so copy it now.
+          </LinkToCopy>
         ) : (
           <div className="px-5 py-4">
             <p className={heading}>They will see</p>

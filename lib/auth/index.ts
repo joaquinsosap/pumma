@@ -2,7 +2,7 @@
 // Only active when DATA_SOURCE=mongodb — the memory demo bypasses auth entirely
 // (see lib/auth/session.ts).
 import "server-only";
-import { betterAuth } from "better-auth";
+import { APIError, betterAuth } from "better-auth";
 import { mongodbAdapter } from "better-auth/adapters/mongodb";
 import { nextCookies } from "better-auth/next-js";
 import { jwt } from "better-auth/plugins";
@@ -11,6 +11,8 @@ import { cimd } from "@better-auth/cimd";
 import { fetchClientMetadataResource } from "@/lib/mcp/cimd-fetch";
 import { MongoClient } from "mongodb";
 import { bootstrapNewUser } from "@/lib/auth/bootstrap";
+import { PASSWORD_MAX, PASSWORD_MIN } from "@/lib/auth/password";
+import { ownerAddressTaken } from "@/lib/billing/access";
 import { mcpResourceUrl, MCP_SCOPES } from "@/lib/mcp/config";
 
 function buildAuth() {
@@ -32,7 +34,8 @@ function buildAuth() {
     baseURL: process.env.BETTER_AUTH_URL ?? "http://localhost:3000",
     emailAndPassword: {
       enabled: true,
-      minPasswordLength: 10,
+      minPasswordLength: PASSWORD_MIN,
+      maxPasswordLength: PASSWORD_MAX,
     },
     session: {
       cookieCache: { enabled: true, maxAge: 60 }, // cut a DB hit per request
@@ -57,6 +60,22 @@ function buildAuth() {
     databaseHooks: {
       user: {
         create: {
+          before: async (user, ctx) => {
+            if (ctx?.path !== "/sign-up/email") return;
+            const { internalAdapter } = ctx.context;
+            const taken = await ownerAddressTaken(
+              user.email,
+              async (email) =>
+                (await internalAdapter.findUserByEmail(email)) !== null,
+            );
+            // Word for word what any address in use gets, so it does not say this one is an owner's.
+            if (taken) {
+              throw new APIError("UNPROCESSABLE_ENTITY", {
+                message: "User already exists. Use another email.",
+                code: "USER_ALREADY_EXISTS_USE_ANOTHER_EMAIL",
+              });
+            }
+          },
           after: async (user) => {
             // First-login bootstrap: app user doc, settings, default tag.
             await bootstrapNewUser({

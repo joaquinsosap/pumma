@@ -7,7 +7,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 vi.mock("@/lib/db/users", () => ({ getUser: vi.fn() }));
 vi.mock("@/lib/db/subscriptions", () => ({ getSubscriptionByUserId: vi.fn() }));
 
-import { getAccessLevel } from "@/lib/billing/access";
+import { getAccessLevel, ownerAddressTaken } from "@/lib/billing/access";
 import { getUser } from "@/lib/db/users";
 import { getSubscriptionByUserId } from "@/lib/db/subscriptions";
 
@@ -21,6 +21,7 @@ const sub = (status: string) =>
 
 const FUTURE = new Date(Date.now() + 3_600_000).toISOString();
 const PAST = new Date(Date.now() - 3_600_000).toISOString();
+const given = { at: PAST, by: "owner", openedAt: PAST, endedAt: null };
 
 beforeEach(() => {
   process.env.BILLING_ENABLED = "1";
@@ -76,5 +77,63 @@ describe("getAccessLevel", () => {
   it("answers none for an account with nothing at all", async () => {
     mockUser.mockResolvedValue(null);
     expect(await getAccessLevel("u1")).toBe("none");
+  });
+
+  it("lets an account somebody was given in until it is ended", async () => {
+    mockUser.mockResolvedValue(user({ given }));
+    expect(await getAccessLevel("u1")).toBe("given");
+    mockUser.mockResolvedValue(user({ given: { ...given, endedAt: PAST } }));
+    expect(await getAccessLevel("u1")).toBe("none");
+  });
+
+  it("goes by the plan of somebody who pays, given or ended", async () => {
+    mockSub.mockResolvedValue(sub("active"));
+    for (const endedAt of [null, PAST]) {
+      mockUser.mockResolvedValue(user({ given: { ...given, endedAt } }));
+      expect(await getAccessLevel("u1")).toBe("subscribed");
+    }
+  });
+
+  it("falls back to what was given when a plan ends", async () => {
+    mockSub.mockResolvedValue(sub("canceled"));
+    mockUser.mockResolvedValue(user({ given }));
+    expect(await getAccessLevel("u1")).toBe("given");
+  });
+
+  it("never lets a demo stay past its time", async () => {
+    mockUser.mockResolvedValue(
+      user({ given, isDemo: true, demoExpiresAt: PAST }),
+    );
+    expect(await getAccessLevel("u1")).toBe("none");
+  });
+});
+
+// Nobody checks that an address is yours, so signing up with one from the owner list would make a stranger the owner.
+describe("ownerAddressTaken", () => {
+  const having = (...accounts: string[]) =>
+    vi.fn(async (email: string) => accounts.includes(email));
+
+  it("refuses an owner's address once an owner is in", async () => {
+    const has = having("owner@example.com");
+    expect(await ownerAddressTaken("second@example.com", has)).toBe(true);
+    expect(await ownerAddressTaken(" SECOND@example.com ", has)).toBe(true);
+    expect(await ownerAddressTaken("owner@example.com", has)).toBe(true);
+  });
+
+  it("lets the first owner sign up", async () => {
+    expect(await ownerAddressTaken("owner@example.com", having())).toBe(false);
+  });
+
+  it("has nothing to say about any other address", async () => {
+    const has = having("owner@example.com");
+    expect(await ownerAddressTaken("ana@example.com", has)).toBe(false);
+    expect(has).not.toHaveBeenCalled();
+  });
+
+  it("has nothing to say where billing is off", async () => {
+    process.env.BILLING_ENABLED = "0";
+    const has = having("owner@example.com");
+    expect(await ownerAddressTaken("second@example.com", has)).toBe(false);
+    expect(has).not.toHaveBeenCalled();
   });
 });

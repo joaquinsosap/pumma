@@ -3,6 +3,7 @@
 import { useState, useTransition } from "react";
 import { X } from "@/components/icons";
 import { ShareProjectDialog } from "@/components/projects/ShareProjectDialog";
+import { useTimezone } from "@/components/shell/TimeZoneProvider";
 import { useConfirm } from "@/components/ui/confirm-dialog";
 import { Switch } from "@/components/ui/switch";
 import {
@@ -18,14 +19,12 @@ import { useSyncedDraft } from "@/lib/use-synced-draft";
 
 export const sectionHeading =
   "mb-2 font-mono text-[10px] font-semibold uppercase tracking-widest text-faint2";
+export const smallButton =
+  "shrink-0 rounded-[7px] border border-border bg-surface px-2 py-1 text-[11.5px] font-semibold text-ink disabled:opacity-50";
 const plainButton =
   "flex w-full items-center justify-center rounded-lg border border-border bg-surface px-3 py-2 text-[12.5px] font-semibold text-ink disabled:opacity-50";
 
 type Person = ProjectSharing["people"][number];
-
-/** "until Mon, Dec 29" the way the reader's own clock has it. */
-export const linkEnds = (expiresAt: string) =>
-  formatDay(iso(new Date(expiresAt)));
 
 function initials(name: string): string {
   const words = name.split(" ").filter(Boolean);
@@ -36,12 +35,24 @@ function initials(name: string): string {
   return letters.join("").toUpperCase();
 }
 
+/** Somebody's letters in a circle. */
+export function PersonFace({ name, face }: { name: string; face?: string }) {
+  return (
+    <span
+      aria-hidden
+      className="grid size-[26px] shrink-0 place-items-center rounded-full border border-border bg-surface2 font-mono text-[10px] font-bold text-muted"
+    >
+      {face ?? initials(name)}
+    </span>
+  );
+}
+
 /** One line of the list: who, what about them, and what can be done. */
 export function PersonRow({
   name,
   you = false,
   about,
-  face = initials(name),
+  face,
   children,
 }: {
   name: string;
@@ -53,12 +64,7 @@ export function PersonRow({
 }) {
   return (
     <li className="flex items-center gap-2.5 border-b border-border2 py-2 last:border-b-0">
-      <span
-        aria-hidden
-        className="grid size-[26px] shrink-0 place-items-center rounded-full border border-border bg-surface2 font-mono text-[10px] font-bold text-muted"
-      >
-        {face}
-      </span>
+      <PersonFace name={name} face={face} />
       <span className="min-w-0 flex-1">
         <span className="block truncate text-[12.5px] font-semibold leading-tight text-ink">
           {you ? "You" : name}
@@ -203,11 +209,14 @@ function Guest({ person, project }: { person: Person; project: Project }) {
 
 function OpenLink({ link }: { link: ProjectSharing["invites"][number] }) {
   const [pending, startTransition] = useTransition();
+  // In the account's own time zone, so the server and the browser write the same day.
+  const timezone = useTimezone();
+  const ends = formatDay(iso(new Date(link.expiresAt), timezone));
   return (
     <PersonRow
       face="?"
       name="Link not used yet"
-      about={`can ${link.role === "editor" ? "edit" : "view"}, until ${linkEnds(link.expiresAt)}`}
+      about={`can ${link.role === "editor" ? "edit" : "view"}, until ${ends}`}
     >
       <button
         type="button"
@@ -217,7 +226,7 @@ function OpenLink({ link }: { link: ProjectSharing["invites"][number] }) {
             await trySave(() => cancelInviteAction(link.id));
           })
         }
-        className="shrink-0 rounded-[7px] border border-border bg-surface px-2 py-1 text-[11.5px] font-semibold text-ink disabled:opacity-50"
+        className={smallButton}
       >
         Cancel
       </button>

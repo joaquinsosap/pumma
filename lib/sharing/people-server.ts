@@ -1,11 +1,9 @@
 // Letting somebody into a project, and ending it.
 //
 // The link is the invitation: PUMMA sends no mail, so its owner copies it and
-// sends it themselves. It holds 32 random bytes, works once, and only their
-// fingerprint is stored, so a copy of the database opens nothing.
+// sends it themselves. It works once (see lib/link-token.ts).
 import "server-only";
 
-import { createHash, randomBytes } from "node:crypto";
 import { getProject, listProjects, updateProject } from "@/lib/db/projects";
 import {
   deleteInvite,
@@ -28,6 +26,7 @@ import {
 } from "@/lib/db/tags";
 import { listProjectTasks } from "@/lib/db/tasks";
 import { getUser } from "@/lib/db/users";
+import { fingerprint, isLinkToken, newLinkToken } from "@/lib/link-token";
 import type { ProjectInvite, ProjectMember } from "@/lib/schemas";
 import { memberRowId } from "@/lib/sharing/member-id";
 import {
@@ -47,10 +46,6 @@ const no = (error: string) => ({ ok: false as const, error });
 const DEAD_LINK = "This link does not work any more. Ask for a new one.";
 
 const now = () => new Date().toISOString();
-const fingerprint = (token: string) =>
-  createHash("sha256").update(token).digest("hex");
-/** What a token looks like, so nothing else is ever looked up. */
-const TOKEN = /^[A-Za-z0-9_-]{43}$/;
 
 async function isDemo(userId: string): Promise<boolean> {
   return Boolean((await getUser(userId))?.isDemo);
@@ -81,7 +76,7 @@ export async function makeInvite(
   if (links.filter((l) => l.projectId === projectId).length >= MAX_OPEN_LINKS) {
     return no(`${MAX_OPEN_LINKS} links are waiting already. Cancel one first.`);
   }
-  const token = randomBytes(32).toString("base64url");
+  const token = newLinkToken();
   const invite = await insertInvite({
     projectId,
     userId: ownerId,
@@ -104,7 +99,7 @@ export async function cancelInvite(
 
 /** The project behind a link that still works, or null. */
 async function openInvite(token: string) {
-  if (!TOKEN.test(token)) return null;
+  if (!isLinkToken(token)) return null;
   const invite = await findInvite(fingerprint(token), now());
   const project =
     invite && (await getProject(invite.userId, invite.projectId));

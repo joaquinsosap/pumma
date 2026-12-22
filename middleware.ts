@@ -5,8 +5,13 @@ import { nextPath } from "@/lib/auth/next-path";
 // Reachable without a session. Everything else redirects to /login.
 const PUBLIC_PATHS = ["/login", "/register"];
 
-/** Open signed in or not: the page an invite link opens, and what it asks about the link. */
-const OPEN_PATHS = ["/join", "/api/shared/invite"];
+/** Open signed in or not: the pages a link opens, into a project or into an account, and what each asks about its link. */
+const OPEN_PATHS = [
+  "/join",
+  "/api/shared/invite",
+  "/welcome",
+  "/api/account/link",
+];
 
 /**
  * Where anonymous visitors at "/" go. Self-hosted installs leave this unset

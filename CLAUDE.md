@@ -99,6 +99,16 @@ handed back to the user to check.
   shared project those are other people's pages. A patch goes through
   `changesTo` (`lib/db/checked.ts`). `sharing-junk.test.ts` sends junk to each
   action that writes a shared row: a new action goes on its list.
+- **The owner is `getOwner()`, never `getAccessLevel() === "owner"`.** With
+  billing off everybody's level is "owner". `lib/auth/owner.ts` wants billing on
+  and the session's own sign-in email in `OWNER_EMAILS`, and each action in
+  `lib/actions/given.ts` asks `getOwnerNow()` again. No MCP tool and nothing the
+  assistant drafts reaches those actions.
+- **`app/billing/route.ts` answers no page on purpose.** `/billing` is the
+  site's. When a save sends somebody there, Next asks the app for that page
+  first, and the app's own "not found" was drawn over what they had open. The
+  development server hides it. A save that redirects to another address of the
+  site needs the same answer.
 - **No `Suspense` above the app.** `app/(app)/layout.tsx` waits for its read
   and returns one shape. A placeholder on slow reads only made two shapes: a
   save that read faster or slower than the draw before it built the whole app

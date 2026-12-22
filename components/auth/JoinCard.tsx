@@ -1,7 +1,17 @@
 "use client";
 
-import { useCallback, useEffect, useState, useTransition } from "react";
+import { useEffect, useState, useTransition } from "react";
 import Link from "next/link";
+import {
+  cardHeading,
+  cardRefusal,
+  cardText,
+  LinkCard,
+  mainButton,
+  NotRead,
+  otherButton,
+  useLink,
+} from "@/components/auth/link-card";
 import { ChoiceRow } from "@/components/ui/choice-row";
 import { joinProjectAction } from "@/lib/actions/sharing";
 import { formatDay, iso } from "@/lib/date";
@@ -15,6 +25,7 @@ import type { InviteView } from "@/lib/sharing/people-server";
 import { paint } from "@/lib/themes";
 import { tryAsk } from "@/lib/try-save";
 import type { EntityLifeArea, LifeView } from "@/lib/types";
+import { cn } from "@/lib/utils";
 
 type Me = {
   /** As the others will see it. */
@@ -30,31 +41,6 @@ const SIDES = [
   ["both", "Both"],
 ] as const;
 
-const heading =
-  "m-0 mb-2 font-mono text-[10px] font-semibold uppercase tracking-widest text-faint2";
-const mainButton =
-  "block w-full cursor-pointer rounded-lg border-none bg-ink px-4 py-2 text-center text-[13px] font-bold text-background no-underline disabled:cursor-not-allowed disabled:opacity-60";
-const otherButton =
-  "block w-full cursor-pointer rounded-lg border border-border bg-surface px-4 py-2 text-center text-[13px] font-semibold text-ink no-underline";
-
-/** What the link opens, or why there is nothing to show. */
-type Look = InviteView | "asking" | "dead" | "lost";
-
-async function lookAt(token: string): Promise<Look> {
-  if (!token) return "dead";
-  try {
-    const res = await fetch("/api/shared/invite", {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ token }),
-    });
-    if (!res.ok) return "lost";
-    return ((await res.json()) as { invite: InviteView | null }).invite ?? "dead";
-  } catch {
-    return "lost";
-  }
-}
-
 /** The page behind an invite link: what it is, whose it is, and one button. */
 export function JoinCard({
   me,
@@ -64,8 +50,10 @@ export function JoinCard({
   /** The side of life this person is looking at. */
   lifeView?: LifeView;
 }) {
-  const [token, setToken] = useState<string | null>(null);
-  const [look, setLook] = useState<Look>("asking");
+  const { token, look, read } = useLink<InviteView>(
+    "/api/shared/invite",
+    "invite",
+  );
   const [side, setSide] = useState<EntityLifeArea>(lifeAreaForCreate(lifeView));
   const [refused, setRefused] = useState<string | null>(null);
   const [joined, setJoined] = useState<{
@@ -74,22 +62,11 @@ export function JoinCard({
   } | null>(null);
   const [pending, startTransition] = useTransition();
 
-  const read = useCallback(async () => {
-    const asked = window.location.hash.slice(1);
-    setToken(asked);
-    setRefused(null);
-    setLook("asking");
-    const found = await lookAt(asked);
-    // A second link opened in this tab meanwhile has its own answer coming.
-    if (window.location.hash.slice(1) === asked) setLook(found);
-  }, []);
-
+  // Another link opened in this tab is another project: what was said about the last one goes.
   useEffect(() => {
-    void read();
-    const again = () => void read();
-    window.addEventListener("hashchange", again);
-    return () => window.removeEventListener("hashchange", again);
-  }, [read]);
+    setRefused(null);
+    setJoined(null);
+  }, [token]);
 
   const join = () =>
     startTransition(async () => {
@@ -103,117 +80,97 @@ export function JoinCard({
     });
 
   return (
-    <div className="flex min-h-screen items-center justify-center bg-background px-6 py-10 text-ink">
-      <main className="w-full max-w-sm">
-        <div className="rounded-[14px] border-2 border-ink bg-surface p-5 shadow-[3px_3px_0_var(--shadow)]">
-          <p className={heading}>Shared with you</p>
-          {look === "asking" ? (
-            <p className="m-0 text-[13px] text-faint">Reading the link…</p>
-          ) : look === "dead" ? (
-            <DeadLink signedIn={me !== null} />
-          ) : look === "lost" ? (
+    <LinkCard label="Shared with you">
+      {look === "asking" || look === "lost" ? (
+        <NotRead look={look} onAgain={() => void read()} />
+      ) : look === "dead" ? (
+        <DeadLink signedIn={me !== null} />
+      ) : joined ? (
+        <>
+          <Title invite={look} />
+          <p className={cn(cardText, "mt-1")}>
+            You&apos;re in.{" "}
+            {look.role === "editor" ? (
+              <>
+                Type <Hash name={joined.tagName} /> on a task and it goes
+                in this project. You can rename that tag, only you see its
+                name.
+              </>
+            ) : (
+              <>It sits with your own projects.</>
+            )}
+          </p>
+          {/* A full load, so the rail and the tags are the new ones, on a side of life that shows it. */}
+          <a
+            href={hrefWithLife(
+              `/projects?project=${joined.projectId}`,
+              viewShowing(side, lifeView),
+            )}
+            onClick={() => {
+              document.cookie = lifeViewCookie(viewShowing(side, lifeView));
+            }}
+            className={mainButton}
+          >
+            Open the project
+          </a>
+        </>
+      ) : (
+        <>
+          <Title invite={look} />
+          <p className={cn(cardText, "mt-1")}>
+            {look.owner} invites you to{" "}
+            {look.role === "editor" ? "edit" : "view"} this project:{" "}
+            {look.tasks === 1 ? "1 task" : `${look.tasks} tasks`}.
+          </p>
+          {!me ? (
+            <SignInFirst token={token ?? ""} />
+          ) : me.needsPlan ? (
             <>
-              <p className="m-0 mb-4 text-[13px] leading-relaxed text-muted">
-                PUMMA did not answer, so this link could not be read.
+              <p className={cardText}>
+                Joining needs a PUMMA plan. This link keeps working until{" "}
+                {formatDay(iso(new Date(look.expiresAt)))}, so open it again
+                once you have one.
               </p>
-              <button
-                type="button"
-                onClick={() => void read()}
-                className={mainButton}
-              >
-                Try again
-              </button>
-            </>
-          ) : joined ? (
-            <>
-              <Title invite={look} />
-              <p className="m-0 mb-4 mt-1 text-[13px] leading-relaxed text-muted">
-                You&apos;re in.{" "}
-                {look.role === "editor" ? (
-                  <>
-                    Type <Hash name={joined.tagName} /> on a task and it goes
-                    in this project. You can rename that tag, only you see its
-                    name.
-                  </>
-                ) : (
-                  <>It sits with your own projects.</>
-                )}
-              </p>
-              {/* A full load, so the rail and the tags are the new ones, on a side of life that shows it. */}
-              <a
-                href={hrefWithLife(
-                  `/projects?project=${joined.projectId}`,
-                  viewShowing(side, lifeView),
-                )}
-                onClick={() => {
-                  document.cookie = lifeViewCookie(viewShowing(side, lifeView));
-                }}
-                className={mainButton}
-              >
-                Open the project
+              <a href="/billing" className={mainButton}>
+                See the plans
               </a>
             </>
           ) : (
             <>
-              <Title invite={look} />
-              <p className="m-0 mb-4 mt-1 text-[13px] leading-relaxed text-muted">
-                {look.owner} invites you to{" "}
-                {look.role === "editor" ? "edit" : "view"} this project:{" "}
-                {look.tasks === 1 ? "1 task" : `${look.tasks} tasks`}.
-              </p>
-              {!me ? (
-                <SignInFirst token={token ?? ""} />
-              ) : me.needsPlan ? (
-                <>
-                  <p className="m-0 mb-4 text-[13px] leading-relaxed text-muted">
-                    Joining needs a PUMMA plan. This link keeps working until{" "}
-                    {formatDay(iso(new Date(look.expiresAt)))}, so open it again
-                    once you have one.
-                  </p>
-                  <a href="/billing" className={mainButton}>
-                    See the plans
-                  </a>
-                </>
-              ) : (
-                <>
-                  <p className={heading}>Show it in</p>
-                  <ChoiceRow
-                    label="Show it in"
-                    value={side}
-                    options={SIDES}
-                    onChange={setSide}
-                    disabled={pending}
-                  />
-                  {refused && (
-                    <p className="m-0 mt-3 rounded-lg border border-tasks/30 bg-tasks/[0.07] px-3 py-2 text-[12.5px] text-tasks">
-                      {refused}
-                    </p>
-                  )}
-                  <button
-                    type="button"
-                    disabled={pending}
-                    onClick={join}
-                    className={`${mainButton} mt-4`}
-                  >
-                    {pending ? "Joining…" : "Join project"}
-                  </button>
-                </>
+              <p className={cardHeading}>Show it in</p>
+              <ChoiceRow
+                label="Show it in"
+                value={side}
+                options={SIDES}
+                onChange={setSide}
+                disabled={pending}
+              />
+              {refused && (
+                <p className={cn(cardRefusal, "mt-3")}>{refused}</p>
               )}
-              <p className="m-0 mt-4 text-[11.5px] leading-relaxed text-faint">
-                {look.owner} will see your name and email
-                {me &&
-                  ` (${[me.name, me.email].filter(Boolean).join(", ")})`}
-                . Anyone else in the project sees only your name.{" "}
-                {look.role === "editor"
-                  ? `Tasks you add here stay in this project, in ${look.owner}'s account. `
-                  : ""}
-                The rest of your PUMMA stays yours alone.
-              </p>
+              <button
+                type="button"
+                disabled={pending}
+                onClick={join}
+                className={cn(mainButton, "mt-4")}
+              >
+                {pending ? "Joining…" : "Join project"}
+              </button>
             </>
           )}
-        </div>
-      </main>
-    </div>
+          <p className="m-0 mt-4 text-[11.5px] leading-relaxed text-faint">
+            {look.owner} will see your name and email
+            {me &&
+              ` (${[me.name, me.email].filter(Boolean).join(", ")})`}
+            . Anyone else in the project sees only your name.{" "}
+            {look.role === "editor"
+              ? `Tasks you add here stay in this project, in ${look.owner}'s account. `
+              : ""}
+            The rest of your PUMMA stays yours alone.
+          </p>
+        </>
+      )}
+    </LinkCard>
   );
 }
 
@@ -241,7 +198,7 @@ function Hash({ name }: { name: string }) {
 function DeadLink({ signedIn }: { signedIn: boolean }) {
   return (
     <>
-      <p className="m-0 mb-4 text-[13px] leading-relaxed text-muted">
+      <p className={cardText}>
         This link does not work any more. Each one works once and for a week.
         Ask whoever sent it for a new one.
       </p>
