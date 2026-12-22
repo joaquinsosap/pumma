@@ -228,13 +228,13 @@ export function Sidebar({
             : undefined
         }
         className={cn(
-          "sidebar-full h-full min-h-0 w-[236px] shrink-0 flex-col overflow-y-auto border-r border-border bg-surface2 px-3 py-4",
+          "sidebar-full h-full min-h-0 w-[236px] shrink-0 flex-col overflow-x-hidden overflow-y-auto border-r border-border bg-surface2 px-3 py-4",
           showMenu
             ? "flex animate-menu-slide fixed inset-y-0 left-0 z-[60] bg-[var(--floating)] shadow-[0_18px_60px_rgba(0,0,0,0.28)]"
             : "hidden",
         )}
       >
-        <div className="mb-3 flex shrink-0 items-center gap-2 px-2 py-1.5">
+        <div className="relative mb-3 flex shrink-0 items-center gap-2 px-2 py-1.5">
           <PummaMark className="h-7 w-7 shrink-0 rounded-lg" />
           <PummaWordmark className="text-[15px] font-bold tracking-tight" />
           <AboutPummaButton />

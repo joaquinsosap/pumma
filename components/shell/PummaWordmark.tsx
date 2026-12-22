@@ -10,7 +10,7 @@ import { cn } from "@/lib/utils";
  */
 export function PummaWordmark({ className }: { className?: string }) {
   return (
-    <span className={cn("group/brand relative inline-block", className)}>
+    <span className={cn("group/brand inline-block", className)}>
       <a
         href={ABOUT_URL}
         target="_blank"
@@ -19,9 +19,10 @@ export function PummaWordmark({ className }: { className?: string }) {
       >
         P.U.M.M.A
       </a>
+      {/* As wide as the menu's head: wider is cut off, and unseen it still lets the menu slide sideways. */}
       <span
         aria-hidden="true"
-        className="pumma-floating pointer-events-none absolute left-0 top-full z-50 mt-2 w-[248px] rounded-[10px] border border-border bg-surface p-3 text-left opacity-0 shadow-[2px_2px_0_var(--shadow)] transition-opacity duration-150 group-hover/brand:opacity-100"
+        className="pumma-floating pointer-events-none absolute inset-x-0 top-full z-50 rounded-[10px] border border-border bg-surface p-3 text-left opacity-0 shadow-[2px_2px_0_var(--shadow)] transition-opacity duration-150 group-hover/brand:opacity-100"
       >
         <span className="block text-[12px] font-bold leading-tight text-ink">
           Procrastination Ultimate Megasor Monster Annihilator
