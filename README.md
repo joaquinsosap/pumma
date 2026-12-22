@@ -30,6 +30,9 @@ accounts for hosting.
 - **Goals that compute** — progress rolls up automatically from linked projects
   and habit streaks.
 - **Projects** — drag-and-drop kanban, per-project task detail.
+- **Shared projects**: let somebody with their own account into a project with a
+  link, to edit or only to view. See
+  [Sharing a project](docs/tags-and-projects.md#sharing-a-project).
 - **Notes** — markdown, tags, pinning.
 - **Agenda** — a live day timeline with routines, meetings, and honest "dead
   time" between them.
@@ -70,8 +73,10 @@ npm run dev
 
 - **Auth** is [Better Auth](https://better-auth.com) (email + password). It is
   only active in `mongodb` mode; `memory` mode stays authless for local dev.
-- **Every record is scoped to a `userId`** — reads, writes and deletes all
-  filter by the session user, so accounts are fully isolated.
+- **Every record is scoped to a `userId`**: reads, writes and deletes all
+  filter by the session user, so accounts are isolated. The one way across is
+  a project its owner [shares](docs/tags-and-projects.md#sharing-a-project),
+  and it opens that project and nothing else.
 - **AI features** are optional, and provider-agnostic. Each user picks a
   provider and model in Settings → Assistant and pastes their own key
   (encrypted at rest with AES-256-GCM); **Test connection** checks it in one
