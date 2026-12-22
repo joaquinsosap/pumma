@@ -741,25 +741,39 @@ export function OmniBox({
     const trimmed = text.trim();
     if (!trimmed) return;
     if (makingProject) {
-      submitProject(trimmed);
+      if (!pending) submitProject(trimmed);
       return;
     }
     const taskDue = parsed.due ?? pickedDue ?? defaultTaskDue;
     // Where the bar is now: a board showing the new task flies its card in from here.
     const typedAt = inputRef.current?.getBoundingClientRect() ?? null;
 
+    // The bar is free for the next one at once. A save that fails puts this one back, ahead of what was typed since.
+    setText("");
+    setSelectedTagIds([]);
+    setPickedDue(null);
+    setPickedPriority("med");
+    const putBack = () => {
+      setText((since) => (since.trim() ? `${trimmed} ${since}` : trimmed));
+      setSelectedTagIds(selectedTagIds);
+      setPickedDue(pickedDue);
+      setPickedPriority(pickedPriority);
+    };
+
     startTransition(async () => {
-      const res = await trySave(() =>
-        createFromOmni({
-          text: trimmed,
-          type,
-          projectId: type === "task" ? capture.projectId : undefined,
-          due: type === "task" ? taskDue : undefined,
-          priority: type === "task" ? pickedPriority : undefined,
-          goalCategory: type === "goal" ? capture.goalCategory : undefined,
-          lifeView: life,
-          tagIds: taggable ? selectedTagIds : undefined,
-        }),
+      const res = await trySave(
+        () =>
+          createFromOmni({
+            text: trimmed,
+            type,
+            projectId: type === "task" ? capture.projectId : undefined,
+            due: type === "task" ? taskDue : undefined,
+            priority: type === "task" ? pickedPriority : undefined,
+            goalCategory: type === "goal" ? capture.goalCategory : undefined,
+            lifeView: life,
+            tagIds: taggable ? selectedTagIds : undefined,
+          }),
+        putBack,
       );
       if (!res?.ok) return;
       // Every copy, not the first: a capture tagged for two projects makes a
@@ -808,10 +822,6 @@ export function OmniBox({
             }
           : undefined,
       });
-      setText("");
-      setSelectedTagIds([]);
-      setPickedDue(null);
-      setPickedPriority("med");
       router.refresh();
     });
   };
@@ -949,7 +959,9 @@ export function OmniBox({
                   ? PROJECT_PLACEHOLDER
                   : capturePlaceholder(capture, type)
               }
-              disabled={pending || busy}
+              // Never off for a save: that drops the caret, and the whole bar flashes.
+              readOnly={pending && makingProject}
+              disabled={busy}
             />
           ) : (
             <input
@@ -976,7 +988,7 @@ export function OmniBox({
                   ? "Ask about your data, or describe something to change…"
                   : capturePlaceholder(capture, type)
               }
-              disabled={pending || busy}
+              disabled={busy}
             />
           )}
           {capture.presetToday && !aiMode && taskFields && !parsed.dateLabel && (
@@ -1072,7 +1084,6 @@ export function OmniBox({
                     mode="capture"
                     value={pickedDue ?? defaultTaskDue}
                     onChange={setPickedDue}
-                    disabled={pending}
                     // With the setting off, nothing is due by default — so the picker
                     // must be able to render "no date" instead of highlighting Today.
                     nullable={!defaultDueToday}
@@ -1087,7 +1098,6 @@ export function OmniBox({
                   <PriorityQuickPick
                     value={pickedPriority}
                     onChange={setPickedPriority}
-                    disabled={pending}
                   />
                 </>
               )}
@@ -1118,7 +1128,7 @@ export function OmniBox({
                 <button
                   type="button"
                   onClick={submit}
-                  disabled={pending}
+                  disabled={pending && makingProject}
                   className="cursor-pointer rounded-lg border-none bg-ink px-4 py-1 text-[12px] font-bold text-background"
                 >
                   Add

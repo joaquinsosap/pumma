@@ -486,6 +486,18 @@ export function TasksView({
     if (projectFilter && !filteredProject) setProjectFilter(null);
   }, [projectFilter, filteredProject, setProjectFilter]);
 
+  // The list follows the open task when it is opened, when the view changes, and when a change to the task itself moves it.
+  // Not after every save: the lists are new each time, and a list scrolled elsewhere would be pulled back.
+  const openPlace = selectedTask
+    ? [
+        selectedTask.status,
+        selectedTask.priority,
+        selectedTask.due,
+        selectedTask.projectId,
+        selectedTask.title,
+        ...selectedTask.tagIds,
+      ].join(" ")
+    : "";
   useEffect(() => {
     if (!taskId || !listRef.current) return;
     const el = listRef.current.querySelector(`[data-task-id="${taskId}"]`);
@@ -494,7 +506,7 @@ export function TasksView({
       el.scrollIntoView({ block: "nearest", behavior: "smooth" });
     }, 80);
     return () => window.clearTimeout(timer);
-  }, [taskId, taskGroups, tab, group, projectFilter]);
+  }, [taskId, openPlace, tab, group, projectFilter, listRef]);
 
   const emptyCopy = searching
     ? filtersActive

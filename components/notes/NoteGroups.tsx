@@ -562,7 +562,8 @@ export function NoteGroups({
   const emptyFolders = mode === "folder" && folders.length === 0;
 
   return (
-    <div className={cn("flex flex-col gap-0.5", pending && "opacity-80")}>
+    // Dims only for a slow save: a quick one would blink the whole list.
+    <div className={cn("flex flex-col gap-0.5", pending && "opacity-80 transition-opacity delay-[600ms]")}>
       {emptyFolders && !creating && (
         <div className="mb-2 rounded-[10px] border border-dashed border-border px-3 py-3 text-[12px] leading-snug text-muted">
           No folders yet. A folder gathers the notes of the tags you give it.

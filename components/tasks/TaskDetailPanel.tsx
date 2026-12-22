@@ -265,11 +265,15 @@ export function TaskDetailPanel({
   const descriptionRef = useRef<HTMLTextAreaElement>(null);
   useLayoutEffect(() => {
     const el = descriptionRef.current;
-    if (!el) return;
+    const frame = el?.parentElement;
+    if (!el || !frame) return;
+    // The frame holds its room while the box is measured small, or the panel's scroll is cut short and jumps.
+    frame.style.minHeight = `${frame.offsetHeight}px`;
     el.style.height = "auto";
     const edges = el.offsetHeight - el.clientHeight;
     const most = Math.round(window.innerHeight * 0.6);
     el.style.height = `${Math.min(el.scrollHeight + edges, most)}px`;
+    frame.style.minHeight = "";
   }, [description]);
   // The same text in a wide editor, for when the panel is too narrow to write in.
   const [wideOpen, setWideOpen] = useState(false);

@@ -7,6 +7,7 @@ import {
   useEffect,
   useMemo,
   useOptimistic,
+  useRef,
   useState,
   useTransition,
 } from "react";
@@ -212,11 +213,14 @@ export function HabitsView({
     });
   };
 
+  // Once for each habit opened by a link: `habits` is new after every save, and following it would scroll back each time.
+  const scrolledTo = useRef<string | null>(null);
   useEffect(() => {
-    if (!habitId) return;
-    document
-      .getElementById(`habit-${habitId}`)
-      ?.scrollIntoView({ behavior: "smooth", block: "center" });
+    if (!habitId || scrolledTo.current === habitId) return;
+    const card = document.getElementById(`habit-${habitId}`);
+    if (!card) return;
+    scrolledTo.current = habitId;
+    card.scrollIntoView({ behavior: "smooth", block: "center" });
   }, [habitId, habits]);
 
   const [expandedId, setExpandedId] = useState<string | null>(null);

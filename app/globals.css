@@ -983,6 +983,18 @@ html {
   }
 }
 
+/* A control that is off while a save is out keeps its look for a moment. Most
+   saves are over sooner, and grey and back again on every edit is a flicker.
+   Coming back on is never held up: the rule goes with the state. Important,
+   because the Controls section names transitions of its own; those are kept. */
+:is(button, input, select, textarea):disabled {
+  transition:
+    opacity 120ms ease 600ms,
+    background-color 180ms ease,
+    border-color 180ms ease,
+    box-shadow 150ms ease !important;
+}
+
 /* …with one exception, granted deliberately.
 
    The rule above is the right default: it flattens every transition and
