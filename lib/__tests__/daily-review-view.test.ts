@@ -84,7 +84,6 @@ describe("with nothing from a helper", () => {
   it("does not ask about a task that got another date, and says it was moved", () => {
     const review = aReview({
       plan: {
-        at: NOW,
         whole: true,
         tasks: [
           {

@@ -40,7 +40,6 @@ export function startPlan(
   timezone: string,
 ): DayPlan {
   return {
-    at: now,
     whole:
       dayOfStamp(now, timezone) === date &&
       !tasks.some((t) => dayOfStamp(t.updatedAt, timezone) === date),

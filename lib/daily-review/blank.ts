@@ -1,6 +1,6 @@
 import type { DailyReview } from "@/lib/schemas/daily-review";
 
-/** A day nothing is known about yet. The repository gives it its id and its stamps. */
+/** A day nothing is known about yet. The repository gives it its id. */
 export function blankReview(
   userId: string,
   date: string,
@@ -18,7 +18,5 @@ export function blankReview(
     coverage: [],
     loose: [],
     rows: [],
-    createdAt: "",
-    updatedAt: "",
   };
 }

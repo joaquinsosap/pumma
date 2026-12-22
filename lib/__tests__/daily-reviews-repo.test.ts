@@ -182,7 +182,6 @@ describe.each([
     expect(same?.rev).toBe(1);
     const next = await repo.changeReview("ana", DAY, TZ, withRow);
     expect(next).toMatchObject({ rev: 2 });
-    expect(next?.createdAt).toBe(same?.createdAt);
     expect(next?.rows.map((r) => r.id)).toEqual(["w:0", "w:1"]);
   });
 
@@ -231,6 +230,18 @@ describe("in the database", () => {
     }
     // What the app has to ask for stays readable: whose, which day, which task.
     expect(stored).toMatchObject({ userId: "ana", date: DAY });
+  });
+
+  it("keeps that PUMMA was opened that day and never when, and drops a time it had", async () => {
+    await mongo.changeReview("ana", DAY, TZ, withRow);
+    const [stored] = fake.rows.values() as Iterable<Row>;
+    const at = "2026-12-21T12:34:56.000Z";
+    const plan = { at, whole: true, tasks: [] };
+    fake.rows.set(stored._id, { ...stored, createdAt: at, updatedAt: at, plan });
+    await mongo.changeReview("ana", DAY, TZ, (r) => ({ ...r, opened: true }));
+    const [now] = fake.rows.values() as Iterable<Row>;
+    expect(now).toMatchObject({ opened: true, plan: { whole: true } });
+    expect(JSON.stringify(now)).not.toMatch(/\d{4}-\d{2}-\d{2}T/);
   });
 
   it("loses neither write when two get in at once", async () => {

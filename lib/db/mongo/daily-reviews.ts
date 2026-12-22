@@ -83,15 +83,12 @@ export async function changeReview(
       : null;
     const next = change(current ?? blankReview(userId, date, timezone));
     if (!next) return current;
-    const now = new Date().toISOString();
     const full = dailyReviewSchema.parse({
       ...next,
       _id,
       userId,
       date,
       rev: (current?.rev ?? 0) + 1,
-      createdAt: current?.createdAt ?? now,
-      updatedAt: now,
     });
     const sealed = await encryptFor("dailyReviews", userId, full);
     if (current) {

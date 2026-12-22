@@ -64,6 +64,15 @@ describe("the plan of a day", () => {
     ]);
   });
 
+  it("comes with that PUMMA was opened, and not when", async () => {
+    const date = dayOf(morning());
+    await ownTasks.insertTask(taskOf(me, { title: "A", due: date }));
+    await remember();
+    const [stored] = getStore().dailyReviews;
+    expect(stored).toMatchObject({ opened: true, plan: { tasks: [{ due: date }] } });
+    expect(JSON.stringify(stored)).not.toMatch(/\d{4}-\d{2}-\d{2}T/);
+  });
+
   it("is saved by the clock for who used PUMMA lately, on their own calendar", async () => {
     const [seeded] = getStore().settings;
     const leo = await account("Leo");

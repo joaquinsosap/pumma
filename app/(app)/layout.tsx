@@ -85,8 +85,8 @@ export default async function AppLayout({
     });
     // Once the page is out: it waits for nothing, and a failure here is nobody's error screen.
     after(() =>
-      rememberDay(userId, everyTask, timezone, { opened: true }).catch(
-        () => {},
+      rememberDay(userId, everyTask, timezone, { opened: true }).catch((err) =>
+        console.error("[daily-review] could not save the day", err),
       ),
     );
   }

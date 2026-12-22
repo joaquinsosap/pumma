@@ -24,8 +24,6 @@ export const plannedTaskSchema = z.object({
 });
 
 export const dayPlanSchema = z.object({
-  /** When it was first saved. */
-  at: z.string(),
   /** Nothing had changed yet that day, so this is the plan the day began with. */
   whole: z.boolean(),
   tasks: z.array(plannedTaskSchema),
@@ -116,7 +114,7 @@ export const dailyReviewSchema = z.object({
   timezone: z.string(),
   /** One more with every write. A write holds only over the version it read. */
   rev: z.number().int().default(0),
-  /** The person had PUMMA open that day. Not when: nothing needs to know. False while only the clock wrote it. */
+  /** The person had PUMMA open that day. Not when, so the day has no stamp of its last change either. False while only the clock wrote it. */
   opened: z.boolean().default(false),
   plan: dayPlanSchema.nullable().default(null),
   /** The helper's last delivery. Null until one came. */
@@ -140,8 +138,6 @@ export const dailyReviewSchema = z.object({
     )
     .default([]),
   rows: z.array(reviewRowSchema).default([]),
-  createdAt: z.string(),
-  updatedAt: z.string(),
 });
 
 export type PlannedTask = z.infer<typeof plannedTaskSchema>;

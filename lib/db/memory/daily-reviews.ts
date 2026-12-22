@@ -60,15 +60,12 @@ export async function changeReview(
   const current = stored ? read(stored) : null;
   const next = change(current ?? blankReview(userId, date, timezone));
   if (!next) return current;
-  const now = new Date().toISOString();
   const full = dailyReviewSchema.parse({
     ...next,
     _id: reviewId(userId, date),
     userId,
     date,
     rev: (current?.rev ?? 0) + 1,
-    createdAt: current?.createdAt ?? now,
-    updatedAt: now,
   });
   if (stored) store.dailyReviews[store.dailyReviews.indexOf(stored)] = full;
   else store.dailyReviews.push(full);

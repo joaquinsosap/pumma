@@ -113,6 +113,7 @@ handed back to the user to check.
 - **Reading the review never writes it.** The day's plan is saved by
   `rememberDay` once the page is out, and by the clock when a day begins. It
   is the only record of what was planned: a due date moved since hides it.
+  A day keeps that PUMMA was opened and never when, so it has no `updatedAt`.
 - **`app/billing/route.ts` answers no page on purpose.** `/billing` is the
   site's. When a save sends somebody there, Next asks the app for that page
   first, and the app's own "not found" was drawn over what they had open. The
