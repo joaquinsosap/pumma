@@ -185,6 +185,11 @@ panel.
 Read your tasks, projects, goals, habits, notes and agenda; create and edit
 them; complete tasks; log habits; and delete things if you allow it.
 
+It can also hand in a draft of what you got done on a finished day. The draft
+waits in The Daily as "Yesterday's review" and changes no task: you confirm,
+correct or skip each line, and no tool can answer for you. `DAILY_REVIEW=0`
+takes the review off The Daily and refuses drafts.
+
 ### What stops it
 
 Two independent checks run on every single request, both server-side:

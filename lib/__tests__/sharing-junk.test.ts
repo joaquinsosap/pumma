@@ -19,12 +19,16 @@ vi.mock("@/lib/auth/session", () => ({
 }));
 
 import * as changeset from "@/lib/actions/changeset";
+import * as review from "@/lib/actions/daily-review";
 import * as notes from "@/lib/actions/notes";
 import * as projects from "@/lib/actions/projects";
 import * as sharing from "@/lib/actions/sharing";
 import * as tagActions from "@/lib/actions/tags";
 import * as tasks from "@/lib/actions/tasks";
 import * as timer from "@/lib/actions/task-timer";
+import { shiftDay } from "@/lib/daily-review/day";
+import { iso } from "@/lib/date";
+import { changeReview } from "@/lib/db/daily-reviews";
 import * as ownNotes from "@/lib/db/notes";
 import * as ownTasks from "@/lib/db/tasks";
 import type { Tag, Task } from "@/lib/schemas";
@@ -32,6 +36,7 @@ import * as access from "@/lib/sharing/access";
 import { setNotesShared } from "@/lib/sharing/people-server";
 import { getStore } from "@/lib/store/memory";
 import { cssColor } from "@/lib/validation";
+import { aRow } from "./daily-review-fixture";
 import { call, type Call, junkIn } from "./junk";
 import {
   account,
@@ -132,6 +137,23 @@ it("holds for every action, whoever sends the junk", async () => {
   const draft = (op: Record<string, unknown>) =>
     ({ summary: "s", ops: [op] }) as never;
 
+  // Yesterday's review of each: answers about a task of the project, and work that goes into it.
+  const today = iso();
+  const yesterday = shiftDay(today, -1);
+  const stamp = "e".repeat(24);
+  const rowIds = ["w:00000001", "w:00000002", "w:00000003"];
+  for (const who of [olga, ana]) {
+    await changeReview(who.id, yesterday, "UTC", (day) => ({
+      ...day,
+      rows: [
+        aRow({ id: rowIds[0], kind: "match", taskId: task.id, pick: "done", stamp }),
+        aRow({ id: rowIds[1], projectId: shared.id, pick: "add_open", to: "today", stamp }),
+        aRow({ id: rowIds[2], projectId: shared.id }),
+      ],
+    }));
+  }
+  const line = { date: yesterday, stamp };
+
   /** What both of them can send about a task of the project. */
   const onTasks = (tagId: string, deleted: Task) => [
     call("createFromOmni", tasks.createFromOmni, {
@@ -179,6 +201,33 @@ it("holds for every action, whoever sends the junk", async () => {
     }),
     call("undoDeleteTask", undoDelete, { ...deleted, id: "a".repeat(24) }),
     call("undoDeleteTasks", undoDeletes, [{ ...deleted, id: "b".repeat(24) }]),
+    call("applyReview", review.applyReview, {
+      date: yesterday,
+      today,
+      life: "work",
+      rows: rowIds.slice(0, 2).map((id) => ({ id, stamp })),
+    }),
+    call("answerReviewRow", review.answerReviewRow, {
+      ...line,
+      id: rowIds[0],
+      pick: "still_open",
+      to: "today",
+      ticks: ["s1"],
+    }),
+    call("writeReviewWork", review.writeReviewWork, {
+      ...line,
+      id: rowIds[2],
+      title: "a",
+      projectId: shared.id,
+      tagIds: [tagId],
+      pick: "add_open",
+      to: "today",
+    }),
+    call("linkReviewRow", review.linkReviewRow, {
+      ...line,
+      id: rowIds[2],
+      taskId: added.id,
+    }),
     call(
       "undoChangesetAction, a task",
       changeset.undoChangesetAction,

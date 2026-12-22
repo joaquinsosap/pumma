@@ -12,13 +12,7 @@ import {
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { toast } from "sonner";
-import {
-  Check,
-  ChevronDown,
-  Plus,
-  RefreshCw,
-  ArrowUpRight,
-} from "@/components/icons";
+import { Check, Plus, RefreshCw, ArrowUpRight } from "@/components/icons";
 import {
   useSendToJira,
   useStatusLock,
@@ -31,12 +25,22 @@ import { hrefWithLife, type LifeView } from "@/lib/life-area";
 import { isoDateInTz, addDaysToIsoDate } from "@/lib/timezone";
 import { noteHref } from "@/lib/note-href";
 import type { DailyReport } from "@/lib/daily";
+import { planSaid } from "@/lib/daily-review/said";
+import { isAsking, tasksShown } from "@/lib/daily-review/screen";
+import type { ReviewView } from "@/lib/daily-review/view";
+import { More } from "./More";
 import { News } from "./News";
+import { Review, receiptRows, reviewHref, taskHref } from "./Review";
+import { useReview } from "./use-review";
 import "./daily.css";
 
 type Props = {
   report: DailyReport;
   meetings: { id: string; title: string; time: string }[];
+  /** Null when it could not be read, "off" when there is none. */
+  review: ReviewView | null | "off";
+  /** The address asks for this review by its date. */
+  asked: boolean;
   life: LifeView;
   timezone: string;
   cookieName: string;
@@ -68,38 +72,6 @@ function Section({
       </div>
       {children}
     </section>
-  );
-}
-
-function More({ items, limit = 4 }: { items: ReactNode[]; limit?: number }) {
-  const [expanded, set] = useState(false);
-  return (
-    <>
-      {items.slice(0, limit)}
-      {items.length > limit && (
-        <>
-          <div
-            className="paper-more"
-            inert={!expanded}
-            data-expanded={expanded}
-          >
-            <div className="min-h-0 overflow-hidden">{items.slice(limit)}</div>
-          </div>
-          <button
-            className="paper-link flex min-h-10 items-center gap-1"
-            aria-expanded={expanded}
-            onClick={() => set(!expanded)}
-          >
-            {expanded ? "Show less" : `Show ${items.length - limit} more`}
-            <ChevronDown
-              className={
-                "size-3 transition-transform " + (expanded ? "rotate-180" : "")
-              }
-            />
-          </button>
-        </>
-      )}
-    </>
   );
 }
 
@@ -167,10 +139,7 @@ function TaskLine({
           "flex-1 py-2 font-medium hover:underline " +
           (done ? "text-muted line-through" : "")
         }
-        href={hrefWithLife(
-          "/tasks?tab=all&task=" + encodeURIComponent(task.id),
-          day.life,
-        )}
+        href={taskHref(task.id, day.life)}
       >
         {task.title}
       </Link>
@@ -359,19 +328,39 @@ function Plan({ report: r, day }: { report: DailyReport; day: Day }) {
 
 function Yesterday({
   report: r,
+  listed,
+  review,
+  link,
   life,
 }: {
   report: DailyReport;
+  /** What to name here. The count is of everything done. */
+  listed: DailyReport["completed"];
+  /** Yesterday's review once nothing is left to ask, to say what came of it. */
+  review: ReviewView | null;
+  /** Whether it can be opened from here. */
+  link: boolean;
   life: LifeView;
 }) {
   const max = Math.max(1, ...r.week.map((w) => w.count));
   const total = r.week.reduce((sum, d) => sum + d.count, 0);
+  const plan = review && planSaid(review.plan);
   return (
-    <Section title="Yesterday">
+    <Section
+      title="Yesterday"
+      aside={
+        link && (
+          <Link className="paper-link" href={reviewHref(r.yesterday, life)}>
+            Open review
+          </Link>
+        )
+      }
+    >
       <p className="mb-1 text-muted">
         {r.completed.length} {r.completed.length === 1 ? "task" : "tasks"}{" "}
         completed
       </p>
+      {plan && <p className="mb-1 text-muted">{plan}</p>}
       {r.yesterdayTotal > 0 && (
         <p className="text-muted">
           {r.yesterdayTotal - r.missed.length} of {r.yesterdayTotal} daily
@@ -380,20 +369,19 @@ function Yesterday({
       )}
       <More
         limit={3}
-        items={r.completed.map((t) => (
-          <Link
-            className="paper-row"
-            key={t.id}
-            href={hrefWithLife(
-              "/tasks?tab=all&task=" + encodeURIComponent(t.id),
-              life,
-            )}
-          >
+        items={listed.map((t) => (
+          <Link className="paper-row" key={t.id} href={taskHref(t.id, life)}>
             <Check className="size-4 shrink-0 text-habits" />
             {t.title}
           </Link>
         ))}
       />
+      {review && review.receipt.length > 0 && (
+        <div className="mt-3">
+          <h3>Changed by your review · {review.receipt.length}</h3>
+          <More limit={3} items={receiptRows(review.receipt, life)} />
+        </div>
+      )}
       {r.missed.length > 0 && (
         <p className="mt-2 text-[13px] text-muted">
           <b>Missed</b> · {r.missed.join(", ")}
@@ -433,8 +421,10 @@ function Yesterday({
 }
 
 export function Daily({
-  report: r,
+  report,
   meetings,
+  review,
+  asked,
   timezone,
   life,
   cookieName,
@@ -442,9 +432,21 @@ export function Daily({
 }: Props) {
   const router = useRouter();
   const [automatic, setAutomatic] = useState(auto);
-  const { today } = r;
+  const { today, yesterday } = report;
   const day = { today, life, timezone };
   const page = useRef<HTMLDivElement>(null);
+  const state = useReview(review === "off" ? null : review, life);
+  const { view, said } = state;
+  const asking = view !== null && (asked || isAsking(view));
+  // Nothing is on the paper twice: the review names these itself.
+  const inReview = asking ? tasksShown(view) : null;
+  const apart = <T extends { id: string }>(list: T[]) =>
+    inReview ? list.filter((t) => !inReview.has(t.id)) : list;
+  const r = { ...report, late: apart(report.late) };
+  const planned = r.plan.length;
+  const isYesterdays = view?.date === yesterday;
+  const folded = isYesterdays && !asking ? view : null;
+  const changed = new Set(view?.receipt.map((c) => c.taskId));
   const jump = (selector: string) => {
     const section = page.current?.querySelector<HTMLElement>(selector);
     section?.scrollIntoView({
@@ -481,6 +483,19 @@ export function Daily({
       clearInterval(timer);
     };
   }, [today, automatic, cookieName, timezone, router]);
+  // The last answers were just applied: the review folds away and the day comes first.
+  const told = useRef(said);
+  useEffect(() => {
+    if (asking || !said || told.current === said) return;
+    told.current = said;
+    toast.success(said.well ? said.text : "The review is up to date.");
+    page.current?.scrollTo({ top: 0 });
+    const heading = page.current?.querySelector<HTMLElement>(".paper-plan h2");
+    if (!heading) return;
+    // The button that was pressed is gone, so the keyboard goes on from here.
+    heading.tabIndex = -1;
+    heading.focus({ preventScroll: true });
+  }, [asking, said]);
   const date = new Date(today + "T12:00Z").toLocaleDateString("en-US", {
     weekday: "long",
     month: "long",
@@ -515,9 +530,23 @@ export function Daily({
           </div>
         </header>
         <nav className="paper-index" aria-label="Daily sections">
-          <button onClick={() => jump(".paper-review")}>
-            Yesterday <b>{r.completed.length} ✓</b>
-          </button>
+          {asking ? (
+            <>
+              <button onClick={() => jump(".paper-ask")}>
+                Review {view.open > 0 && <b>{view.open}</b>}
+              </button>
+              <button onClick={() => jump(".paper-plan")}>
+                Today{" "}
+                <b>
+                  {r.plan.filter((t) => t.status === "done").length}/{planned}
+                </b>
+              </button>
+            </>
+          ) : (
+            <button onClick={() => jump(".paper-review")}>
+              Yesterday <b>{r.completed.length} ✓</b>
+            </button>
+          )}
           <button onClick={() => jump(".paper-now")}>
             Calendar <b>{meetings.length}</b>
           </button>
@@ -529,100 +558,133 @@ export function Daily({
           </button>
           <button onClick={() => jump(".paper-news")}>News</button>
         </nav>
-        <div className="paper-grid">
-          <Plan report={r} day={day} />
-          <div className="paper-now">
-            <Section
-              title="On the calendar"
-              aside={
-                <Link
-                  className="paper-link"
-                  href={hrefWithLife("/calendar?day=" + today, life)}
-                >
-                  Open
-                </Link>
-              }
+        {review === null && (
+          <div className="paper-section mb-4 flex flex-wrap items-center justify-between gap-x-4">
+            <p role="status">
+              Yesterday’s review could not be loaded. Nothing in it was lost.
+            </p>
+            <button
+              type="button"
+              className="paper-link min-h-10"
+              onClick={() => router.refresh()}
             >
-              {meetings.length ? (
-                <More
-                  items={meetings.map((m) => (
-                    <Link
-                      className="paper-row"
-                      key={m.id}
-                      href={hrefWithLife("/calendar?day=" + today, life)}
-                    >
-                      <span className="paper-label w-14 shrink-0 text-calendar">
-                        {m.time || "All day"}
-                      </span>
-                      {m.title}
-                    </Link>
-                  ))}
-                />
-              ) : (
-                <p className="py-2 text-muted">No meetings today.</p>
-              )}
-            </Section>
-            <Section
-              className="paper-habits"
-              title="Habits"
-              aside={
-                <Link
-                  className="paper-link"
-                  href={hrefWithLife("/habits", life)}
-                >
-                  {r.habits.filter((h) => h.done).length} / {r.habits.length}
-                </Link>
-              }
-            >
-              {r.habits.length ? (
-                <More
-                  limit={6}
-                  items={r.habits.map((h) => {
-                    const unit =
-                      h.frequency === "daily"
-                        ? "day"
-                        : h.frequency === "weekly"
-                          ? "week"
-                          : "month";
-                    return (
-                      <div className="paper-row" key={h.id}>
-                        <Tick
-                          label={h.name}
-                          value={h.done}
-                          onChange={async (done) => {
-                            await trySave(() =>
-                              toggleHabitPeriod({
-                                habitId: h.id,
-                                start: h.start,
-                                end: h.end,
-                                markDate: today,
-                                done,
-                              }),
-                            );
-                          }}
-                        />
-                        <span className="flex-1 font-medium">{h.name}</span>
-                        <span
-                          className={
-                            "paper-label " +
-                            (h.streak ? "text-habits" : "text-muted")
-                          }
-                        >
-                          {h.streak
-                            ? `${h.streak} ${unit}${h.streak === 1 ? "" : "s"}`
-                            : h.frequency}
+              Try again
+            </button>
+          </div>
+        )}
+        <div className="paper-grid" data-ask={asking || undefined}>
+          {asking && (
+            <div className="paper-ask">
+              <Review
+                key={view.date}
+                state={state}
+                view={view}
+                life={life}
+                asked={asked}
+              />
+            </div>
+          )}
+          <div className="paper-side">
+            <Plan report={r} day={day} />
+            <div className="paper-now">
+              <Section
+                title="On the calendar"
+                aside={
+                  <Link
+                    className="paper-link"
+                    href={hrefWithLife("/calendar?day=" + today, life)}
+                  >
+                    Open
+                  </Link>
+                }
+              >
+                {meetings.length ? (
+                  <More
+                    items={meetings.map((m) => (
+                      <Link
+                        className="paper-row"
+                        key={m.id}
+                        href={hrefWithLife("/calendar?day=" + today, life)}
+                      >
+                        <span className="paper-label w-14 shrink-0 text-calendar">
+                          {m.time || "All day"}
                         </span>
-                      </div>
-                    );
-                  })}
-                />
-              ) : (
-                <p className="py-2 text-muted">No habits scheduled today.</p>
-              )}
-            </Section>
+                        {m.title}
+                      </Link>
+                    ))}
+                  />
+                ) : (
+                  <p className="py-2 text-muted">No meetings today.</p>
+                )}
+              </Section>
+              <Section
+                className="paper-habits"
+                title="Habits"
+                aside={
+                  <Link
+                    className="paper-link"
+                    href={hrefWithLife("/habits", life)}
+                  >
+                    {r.habits.filter((h) => h.done).length} / {r.habits.length}
+                  </Link>
+                }
+              >
+                {r.habits.length ? (
+                  <More
+                    limit={6}
+                    items={r.habits.map((h) => {
+                      const unit =
+                        h.frequency === "daily"
+                          ? "day"
+                          : h.frequency === "weekly"
+                            ? "week"
+                            : "month";
+                      return (
+                        <div className="paper-row" key={h.id}>
+                          <Tick
+                            label={h.name}
+                            value={h.done}
+                            onChange={async (done) => {
+                              await trySave(() =>
+                                toggleHabitPeriod({
+                                  habitId: h.id,
+                                  start: h.start,
+                                  end: h.end,
+                                  markDate: today,
+                                  done,
+                                }),
+                              );
+                            }}
+                          />
+                          <span className="flex-1 font-medium">{h.name}</span>
+                          <span
+                            className={
+                              "paper-label " +
+                              (h.streak ? "text-habits" : "text-muted")
+                            }
+                          >
+                            {h.streak
+                              ? `${h.streak} ${unit}${h.streak === 1 ? "" : "s"}`
+                              : h.frequency}
+                          </span>
+                        </div>
+                      );
+                    })}
+                  />
+                ) : (
+                  <p className="py-2 text-muted">No habits scheduled today.</p>
+                )}
+              </Section>
+            </div>
           </div>
           <div className="paper-review">
-            <Yesterday report={r} life={life} />
+            <Yesterday
+              report={r}
+              listed={apart(r.completed).filter((t) => !changed.has(t.id))}
+              review={folded}
+              link={view !== null && !(isYesterdays && asking)}
+              life={life}
+            />
             <News key={today} timezone={timezone} />
             {r.notes.length > 0 && (
               <Section

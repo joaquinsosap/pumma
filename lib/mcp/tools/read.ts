@@ -18,13 +18,18 @@ import * as z from "zod/v4";
 import { defineTool } from "@/lib/mcp/registry";
 import { listGoals } from "@/lib/db/goals";
 import { listHabits } from "@/lib/db/habits";
-import { listNotes, listProjects, listTasks } from "@/lib/sharing/access";
+import {
+  listNotes,
+  listProjects,
+  listTags,
+  listTasks,
+} from "@/lib/sharing/access";
 import { isOnMyPlate } from "@/lib/sharing/rules";
 import { hasOthersWords, originOf, othersSection } from "@/lib/mcp/shared";
 import { columnPositions } from "@/lib/mcp/task-position";
 import { isOverdue } from "@/lib/task-filters";
-import { isoDateInTz } from "@/lib/timezone";
-import type { Task } from "@/lib/schemas";
+import { dayOfStamp, isoDateInTz } from "@/lib/timezone";
+import type { Tag, Task } from "@/lib/schemas";
 
 /** Matches ALL_CAP in the scope resolver and bulkUpdateTasks' own ceiling. */
 const MAX_LIMIT = 200;
@@ -45,6 +50,36 @@ function taskLine(t: Task, today: string): string {
   if (t.priority !== "med") bits.push(`(${t.priority} priority)`);
   if (t.due) bits.push(isOverdue(t, today) ? `due ${t.due} OVERDUE` : `due ${t.due}`);
   return `${t.id}  ${bits.join(" ")}`;
+}
+
+/** The rest of a task, for matching work against it. */
+function detailOf(t: Task, tags: Map<string, Tag>, timeZone: string) {
+  return {
+    tags: t.tagIds.flatMap((id) => {
+      const tag = tags.get(id);
+      return tag ? [{ id, name: tag.name }] : [];
+    }),
+    lifeArea: t.lifeArea,
+    createdAt: t.createdAt,
+    /** The day it was finished, on the user's own calendar. */
+    completedOn: dayOfStamp(t.completedAt, timeZone),
+    subtasks: t.subtasks.map((s) => ({
+      id: s.id,
+      title: s.title,
+      done: s.done,
+    })),
+  };
+}
+
+function detailLine(d: ReturnType<typeof detailOf>): string {
+  const bits: string[] = [d.lifeArea];
+  if (d.tags.length) bits.push(`tags ${d.tags.map((t) => t.name).join(", ")}`);
+  if (d.completedOn) bits.push(`finished ${d.completedOn}`);
+  if (d.subtasks.length) {
+    const list = d.subtasks.map((s) => `[${s.done ? "x" : " "}] ${s.id} ${s.title}`);
+    bits.push(`checklist ${list.join("; ")}`);
+  }
+  return ` | ${bits.join(" | ")}`;
 }
 
 /** The user's own lines first, then the ones with other people's words in a fence. */
@@ -145,6 +180,20 @@ export const listTasksTool = defineTool({
     query: z.string().max(200).optional().describe("Case-insensitive match on the title."),
     projectId: z.string().optional(),
     limit: limitField,
+    cursor: z
+      .string()
+      .regex(/^(start|[0-9a-f]{24})$/)
+      .optional()
+      .describe(
+        'To read all of them: send "start", then each reply\'s next, until next is null. ' +
+          "They come in a fixed order, so none is skipped or repeated while tasks change in between.",
+      ),
+    detail: z
+      .boolean()
+      .optional()
+      .describe(
+        "Also give each task's tags, life area, the day it was finished, and its checklist with ids.",
+      ),
   }),
   handler: async (input, caller) => {
     const today = isoDateInTz(new Date(), caller.timeZone);
@@ -172,23 +221,38 @@ export const listTasksTool = defineTool({
     }
 
     const total = rows.length;
+    const { cursor } = input;
+    if (cursor) {
+      rows = rows
+        .filter((t) => cursor === "start" || t.id > cursor)
+        .sort((a, b) => (a.id < b.id ? -1 : 1));
+    }
     const page = rows.slice(0, input.limit);
+    const next = cursor && rows.length > page.length ? page.at(-1)!.id : null;
+    let rest = "raise limit to see more";
+    if (cursor) rest = next ? `next cursor ${next}` : "the last of them";
     const header =
       total > page.length
-        ? `${page.length} of ${total} matching tasks (raise limit to see more):`
+        ? `${page.length} of ${total} matching tasks (${rest}):`
         : `${total} matching task${total === 1 ? "" : "s"}:`;
+    const tags = input.detail
+      ? new Map((await listTags(caller.userId)).map((t) => [t.id, t]))
+      : null;
+    const detail = (t: Task) => tags && detailOf(t, tags, caller.timeZone);
 
     return {
       text: [
         header,
         ...taskLines(page, (t) => {
           const at = positions.get(t.id);
-          return `${taskLine(t, today)}${at ? ` (position ${at})` : ""}`;
+          const more = detail(t);
+          return `${taskLine(t, today)}${at ? ` (position ${at})` : ""}${more ? detailLine(more) : ""}`;
         }),
       ].join("\n"),
       data: {
         total,
         returned: page.length,
+        ...(cursor && { next }),
         tasks: page.map((t) => ({
           id: t.id,
           title: t.title,
@@ -198,6 +262,7 @@ export const listTasksTool = defineTool({
           projectId: t.projectId ?? null,
           position: positions.get(t.id) ?? null,
           overdue: isOverdue(t, today),
+          ...detail(t),
           ...originOf(t),
         })),
       },

@@ -37,6 +37,10 @@ function sectionMetaFor(pathname: string) {
   return { color: item?.color ?? "var(--ink)" };
 }
 
+const reviewBadge =
+  "ml-auto min-w-[16px] shrink-0 rounded-full bg-primary px-1 text-center font-mono text-[10px] font-semibold leading-4 text-background";
+const badgeCount = (n: number) => (n > 99 ? "99+" : n);
+
 type DockItem = {
   href: string;
   label: string;
@@ -114,7 +118,14 @@ const MORE: DockItem[] = [
  * Take a real row in the shell so the last item in a list is tappable.
  * Only the More menu floats above the content.
  */
-export function MobileDock({ lifeAuto }: { lifeAuto?: LifeAutoConfig }) {
+export function MobileDock({
+  lifeAuto,
+  toReview = 0,
+}: {
+  lifeAuto?: LifeAutoConfig;
+  /** What waits for an answer in The Daily. */
+  toReview?: number;
+}) {
   const pathname = spacePath(usePathname(), useSearchParams());
   const [life] = useLifeView();
   const [moreOpen, setMoreOpen] = useState(false);
@@ -190,6 +201,14 @@ export function MobileDock({ lifeAuto }: { lifeAuto?: LifeAutoConfig }) {
                         style={{ color: item.color }}
                       />
                       {item.label}
+                      {item.href === "/daily" && toReview > 0 && (
+                        <span
+                          className={reviewBadge}
+                          aria-label={`${toReview} to review`}
+                        >
+                          {badgeCount(toReview)}
+                        </span>
+                      )}
                     </SpaceLink>
                   );
                 })}
@@ -272,11 +291,11 @@ export function MobileDock({ lifeAuto }: { lifeAuto?: LifeAutoConfig }) {
             })}
             <button
               type="button"
-              aria-label="More"
+              aria-label={toReview > 0 ? `More, ${toReview} to review` : "More"}
               aria-expanded={moreOpen}
               onClick={() => setMoreOpen((v) => !v)}
               className={cn(
-                "group flex items-center rounded-full p-2.5 max-[350px]:px-2 transition-all duration-200 active:scale-90",
+                "group relative flex items-center rounded-full p-2.5 max-[350px]:px-2 transition-all duration-200 active:scale-90",
                 moreOpen
                   ? "bg-primary/15 text-primary shadow-[inset_0_0_0_1.5px_var(--primary)]"
                   : moreActive
@@ -291,6 +310,14 @@ export function MobileDock({ lifeAuto }: { lifeAuto?: LifeAutoConfig }) {
                 )}
                 strokeWidth={2}
               />
+              {toReview > 0 && !moreOpen && (
+                <span
+                  aria-hidden
+                  className={cn(reviewBadge, "absolute right-0 top-0 ml-0")}
+                >
+                  {badgeCount(toReview)}
+                </span>
+              )}
             </button>
           </div>
           {/* Capture in the current section */}

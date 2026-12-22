@@ -1,5 +1,5 @@
 import type { Task, Habit, HabitEntry, Note } from "@/lib/schemas";
-import { addDaysToIsoDate, isoDateInTz } from "@/lib/timezone";
+import { addDaysToIsoDate, dayOfStamp } from "@/lib/timezone";
 import {
   habitAppliesOn,
   normalizeHabitFrequency,
@@ -63,10 +63,7 @@ export function dailyReport(input: {
 }) {
   const { today, timezone, weekStart, tasks, habitEntries } = input;
   const yesterday = shift(today, -1);
-  const dayOf = (date: string | null) =>
-    date && date.includes("T") && Number.isFinite(Date.parse(date))
-      ? isoDateInTz(new Date(date), timezone)
-      : date;
+  const dayOf = (date: string | null) => dayOfStamp(date, timezone);
   const work = tasks.map(
     ({
       id,

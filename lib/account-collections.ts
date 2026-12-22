@@ -5,6 +5,7 @@ export const EXPORTED_COLLECTIONS = [
   "agenda",
   "aiUsage",
   "calendarFeeds",
+  "dailyReviews",
   "externalEvents",
   "goals",
   "habitEntries",

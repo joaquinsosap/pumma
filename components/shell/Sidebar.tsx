@@ -100,7 +100,7 @@ const nav = [
     label: "The Daily",
     icon: Newspaper,
     color: "text-primary",
-    countKey: null,
+    countKey: "toReview" as const,
   },
 ];
 
@@ -110,6 +110,8 @@ type Counts = {
   habits: number;
   goals: number;
   projects: number;
+  /** Null with nothing to review: The Daily shows no zero. */
+  toReview: number | null;
 };
 
 type Props = {
@@ -315,8 +317,15 @@ export function Sidebar({
                           "font-mono text-[11px] font-semibold",
                           item.countKey === "openTasks"
                             ? "text-tasks"
-                            : "text-faint2",
+                            : item.countKey === "toReview"
+                              ? "text-primary"
+                              : "text-faint2",
                         )}
+                        title={
+                          item.countKey === "toReview"
+                            ? `${count} to review`
+                            : undefined
+                        }
                       >
                         {count}
                       </span>
@@ -414,12 +423,17 @@ function SidebarRail({
           const count = item.countKey ? counts[item.countKey] : null;
           const shortcut = SPACE_SHORTCUTS.find((sc) => sc.href === item.href)?.key;
           const tasks = item.countKey === "openTasks";
+          const review = item.countKey === "toReview";
           return (
             <SpaceLink
               key={item.href}
               href={hrefWithAppParams(item.href, life)}
               title={spaceShortcuts && shortcut ? `${item.label} (${shortcut})` : item.label}
-              aria-label={count ? `${item.label}, ${count}` : item.label}
+              aria-label={
+                count
+                  ? `${item.label}, ${count}${review ? " to review" : ""}`
+                  : item.label
+              }
               aria-current={active ? "page" : undefined}
               className={cn(
                 "group relative flex h-10 min-h-8 w-11 items-center justify-center rounded-lg transition-colors duration-150 hover:bg-hover",
@@ -433,12 +447,16 @@ function SidebarRail({
                 )}
                 strokeWidth={2}
               />
-              {/* Open tasks are the count worth a glance, so only they get a badge. */}
-              {count && pathname !== "/daily" ? (
+              {/* Open tasks and a waiting review are the counts worth a glance, so only they get a badge. The review keeps its own on the paper: it stands until it is answered. */}
+              {count && (review || pathname !== "/daily") ? (
                 <span
                   className={cn(
                     "absolute right-0 top-0.5 min-w-[15px] rounded-full px-[3px] text-center font-mono text-[9px] font-semibold leading-[14px]",
-                    tasks ? "bg-tasks text-background" : "text-faint2",
+                    tasks
+                      ? "bg-tasks text-background"
+                      : review
+                        ? "bg-primary text-background"
+                        : "text-faint2",
                   )}
                 >
                   {count > 99 ? "99+" : count}

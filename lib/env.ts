@@ -31,6 +31,8 @@ const envSchema = z
     // BILLING_ENABLED=1, and self-hosted installs never set these.
     BILLING_ENABLED: z.enum(["0", "1"]).optional(),
     OWNER_EMAILS: z.string().optional(),
+    // 0 takes the review off The Daily and refuses drafts for it.
+    DAILY_REVIEW: z.enum(["0", "1"]).optional(),
     // Where anonymous visitors at "/" are sent (a hosted marketing page).
     MARKETING_HOME: z.string().optional(),
     // Every public path the proxy routes to the marketing service, comma

@@ -1,3 +1,4 @@
+import { after } from "next/server";
 import { TagMenuProvider } from "@/components/tags/TagMenuProvider";
 import { SidebarWithTag } from "@/components/shell/SidebarWithTag";
 import { OmniBox } from "@/components/shell/OmniBox";
@@ -22,6 +23,10 @@ import { QuickFindProvider } from "@/components/find/QuickFind";
 import { NotifyNudge } from "@/components/pwa/NotifyNudge";
 import { vapidPublicKey } from "@/lib/push";
 import { loadShellData } from "@/lib/data";
+import { rememberDay } from "@/lib/daily-review/day-server";
+import { loadPending } from "@/lib/daily-review/load-server";
+import { iso } from "@/lib/date";
+import { listTasks } from "@/lib/sharing/access";
 import { tutorialDisabled } from "@/lib/tutorial";
 import { displayName } from "@/lib/user-display";
 import { resolveLifeView } from "@/lib/life-view-server";
@@ -61,12 +66,30 @@ export default async function AppLayout({
   // Paywall gate (no-op unless BILLING_ENABLED=1): unpaid accounts → /billing.
   await requireAccess();
   const lifeView = await resolveLifeView();
+  const userId = await getSessionUserId();
   // The status map is a small read of its own, asked beside the shell's batch so the page waits no longer for it.
   const [data, statusMap] = await Promise.all([
     loadShellData({ lifeView }),
-    getSessionUserId().then((id) => (id ? jiraStatusMap(id) : null)),
+    userId ? jiraStatusMap(userId) : null,
   ]);
   const s = data.settings;
+  let toReview = 0;
+  if (userId) {
+    const { timezone } = data;
+    // Both sides of life, from the batch above.
+    const everyTask = await listTasks(userId);
+    toReview = await loadPending(userId, {
+      today: iso(new Date(), timezone),
+      timezone,
+      life: lifeView,
+    });
+    // Once the page is out: it waits for nothing, and a failure here is nobody's error screen.
+    after(() =>
+      rememberDay(userId, everyTask, timezone, { opened: true }).catch(
+        () => {},
+      ),
+    );
+  }
   // Only a connected Jira sends moves or marks tickets.
   const jiraMap = s?.jiraTokenLast4 ? statusMap : null;
   const lifeAuto = {
@@ -88,7 +111,7 @@ export default async function AppLayout({
 
   const sidebar = (
     <SidebarWithTag
-      counts={data.counts}
+      counts={{ ...data.counts, toReview: toReview || null }}
       tags={data.tags}
       tasks={plateTasks}
       notes={shellNotes}
@@ -169,7 +192,7 @@ export default async function AppLayout({
                 <div className="app-page relative flex min-h-0 flex-1 flex-col overflow-hidden">
                   {children}
                 </div>
-                <MobileDock lifeAuto={lifeAuto} />
+                <MobileDock lifeAuto={lifeAuto} toReview={toReview} />
                 {/* Always mounted; it decides for itself whether to appear.
                     The gate used to live here, which meant any refresh during
                     the tour re-evaluated it — and since the tour is recorded

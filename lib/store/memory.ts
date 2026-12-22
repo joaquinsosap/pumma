@@ -6,6 +6,7 @@ import type {
   ProjectInviteDoc,
   ProjectMemberDoc,
 } from "@/lib/schemas";
+import type { DailyReviewDoc } from "@/lib/schemas/daily-review";
 
 export type MemoryStore = SeedData & {
   seeded: boolean;
@@ -14,6 +15,8 @@ export type MemoryStore = SeedData & {
   projectInvites: ProjectInviteDoc[];
   /** The ways into accounts that were given. */
   accountLinks: AccountLinkDoc[];
+  /** The reviews in The Daily. Made as the days go by. */
+  dailyReviews: DailyReviewDoc[];
 };
 
 const globalForStore = globalThis as unknown as {
@@ -28,6 +31,7 @@ function freshStore(): MemoryStore {
     projectMembers: [],
     projectInvites: [],
     accountLinks: [],
+    dailyReviews: [],
     seeded: true,
   };
 }

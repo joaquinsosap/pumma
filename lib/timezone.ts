@@ -180,6 +180,17 @@ export function isoDateInTz(date: Date, timeZone: string): string {
   return isoFormatter(timeZone).format(date);
 }
 
+/** The day something was stamped, in the given timezone. A plain date is already a day. Not for a due date: its time is local. */
+export function dayOfStamp(
+  stamp: string | null | undefined,
+  timeZone: string,
+): string | null {
+  if (!stamp) return null;
+  return stamp.includes("T") && Number.isFinite(Date.parse(stamp))
+    ? isoDateInTz(new Date(stamp), timeZone)
+    : stamp;
+}
+
 /** Wall-clock time HH:mm in the given timezone. */
 export function formatTimeHMInTz(date: Date, timeZone: string): string {
   const p = tzParts(date, timeZone);

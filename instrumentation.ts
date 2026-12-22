@@ -10,6 +10,9 @@ export async function register() {
     // is a minute away and every query inside is guarded.
     const { startNotificationLoops } = await import("@/lib/notifications-loop");
     startNotificationLoops();
+    // The plan each day begins with, for the review in The Daily.
+    const { startDayLoop } = await import("@/lib/daily-review/day-loop");
+    startDayLoop();
 
     if (process.env.DATA_SOURCE === "mongodb") {
       const { warmMongoConnection } = await import("@/lib/mongodb");

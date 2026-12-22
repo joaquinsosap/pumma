@@ -52,6 +52,14 @@ export const SPECS = {
   // The endpoint is a capability: whoever holds it can push to that browser
   // until it is revoked. Same reasoning as a calendar feed URL.
   pushSubscriptions: { fields: ["endpoint", "p256dh", "auth"] },
+  // What somebody worked on yesterday, in words. `problem` can name a task or a person.
+  dailyReviews: {
+    fields: [],
+    arrays: [
+      { path: "rows", fields: ["title", "why", "mark", "problem"] },
+      { path: "coverage", fields: ["source"] },
+    ],
+  },
 } as const satisfies Record<string, Spec>;
 
 // Deliberately absent:

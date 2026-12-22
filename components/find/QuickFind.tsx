@@ -84,6 +84,18 @@ export function useQuickFind(): QuickFindApi {
   return useContext(QuickFindContext);
 }
 
+type ShellLists = Pick<Data, "tasks" | "projects" | "tags">;
+const ShellListsContext = createContext<ShellLists>({
+  tasks: [],
+  projects: [],
+  tags: [],
+});
+
+/** The lists every page already has, on the side of life that is showing, for a dialog to pick from without asking for them again. */
+export function useShellLists(): ShellLists {
+  return useContext(ShellListsContext);
+}
+
 function macLike(): boolean {
   return /Mac|iPhone|iPad|iPod/i.test(navigator.platform || navigator.userAgent);
 }
@@ -243,10 +255,17 @@ export function QuickFindProvider({
   }, [openFind]);
 
   const api = useMemo(() => ({ open: openFind }), [openFind]);
+  const { tasks, projects, tags } = data;
+  const lists = useMemo(
+    () => ({ tasks, projects, tags }),
+    [tasks, projects, tags],
+  );
 
   return (
     <QuickFindContext.Provider value={api}>
-      {children}
+      <ShellListsContext.Provider value={lists}>
+        {children}
+      </ShellListsContext.Provider>
       <DialogPrimitive.Root open={open} onOpenChange={setOpen}>
         {showPanel && (
           <QuickFindPanel

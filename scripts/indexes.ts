@@ -85,6 +85,12 @@ async function main() {
     await db
       .collection("lifeDays")
       .createIndex({ userId: 1, date: 1 }, { unique: true });
+    // One review per person and day. The second is for the clock, which asks
+    // who had PUMMA open lately whoever they are.
+    await db
+      .collection("dailyReviews")
+      .createIndex({ userId: 1, date: 1 }, { unique: true });
+    await db.collection("dailyReviews").createIndex({ date: 1 });
 
     // Shared projects. "What did I join" and "who is in mine" are both asked on
     // every page and again and again by an open one, so both need an index.

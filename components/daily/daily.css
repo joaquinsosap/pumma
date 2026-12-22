@@ -31,6 +31,14 @@
   letter-spacing: -0.035em;
   margin: 4px 0 11px;
 }
+.paper-section h2:focus {
+  outline: none;
+}
+.paper-section h3 {
+  font-size: 15px;
+  font-weight: 600;
+  line-height: 1.35;
+}
 .paper-label {
   font-family: var(--font-mono);
   font-size: 11px;
@@ -45,11 +53,17 @@
   gap: 16px;
   grid-template-columns: minmax(0, 1fr);
 }
-.paper-grid > div {
+.paper-grid > div,
+.paper-side > div {
   display: grid;
   min-width: 0;
   gap: 16px;
   grid-template-columns: minmax(0, 1fr);
+}
+/* Always there, so the plan and the calendar keep their state when the review
+   opens or folds. It is a box of its own only beside an open review. */
+.paper-grid > .paper-side {
+  display: contents;
 }
 .paper-section {
   padding: 14px 18px;
@@ -158,6 +172,9 @@ a.paper-row:hover {
   .paper-grid {
     grid-template-columns: minmax(0, 1.2fr) minmax(0, 1fr);
   }
+  .paper-ask {
+    grid-column: 1/-1;
+  }
   .paper-review {
     grid-column: 1/-1;
     grid-template-columns: repeat(2, minmax(0, 1fr)) !important;
@@ -182,9 +199,32 @@ a.paper-row:hover {
     grid-row: 1;
   }
 }
+/* While yesterday has questions left they come first, with the day beside them. */
+@container (min-width: 860px) {
+  .paper-grid[data-ask] {
+    grid-template-columns: minmax(0, 1.9fr) minmax(300px, 1fr);
+    grid-template-rows: auto 1fr;
+  }
+  .paper-grid[data-ask] > .paper-ask {
+    grid-area: 1/1;
+  }
+  .paper-grid[data-ask] > .paper-side {
+    display: grid;
+    grid-area: 1/2 / span 2;
+    align-content: start;
+  }
+  .paper-grid[data-ask] :is(.paper-plan, .paper-now) {
+    grid-area: auto;
+  }
+  .paper-grid[data-ask] > .paper-review {
+    grid-area: 2/1;
+    grid-template-columns: repeat(2, minmax(0, 1fr)) !important;
+  }
+}
 @container (max-width: 440px) {
   .paper-grid,
-  .paper-grid > div {
+  .paper-grid > div,
+  .paper-side > div {
     gap: 10px;
   }
   .paper-mast {
@@ -235,5 +275,178 @@ a.paper-row:hover {
 @container (max-width: 340px) {
   .paper-index {
     font-size: 12px;
+  }
+}
+
+/* Yesterday's review */
+.paper-ask-row {
+  /* Clear of the section tabs above and the phone's bar below. */
+  scroll-margin-block: 72px;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px 14px;
+  border-top: 1px solid var(--row-divider);
+  padding: 12px 0;
+  line-height: 1.4;
+}
+/* Too narrow for both, the answers go under the words. */
+.paper-ask-what {
+  flex: 1 1 230px;
+  min-width: 0;
+}
+.paper-ask-what > b {
+  font-weight: 600;
+}
+.paper-where {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 2px 12px;
+  margin-top: 3px;
+  font: 600 11px/1.5 var(--font-mono);
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  color: var(--muted);
+}
+.paper-where .paper-link {
+  min-height: 26px;
+  font: 600 13px/1.4 var(--font-sans);
+  letter-spacing: 0;
+  text-transform: none;
+}
+.paper-answers {
+  display: grid;
+  gap: 6px;
+  min-width: 0;
+}
+.paper-choices {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 5px;
+}
+.paper-choice {
+  min-height: 34px;
+  border: 1px solid var(--rim);
+  border-radius: 7px;
+  padding: 5px 11px;
+  background: var(--well);
+  color: var(--ink);
+  font-size: 13px;
+  font-weight: 600;
+  white-space: nowrap;
+  transition:
+    color 0.2s,
+    background-color 0.2s,
+    border-color 0.2s;
+}
+.paper-choice:hover:not(:disabled) {
+  border-color: var(--primary);
+}
+.paper-choice[data-hint] {
+  border-style: dashed;
+  border-color: var(--primary);
+}
+.paper-choice[aria-pressed="true"] {
+  border-color: var(--primary);
+  background: var(--primary);
+  color: var(--on-primary);
+}
+.paper-choice:disabled,
+.paper-go:disabled {
+  opacity: 0.5;
+}
+.paper-go {
+  min-height: 42px;
+  border-radius: 7px;
+  padding: 8px 15px;
+  background: var(--primary);
+  color: var(--on-primary);
+  font-weight: 600;
+  white-space: nowrap;
+  transition: filter 0.2s;
+}
+.paper-go:hover:not(:disabled) {
+  filter: brightness(0.93);
+}
+.paper-item {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  min-height: 32px;
+  font-size: 13px;
+  cursor: pointer;
+}
+.paper-step {
+  display: grid;
+  place-items: center;
+  width: 32px;
+  height: 32px;
+  flex-shrink: 0;
+  border-radius: 7px;
+  color: var(--muted);
+}
+.paper-step:hover {
+  background: var(--hover);
+  color: var(--ink);
+}
+.paper-fold {
+  margin-top: 10px;
+  border-top: 1px solid var(--border);
+}
+.paper-fold > summary {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  min-height: 42px;
+  font-weight: 600;
+  cursor: pointer;
+  list-style: none;
+}
+.paper-fold > summary::-webkit-details-marker {
+  display: none;
+}
+.paper-fold > summary > svg {
+  transition: rotate 0.2s;
+}
+.paper-fold[open] > summary > svg {
+  rotate: 180deg;
+}
+.paper-dialog {
+  font-size: 14px;
+  overflow-wrap: anywhere;
+}
+.paper-dialog-title {
+  font:
+    700 24px/1.1 Georgia,
+    "Times New Roman",
+    serif;
+  letter-spacing: -0.035em;
+  color: var(--ink);
+}
+@container (max-width: 659px) {
+  .paper-choice,
+  .paper-item,
+  .paper-where .paper-link {
+    min-height: 40px;
+  }
+  .paper-step {
+    width: 40px;
+    height: 40px;
+  }
+}
+.paper-dialog .paper-choice {
+  min-height: 42px;
+}
+@media (pointer: coarse) {
+  .paper-choice,
+  .paper-item,
+  .paper-where .paper-link {
+    min-height: 40px;
+  }
+  .paper-step {
+    width: 40px;
+    height: 40px;
   }
 }

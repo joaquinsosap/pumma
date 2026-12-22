@@ -104,6 +104,15 @@ handed back to the user to check.
   and the session's own sign-in email in `OWNER_EMAILS`, and each action in
   `lib/actions/given.ts` asks `getOwnerNow()` again. No MCP tool and nothing the
   assistant drafts reaches those actions.
+- **Only a person answers a review.** `submit_daily_review` leaves rows in a
+  draft and never changes a task; what was applied, turned down or typed
+  stands (`lib/daily-review/intake.ts`). No tool answers or applies. The
+  review changes tasks in `lib/daily-review/apply-server.ts` alone, after the
+  preview, and only for the answers that were on the screen. A save whose
+  reply was lost is settled by looking at the task, never by sending it again.
+- **Reading the review never writes it.** The day's plan is saved by
+  `rememberDay` once the page is out, and by the clock when a day begins. It
+  is the only record of what was planned: a due date moved since hides it.
 - **`app/billing/route.ts` answers no page on purpose.** `/billing` is the
   site's. When a save sends somebody there, Next asks the app for that page
   first, and the app's own "not found" was drawn over what they had open. The
