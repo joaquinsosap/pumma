@@ -6,7 +6,6 @@ import { TimeZoneProvider } from "@/components/shell/TimeZoneProvider";
 import { TimezoneSync } from "@/components/shell/TimezoneSync";
 import { SaveCatchUp } from "@/components/shell/SaveCatchUp";
 import { SharedPulse } from "@/components/shell/SharedPulse";
-import { ShellFrame } from "@/components/shell/ShellFrame";
 import { RemovalProvider } from "@/components/shell/RemovalProvider";
 import { AssistantProvider } from "@/components/assistant/AssistantProvider";
 import { TaskTimerProvider } from "@/components/tasks/TaskTimerProvider";
@@ -30,33 +29,9 @@ import { isOnMyPlate } from "@/lib/sharing/rules";
 import { getSessionUserId, isAuthEnabled } from "@/lib/auth/session";
 import { jiraStatusMap } from "@/lib/jira/connection-server";
 import { requireAccess } from "@/lib/auth/session";
-import { Bar, Panel } from "@/components/shell/skeleton";
-import { PagePlaceholder } from "@/components/shell/PagePlaceholder";
 import type { Note, Task, ShellNote, ShellTask } from "@/lib/schemas";
 
 export const dynamic = "force-dynamic";
-
-function ShellFallback() {
-  return (
-    <div aria-busy="true" aria-label="Loading" className="flex h-dvh overflow-hidden bg-background text-ink">
-      <aside className="hidden w-16 shrink-0 space-y-5 border-r border-border bg-surface2 px-4 pt-6 lg:block xl:w-[236px]">
-        <Bar className="h-6 w-3/4" />
-        <Bar className="mb-12 h-10" />
-        {Array.from({ length: 9 }, (_, i) => (
-          <Bar key={i} className="h-4" width={i % 2 ? "60%" : "78%"} />
-        ))}
-      </aside>
-      <main className="app-shell flex min-w-0 flex-1 flex-col overflow-hidden px-3 pt-3 lg:px-6 lg:pt-5">
-        <Panel className="mb-[18px] hidden shrink-0 space-y-5 p-5 lg:block">
-          <Bar className="h-6 w-3/4" />
-          <Bar className="h-5 w-1/2" />
-          <Bar className="h-5 w-2/3" />
-        </Panel>
-        <PagePlaceholder />
-      </main>
-    </div>
-  );
-}
 
 // Only the fields the shell reads. Keep one shared array per kind so
 // React can reference it again instead of sending another copy.
@@ -77,7 +52,12 @@ function slimNotes(notes: Note[]): ShellNote[] {
   }));
 }
 
-async function renderShell({ children }: { children: React.ReactNode }) {
+// It waits for its read, with no placeholder above the app: see "No Suspense above the app" in CLAUDE.md.
+export default async function AppLayout({
+  children,
+}: {
+  children: React.ReactNode;
+}) {
   // Paywall gate (no-op unless BILLING_ENABLED=1): unpaid accounts → /billing.
   await requireAccess();
   const lifeView = await resolveLifeView();
@@ -217,27 +197,4 @@ async function renderShell({ children }: { children: React.ReactNode }) {
       </RemovalProvider>
     </TimeZoneProvider>
   );
-}
-
-export default async function AppLayout({ children }: { children: React.ReactNode }) {
-  // Flushing a fallback for a fast read can hold ready content behind
-  // React's 300 ms reveal delay. Give the shell a short head start. A fast
-  // read wins immediately, a slow one keeps running under the placeholder.
-  const shell = renderShell({ children });
-  let timer: ReturnType<typeof setTimeout> | undefined;
-  try {
-    const ready = await Promise.race([
-      shell,
-      new Promise<null>((resolve) => {
-        timer = setTimeout(() => resolve(null), 80);
-      }),
-    ]);
-    return (
-      <ShellFrame waiting={!ready} placeholder={<ShellFallback />}>
-        {ready ?? shell}
-      </ShellFrame>
-    );
-  } finally {
-    clearTimeout(timer);
-  }
 }

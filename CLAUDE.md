@@ -99,10 +99,16 @@ handed back to the user to check.
   shared project those are other people's pages. A patch goes through
   `changesTo` (`lib/db/checked.ts`). `sharing-junk.test.ts` sends junk to each
   action that writes a shared row: a new action goes on its list.
-- **A layout returns one shape.** `app/(app)/layout.tsx` skips its placeholder
-  when the read is fast. Returned bare in one draw and inside a `Suspense` in
-  the next, React builds the whole app again and drops half-typed text.
-  `ShellFrame` keeps the shape of the first draw.
+- **No `Suspense` above the app.** `app/(app)/layout.tsx` waits for its read
+  and returns one shape. A placeholder on slow reads only made two shapes: a
+  save that read faster or slower than the draw before it built the whole app
+  again and dropped half-typed text. A placeholder that is always there loses
+  saves: when the page arrives while React draws, `pingSuspendedRoot` drops
+  the wake-up, and the change stays off the screen until the next key or
+  click (18 of 40 saves on a slowed processor, 0 of 40 without it).
+  With the app in one piece, its effects run before Next listens to the
+  address: one that writes it as the page starts waits a task first
+  (`setTimeout(..., 0)`), as `Daily` and `SaveCatchUp` do.
 - **An optimistic list takes a change, not a copy.**
   `useOptimistic(list, (list, change) => change(list))`, as in `TaskList`, so
   a tick survives the list under it moving. That list is a new array on every

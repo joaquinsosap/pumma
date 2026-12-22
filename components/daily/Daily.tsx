@@ -457,11 +457,14 @@ export function Daily({
   useEffect(() => {
     // Home renders the first edition directly. Keep it selected during
     // action refreshes without a second navigation racing hydration.
-    const url = new URL(window.location.href);
-    if (url.pathname === "/" && !url.searchParams.has("edition")) {
-      url.searchParams.set("edition", "daily");
-      window.history.replaceState(null, "", url);
-    }
+    // On the next task: Next hears of the address from an effect above this one.
+    const keep = window.setTimeout(() => {
+      const url = new URL(window.location.href);
+      if (url.pathname === "/" && !url.searchParams.has("edition")) {
+        url.searchParams.set("edition", "daily");
+        window.history.replaceState(null, "", url);
+      }
+    }, 0);
     if (automatic) remember(cookieName, today);
     const refresh = () => {
       if (
@@ -473,6 +476,7 @@ export function Daily({
     document.addEventListener("visibilitychange", refresh);
     const timer = setInterval(refresh, 60000);
     return () => {
+      window.clearTimeout(keep);
       document.removeEventListener("visibilitychange", refresh);
       clearInterval(timer);
     };

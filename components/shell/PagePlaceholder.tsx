@@ -1,6 +1,5 @@
 "use client";
 
-import { usePathname } from "next/navigation";
 import Assistant from "@/app/(app)/assistant/placeholder";
 import Calendar from "@/app/(app)/calendar/placeholder";
 import Daily from "@/app/(app)/daily/placeholder";
@@ -27,10 +26,8 @@ const pages: Record<string, React.ComponentType> = {
   tasks: Tasks,
 };
 
-// On a pending link the pathname still belongs to the outgoing screen.
-export function PagePlaceholder({ href }: { href?: string }) {
-  const pathname = usePathname();
-  const path = (href ?? pathname).split(/[/?]/)[1];
-  const Page = pages[path] ?? Home;
+/** The grey shape of the page a pending link opens. */
+export function PagePlaceholder({ href }: { href: string }) {
+  const Page = pages[href.split(/[/?]/)[1]] ?? Home;
   return <Page />;
 }
