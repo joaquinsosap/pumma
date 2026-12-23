@@ -1007,15 +1007,53 @@ function NoteEditor({
     note.id,
   );
 
-  // A delete or a turn into a task leaves at once; unsaved typing goes first, or the closing editor would save it to a note on its way out.
+  // A deleted note leaves at once; unsaved typing goes first, or the closing editor would save it to a note on its way out.
   const { remove } = useRemoval();
-  const leave = (
-    save: () => Promise<{ ok: boolean; error?: string }>,
-    after: () => void,
-  ) => {
+  const deleteIt = () => {
     cancelTitle();
     cancelBody();
-    remove(removalKey.note(note.id), save, after);
+    remove(
+      removalKey.note(note.id),
+      () => deleteNoteAction(note.id),
+      () => toast.success("Note deleted"),
+    );
+  };
+  const turning = useRef(false);
+  const turnIntoTask = () => {
+    if (turning.current) return;
+    const typed = {
+      title: title !== note.title && title.trim() ? title : undefined,
+      body: body !== note.body ? body : undefined,
+    };
+    flushTitle();
+    flushBody();
+    // With words the page does not have yet, the boxes stay up until the task has them: a lost or refused save leaves them there. A note other people read stays anyway.
+    const waits =
+      note.shared || typed.title !== undefined || typed.body !== undefined;
+    remove(
+      waits ? [] : removalKey.note(note.id),
+      async () => {
+        turning.current = true;
+        try {
+          return await convertNoteToTask(note.id, typed);
+        } finally {
+          turning.current = false;
+        }
+      },
+      (res) => {
+        const staysIn = res.data?.staysIn;
+        if (staysIn) {
+          toast.success(
+            `Converted to task. The note stays, everyone in ${staysIn} can read it.`,
+          );
+          return;
+        }
+        // The note is gone, so the closing boxes have nothing to save it to.
+        cancelTitle();
+        cancelBody();
+        toast.success("Converted to task");
+      },
+    );
   };
   const pickColor = (picked: string) => {
     const next = color === picked ? null : picked;
@@ -1069,23 +1107,13 @@ function NoteEditor({
         <button
           type="button"
           className="rounded-md border border-tasks/40 bg-tasks/10 px-2.5 py-1 font-mono text-[11px] font-semibold text-tasks/80"
-          onClick={() =>
-            leave(
-              () => convertNoteToTask(note.id),
-              () => toast.success("Converted to task"),
-            )
-          }
+          onClick={turnIntoTask}
         >
           → Task
         </button>
         <DeleteButton
           label="Delete note"
-          onClick={() =>
-            leave(
-              () => deleteNoteAction(note.id),
-              () => toast.success("Note deleted"),
-            )
-          }
+          onClick={deleteIt}
         />
         {/* The note's menu, as a right-click on its card opens it, for a touch screen or anyone who did not know. */}
         <button

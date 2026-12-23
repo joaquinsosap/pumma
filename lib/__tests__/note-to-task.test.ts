@@ -44,9 +44,8 @@ const label = async (name: string) =>
 const lifeTag = (name: string) =>
   getStore().tags.find((t) => t.userId === userId && t.name === name)!._id;
 
-/** The task the note became. */
-async function turned(tagIds: string[]) {
-  const note = await insertNote({
+const written = (tagIds: string[] = []) =>
+  insertNote({
     userId,
     title: "Order the seeds",
     body: "Two kinds of tomato",
@@ -56,6 +55,12 @@ async function turned(tagIds: string[]) {
     createdAt: DAY,
     updatedAt: DAY,
   });
+
+const noteIds = () => getStore().notes.map((n) => n._id);
+
+/** The task the note became. */
+async function turned(tagIds: string[]) {
+  const note = await written(tagIds);
   const before = new Set(getStore().tasks.map((t) => t._id));
   expect(await convertNoteToTask(note.id)).toMatchObject({ ok: true });
   const made = getStore().tasks.filter((t) => !before.has(t._id));
@@ -112,5 +117,39 @@ describe("a note turned into a task", () => {
 
     expect(task.projectId).toBeNull();
     expect(task.tagIds).toContain(spring.id);
+  });
+
+  it("leaves Notes, and only that one does", async () => {
+    const note = await written();
+    const others = noteIds().filter((id) => id !== note.id);
+    expect(await convertNoteToTask(note.id)).toMatchObject({
+      ok: true,
+      data: { staysIn: null },
+    });
+    expect(noteIds()).toEqual(others);
+    expect(await convertNoteToTask(note.id)).toMatchObject({ ok: false });
+  });
+
+  it("takes the words still in its boxes, whose save may be lost", async () => {
+    const note = await written();
+    await convertNoteToTask(note.id, { body: "Three kinds of tomato" });
+    const task = getStore().tasks.find((t) => t.description === "Three kinds of tomato");
+    expect(task?.title).toBe("Order the seeds");
+  });
+
+  it("stays a note, whole, when its words are refused", async () => {
+    const note = await written();
+    const tasks = getStore().tasks.length;
+    const res = await convertNoteToTask(note.id, { title: "x".repeat(201) });
+    expect(res.ok).toBe(false);
+    expect(noteIds()).toContain(note.id);
+    expect(getStore().tasks).toHaveLength(tasks);
+  });
+
+  it("keeps a long note whole", async () => {
+    const note = await written();
+    const long = "A line of the note.\n".repeat(2_000);
+    await convertNoteToTask(note.id, { body: long });
+    expect(getStore().tasks.some((t) => t.description === long)).toBe(true);
   });
 });

@@ -708,6 +708,18 @@ async function notesOfOthers(userId: string): Promise<Note[]> {
   return [...once.values()];
 }
 
+/** Where other people read a note of theirs. A hidden one is read by nobody else. */
+const sharedAt = (note: Note, shares: NotesShared[]) =>
+  note.hidden ? undefined : shares.find((s) => note.tagIds.includes(s.tagId));
+
+/** The title of the project other people read this note of theirs in, or null. */
+export async function noteReadIn(
+  userId: string,
+  note: Note,
+): Promise<string | null> {
+  return sharedAt(note, await notesTheyShare(userId))?.title ?? null;
+}
+
 export const listNotes = cache(async (userId: string): Promise<Note[]> => {
   const [own, shares, others] = await Promise.all([
     notes.listNotes(userId),
@@ -716,8 +728,7 @@ export const listNotes = cache(async (userId: string): Promise<Note[]> => {
   ]);
   if (!shares.length && !others.length) return own;
   const seen = own.map((note) => {
-    if (note.hidden) return note;
-    const where = shares.find((s) => note.tagIds.includes(s.tagId));
+    const where = sharedAt(note, shares);
     return where
       ? { ...note, shared: { by: null, project: where.title } }
       : note;

@@ -705,6 +705,23 @@ describe("notes", () => {
     got(await as(ana, () => convertNoteToTask(own.id)));
     expect(await inProject()).toEqual(["Fix the sprinkler", "Paint the gate"]);
     expect((await rawTasks.listTasks(ana.id)).map((t) => t.title)).toEqual(["Hinges"]);
+    expect(await rawNotes.listNotes(ana.id)).toEqual([]);
+  });
+
+  it("stay for the others when their writer makes a task of one", async () => {
+    expect(got(await as(olga, () => convertNoteToTask(theirs.id)))).toEqual({
+      staysIn: shared.title,
+    });
+    expect((await access.listNotes(ana.id)).map((n) => n.title)).toEqual(["Seeds"]);
+    expect((await rawTasks.listTasks(olga.id)).map((t) => t.title)).toContain("Seeds");
+  });
+
+  it("leave when nobody else could read the one that became a task", async () => {
+    await as(olga, () => setNoteHidden(theirs.id, true));
+    expect(got(await as(olga, () => convertNoteToTask(theirs.id)))).toEqual({
+      staysIn: null,
+    });
+    expect(await rawNotes.listNotes(olga.id)).toEqual([]);
   });
 });
 

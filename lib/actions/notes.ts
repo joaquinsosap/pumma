@@ -19,6 +19,7 @@ import {
   insertTask,
   listProjects,
   listTags as listTagsInReach,
+  noteReadIn,
   updateNote,
 } from "@/lib/sharing/access";
 import { ownTagIds } from "@/lib/sharing/rules";
@@ -239,12 +240,32 @@ export async function deleteNoteAction(id: string): Promise<ActionResult> {
   };
 }
 
-export async function convertNoteToTask(id: string): Promise<ActionResult> {
+const typedWords = z
+  .object({ title: title.optional(), body: noteBody.optional() })
+  .optional();
+
+/**
+ * The note becomes a task and leaves Notes. `typed` is what its boxes hold
+ * beyond the page: a save of it may be on its way or lost, and the note will
+ * not be there to read it from again. A note other people read in a shared
+ * project stays, because taking it out would take it from them.
+ */
+export async function convertNoteToTask(
+  id: string,
+  typed?: { title?: string; body?: string },
+): Promise<ActionResult<{ staysIn: string | null }>> {
   const parsed = entityId.safeParse(id);
   if (!parsed.success) return { ok: false, error: "Invalid input" };
+  const words = typedWords.safeParse(typed);
+  if (!words.success) return { ok: false, error: refusal(words.error) };
   const userId = await requireUserId();
-  const note = await getNote(userId, parsed.data);
-  if (!note) return { ok: false, error: "Not found" };
+  const stored = await getNote(userId, parsed.data);
+  if (!stored) return { ok: false, error: "Not found" };
+  const note = {
+    ...stored,
+    title: words.data?.title ?? stored.title,
+    body: words.data?.body ?? stored.body,
+  };
   const { today: td } = await userToday();
   const [tags, projects] = await Promise.all([
     listTags(userId),
@@ -284,6 +305,9 @@ export async function convertNoteToTask(id: string): Promise<ActionResult> {
     completedAt: null,
   });
   if (project) await syncGoalsForProject(userId, project.id);
+  // Only once the task holds its words.
+  const staysIn = await noteReadIn(userId, stored);
+  if (!staysIn) await deleteNote(userId, stored.id);
   revalidatePath("/", "layout");
-  return { ok: true };
+  return { ok: true, data: { staysIn } };
 }
