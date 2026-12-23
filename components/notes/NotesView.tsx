@@ -670,6 +670,9 @@ export function NotesView({
               <NoteEditor
                 key={selected.id}
                 note={selected}
+                onWrite={() => {
+                  if (openId !== selected.id) pickNote(selected.id);
+                }}
                 onRefresh={() => router.refresh()}
                 onTogglePin={(pinned) => togglePin(selected.id, pinned)}
                 actions={[hideAction(selected)]}
@@ -724,11 +727,14 @@ function NoteToRead({
 
 function NoteEditor({
   note,
+  onWrite,
   onRefresh,
   onTogglePin,
   actions,
 }: {
   note: Note;
+  /** Words were typed. With no note picked the editor shows the first of the list, and a save can put another one first. */
+  onWrite: () => void;
   /** Re-read from the server. For changes that alter the list, not the text. */
   onRefresh: () => void;
   onTogglePin: (pinned: boolean) => void;
@@ -805,7 +811,10 @@ function NoteEditor({
         )}
         <EditableTitle
           value={title}
-          onChange={setTitle}
+          onChange={(value) => {
+            onWrite();
+            setTitle(value);
+          }}
           onCommit={flushTitle}
           onCancel={cancelTitle}
           placeholder="Untitled"
@@ -869,7 +878,10 @@ function NoteEditor({
         aria-label="Note body"
         className="min-h-0 flex-1 resize-none max-lg:px-3 max-lg:py-2 border-none bg-transparent px-5 py-4 text-[14.5px] leading-relaxed text-ink outline-none"
         value={body}
-        onChange={(e) => setBody(e.target.value)}
+        onChange={(e) => {
+          onWrite();
+          setBody(e.target.value);
+        }}
         onBlur={flushBody}
         placeholder="Start writing… markdown supported (# heading, **bold**, - list)"
       />
