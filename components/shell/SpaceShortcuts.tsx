@@ -4,7 +4,7 @@ import { useEffect } from "react";
 import { useRouter } from "next/navigation";
 import { useLifeView } from "@/components/shell/LifeAreaToggle";
 import { hrefWithLife } from "@/lib/life-area";
-import { isEditableTarget } from "@/lib/is-editable-target";
+import { isEditableTarget, isUntouchedNote } from "@/lib/is-editable-target";
 import { isTutorialActive } from "@/lib/tutorial-lock";
 import { spaceForKey } from "@/lib/space-shortcuts";
 
@@ -41,7 +41,8 @@ export function SpaceShortcuts({ enabled }: { enabled: boolean }) {
       if (isTutorialActive()) return;
       if (e.defaultPrevented || e.isComposing) return;
       // Typing into anything keeps the key.
-      if (isEditableTarget(document.activeElement)) return;
+      const active = document.activeElement;
+      if (isEditableTarget(active) && !isUntouchedNote(active)) return;
       // A dialog on screen is a question waiting for an answer; navigating
       // out from under it leaves the answer nowhere to go.
       if (document.querySelector('[role="dialog"]')) return;

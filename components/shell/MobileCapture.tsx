@@ -37,6 +37,7 @@ import { PROJECT_TITLE_MAX, projectCreatedLine } from "@/lib/project-created";
 import { capturableTags, isViewOnly } from "@/lib/sharing/rules";
 import { createFromOmni, undoCreate } from "@/lib/actions/tasks";
 import { announceNewTask } from "@/lib/new-task-arrival";
+import { announceNewNote } from "@/lib/new-note-arrival";
 import { entityHref } from "@/lib/entity-href";
 import { hrefWithLife, lifeAreaForCreate, viewShowing } from "@/lib/life-area";
 import { useLifeView } from "@/components/shell/LifeAreaToggle";
@@ -516,6 +517,7 @@ export function MobileCapture({
         for (const id of res.data.ids ?? [res.data.id])
           announceNewTask(id, null);
       }
+      if (type === "note" && res.data) announceNewNote(res.data.id);
       // After the save. Same rule as the desk bar: only a quick-picked due is
       // a preference worth learning from.
       nudge.record("captureType", type);

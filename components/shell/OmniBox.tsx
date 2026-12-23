@@ -47,7 +47,8 @@ import type { TaskPriority } from "@/lib/types";
 import type { DateOrder } from "@/lib/date-tokens";
 import { OmniHighlightInput } from "@/components/shell/OmniHighlightInput";
 import { announceNewTask } from "@/lib/new-task-arrival";
-import { isEditableTarget } from "@/lib/is-editable-target";
+import { announceNewNote } from "@/lib/new-note-arrival";
+import { isEditableTarget, isUntouchedNote } from "@/lib/is-editable-target";
 import {
   completeOmniToken,
   cycleTypeAtCaret,
@@ -422,7 +423,13 @@ export function OmniBox({
       const active = document.activeElement;
       // Someone typing in another field keeps normal Tab — that's their form's
       // business, not ours.
-      if (active !== inputRef.current && isEditableTarget(active)) return;
+      if (
+        active !== inputRef.current &&
+        isEditableTarget(active) &&
+        !isUntouchedNote(active)
+      ) {
+        return;
+      }
       // Dialogs, sheets and popovers keep normal Tab too, or they stop being
       // navigable by keyboard at all once open.
       if (
@@ -783,6 +790,7 @@ export function OmniBox({
           announceNewTask(id, typedAt);
         }
       }
+      if (type === "note" && res.data) announceNewNote(res.data.id);
       // After the save, never before. The due is only worth learning from
       // when it came from the quick-pick: a typed "#friday" is a decision
       // about one task, not a preference.

@@ -1,7 +1,7 @@
 "use client";
 
 import Link from "next/link";
-import { useRouter } from "next/navigation";
+import { useRouter, useSearchParams } from "next/navigation";
 import {
   useTransition,
   useState,
@@ -15,7 +15,7 @@ import { useAutosaveDraft } from "@/lib/use-autosave-draft";
 import { useSyncedDraft } from "@/lib/use-synced-draft";
 import { trySave } from "@/lib/try-save";
 import { useIsDesktop } from "@/lib/use-media-query";
-import { shortDate } from "@/lib/date";
+import { iso, oid, shortDate } from "@/lib/date";
 import {
   setReversedIn,
   sortNotes,
@@ -42,6 +42,8 @@ import {
 import type { Note, Tag } from "@/lib/schemas";
 import { tagBg } from "@/lib/parse";
 import {
+  createNote,
+  tagNoteFromWords,
   updateNoteAction,
   toggleNotePin,
   deleteNoteAction,
@@ -57,11 +59,17 @@ import { DeleteButton } from "@/components/ui/delete-button";
 import { EditableTitle } from "@/components/ui/editable-title";
 import { cn } from "@/lib/utils";
 import { hrefWithLife, type LifeView } from "@/lib/life-area";
-import { isLifeTag } from "@/lib/life-area-sync";
+import { hasLifeTag, isLifeTag, withLifeTags } from "@/lib/life-area-sync";
 import { noteHref } from "@/lib/note-href";
 import { notePreview } from "@/lib/note-preview";
-import { mostUsedTags } from "@/lib/note-tags";
+import { mostUsedTags, newTagWords, tagWords } from "@/lib/note-tags";
+import { nextNoteName } from "@/lib/note-name";
+import { onNewNote } from "@/lib/new-note-arrival";
+import { isEditableTarget } from "@/lib/is-editable-target";
+import { isTutorialActive } from "@/lib/tutorial-lock";
+import { toggleEntityTag } from "@/lib/actions/tags";
 import { EntityTagRow } from "@/components/tags/EntityTagRow";
+import { TagPicker } from "@/components/tags/TagPicker";
 import {
   Taggable,
   useTagMenu,
@@ -123,6 +131,28 @@ const FOLDED_KEY = "pumma:notes-list-folded";
 const GROUPED_KEY = "pumma:notes-grouped";
 /** The way of grouping last picked, so the folder button brings it back. */
 const GROUP_MODE_KEY = "pumma:notes-group-mode";
+
+/** The empty note Notes opens on: an id waiting for words, and the note it became once they were saved. */
+type BlankNote = { id: string; used: boolean; note: Note | null };
+
+function freshBlank(): BlankNote {
+  return { id: oid(), used: false, note: null };
+}
+
+/** The empty note, in the shape the editor takes. Nothing here is stored anywhere. */
+function unwritten(id: string): Note {
+  return {
+    id,
+    userId: "",
+    title: "",
+    body: "",
+    tagIds: [],
+    pinned: false,
+    lifeArea: "both",
+    createdAt: "",
+    updatedAt: "",
+  };
+}
 
 /** A card is as tall as its note: with nothing to say beyond the title, there is no text block. */
 function NoteCardText({ note }: { note: Note }) {
@@ -223,6 +253,11 @@ export function NotesView({
   // load. See the list item's onClick for why.
   const [openId, setOpenId] = useState<string | null>(selectedId);
   useEffect(() => setOpenId(selectedId), [selectedId]);
+  // Clicking Notes with a note open asks for the empty one. Picking a note here moved the address without the page hearing of it, so the address is what says so.
+  const inAddress = useSearchParams().get("note");
+  useEffect(() => {
+    if (!inAddress) setOpenId(null);
+  }, [inAddress]);
 
   // A star answers the click: the pick shows at once and the server's value takes over when it changes.
   const [pins, setPins] = useSyncedDraft<Record<string, boolean>>(
@@ -268,8 +303,19 @@ export function NotesView({
     if (!hiddenCount) setShowHidden(false);
   }, [hiddenCount]);
 
-  // A link can still open a hidden note; the list shows it only once opened up.
-  const selected = sorted.find((n) => n.id === openId) ?? listed[0] ?? null;
+  // The empty note is the same box before and after its words are saved, so the caret stays put. The next empty one gets its own id.
+  const [blank, setBlank] = useState(freshBlank);
+  const landed = notes.find((n) => n.id === blank.id);
+  if (blank.used && (openId !== blank.id || gone.has(removalKey.note(blank.id)))) {
+    setBlank(freshBlank());
+  } else if (landed && landed !== blank.note) {
+    setBlank({ ...blank, note: landed });
+  }
+
+  // A link can still open a hidden note; the list shows it only once opened up. With none open it is null, and the empty note is on screen.
+  const selected = sorted.find((n) => n.id === openId) ?? null;
+  // A note tagged #personal while Work is on screen leaves the list, and stays open until its writer is done with it.
+  const editing = selected ?? blank.note ?? unwritten(blank.id);
   // What a hide reads when it lands. A card's menu holds the Hide it was drawn with, from before its right-click opened that note.
   const now = useRef({ openId, listed, showHidden });
   useLayoutEffect(() => {
@@ -279,7 +325,7 @@ export function NotesView({
   const showFolded = folded && listed.length > 0;
   // Phone master-detail: the list, or the editor with a back link, never both.
   // Wider screens show both side by side.
-  const explicit = Boolean(openId && sorted.some((n) => n.id === openId));
+  const explicit = Boolean(selected);
   const tagMap = new Map(tags.map((t) => [t.id, t]));
   const quickTags = useMemo(() => mostUsedTags(notes, tags), [notes, tags]);
 
@@ -288,6 +334,18 @@ export function NotesView({
     setOpenId(id);
     window.history.replaceState(null, "", hrefWithLife(noteHref(id), lifeView));
   };
+
+  // A note from the capture bar opens here when nothing else is open.
+  useEffect(
+    () =>
+      onNewNote((id) => {
+        if (now.current.openId) return;
+        // A phone shows the list or a note, never both, and the list is what it was on.
+        if (window.matchMedia("(min-width: 768px)").matches) pickNote(id);
+      }),
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [lifeView],
+  );
 
   const openNote = (e: React.MouseEvent, id: string) => {
     // A phone genuinely changes page here: the list and the editor are never
@@ -645,7 +703,8 @@ export function NotesView({
                 notes={listed}
                 // A joined project's other tags are its owner's: they go in nobody else's folders.
                 tags={tags.filter((t) => !t.shared)}
-                openNoteId={selected?.id ?? null}
+                // A folder opens itself for a note that was picked, not for one just written here.
+                openNoteId={selected && selected.id !== blank.id ? selected.id : null}
                 renderNote={renderCard}
                 onModeChange={changeGroupMode}
               />
@@ -655,37 +714,69 @@ export function NotesView({
           </div>
           </div>
         </div>
-        {selected && (
-          <div
-            key={selected.id}
-            className={cn(
-              "animate-pumma-swap flex min-h-0 min-w-0 flex-1 flex-col",
-              !explicit && "max-md:hidden",
-            )}
-          >
-            {selected.shared?.by ? (
-              <NoteToRead
-                note={selected}
-                by={selected.shared.by}
-                project={selected.shared.project}
-              />
-            ) : (
-              <NoteEditor
-                key={selected.id}
-                note={selected}
-                // A joined project's other tags go on its tasks only.
-                tags={tags.filter((t) => !t.shared)}
-                quickTags={quickTags}
-                onWrite={() => {
-                  if (openId !== selected.id) pickNote(selected.id);
-                }}
-                onRefresh={() => router.refresh()}
-                onTogglePin={(pinned) => togglePin(selected.id, pinned)}
-                actions={[hideAction(selected)]}
-              />
-            )}
-          </div>
-        )}
+        <div
+          key={editing.id}
+          className={cn(
+            "animate-pumma-swap flex min-h-0 min-w-0 flex-1 flex-col",
+            !explicit && "max-md:hidden",
+          )}
+        >
+          {editing.shared?.by ? (
+            <NoteToRead
+              note={editing}
+              by={editing.shared.by}
+              project={editing.shared.project}
+            />
+          ) : (
+            <NoteEditor
+              key={editing.id}
+              note={editing}
+              // A joined project's other tags go on its tasks only.
+              tags={tags.filter((t) => !t.shared)}
+              quickTags={quickTags}
+              lifeView={lifeView}
+              blank={
+                editing.id === blank.id && !blank.note
+                  ? {
+                      name: nextNoteName(notes),
+                      onWrite: () => {
+                        if (openId !== editing.id) pickNote(editing.id);
+                      },
+                      onSend: () =>
+                        setBlank((b) =>
+                          b.id === editing.id ? { ...b, used: true } : b,
+                        ),
+                      onSaved: (words) =>
+                        setBlank((b) =>
+                          b.id === editing.id && !b.note
+                            ? {
+                                ...b,
+                                note: {
+                                  ...unwritten(b.id),
+                                  ...words,
+                                  createdAt: iso(),
+                                  updatedAt: iso(),
+                                },
+                              }
+                            : b,
+                        ),
+                    }
+                  : undefined
+              }
+              // Only for a note its new tag took out of the list: any other gets them with the page.
+              onTagged={(tagIds) =>
+                setBlank((b) =>
+                  b.id === editing.id && b.note
+                    ? { ...b, note: { ...b.note, tagIds } }
+                    : b,
+                )
+              }
+              onRefresh={() => router.refresh()}
+              onTogglePin={(pinned) => togglePin(editing.id, pinned)}
+              actions={[hideAction(editing)]}
+            />
+          )}
+        </div>
       </div>
     </>
   );
@@ -735,7 +826,9 @@ function NoteEditor({
   note,
   tags,
   quickTags,
-  onWrite,
+  lifeView,
+  blank,
+  onTagged,
   onRefresh,
   onTogglePin,
   actions,
@@ -744,8 +837,20 @@ function NoteEditor({
   tags: Tag[];
   /** The tags most used on notes, offered under the text. */
   quickTags: Tag[];
-  /** Words were typed. With no note picked the editor shows the first of the list, and a save can put another one first. */
-  onWrite: () => void;
+  lifeView: LifeView;
+  /** The empty note, until its first words are saved. */
+  blank?: {
+    /** What it is called when nobody names it. */
+    name: string;
+    /** A key was pressed in it. The address moves now: written as the save goes out, Next would throw the save's page away. */
+    onWrite: () => void;
+    /** Its first words are on their way. */
+    onSend: () => void;
+    /** They are saved, whether or not the list on screen will show them. */
+    onSaved: (note: Pick<Note, "title" | "body" | "tagIds">) => void;
+  };
+  /** # words put these tags on. */
+  onTagged: (tagIds: string[]) => void;
   /** Re-read from the server. For changes that alter the list, not the text. */
   onRefresh: () => void;
   onTogglePin: (pinned: boolean) => void;
@@ -754,6 +859,58 @@ function NoteEditor({
 }) {
   const [, startTransition] = useTransition();
   const menu = useTagMenu();
+  const bodyBox = useRef<HTMLTextAreaElement>(null);
+
+  // The tags the empty note will be saved with. Its side of life is the view's until somebody says otherwise.
+  const [picked, setPicked] = useState(() => withLifeTags([], lifeView, tags));
+  const sideAssumed = useRef(Boolean(blank));
+
+  // What is in both boxes right now, for the save that makes the note out of them.
+  const written = useRef({ title: note.title, body: note.body });
+  const stored = useRef(!blank);
+  const making = useRef<Promise<unknown> | null>(null);
+  // Read when a save goes out, so a box that is closing still finds the last of each.
+  const about = useRef({ blank, picked, lifeView });
+  useLayoutEffect(() => {
+    about.current = { blank, picked, lifeView };
+  });
+
+  // The first words make the note, and everything after changes it. What is typed while it is being made waits for that answer.
+  const save = useCallback(
+    (
+      id: string,
+      field: "title" | "body",
+      value: string,
+    ): Promise<{ ok: boolean; error?: string }> => {
+      if (making.current) {
+        return making.current.then(() => save(id, field, value));
+      }
+      if (stored.current) return updateNoteAction(id, field, value);
+      const { title, body } = written.current;
+      if (!title.trim() && !body.trim()) return Promise.resolve({ ok: true });
+      const { blank: first, picked: tagIds, lifeView: view } = about.current;
+      first?.onSend();
+      const words = {
+        title: title.trim() || first?.name || "New note",
+        body,
+        tagIds,
+      };
+      const sent = createNote({ id, ...words, view });
+      const settled = sent.then(
+        (res) => {
+          stored.current = res.ok;
+          making.current = null;
+          if (res.ok) first?.onSaved(words);
+        },
+        () => {
+          making.current = null;
+        },
+      );
+      making.current = settled;
+      return sent;
+    },
+    [],
+  );
 
   // The editor advertises "autosaves", so it must actually survive closing the
   // note or switching to another one mid-sentence, not just blur.
@@ -761,19 +918,88 @@ function NoteEditor({
     note.title,
     note.id,
     useCallback(
-      (id: string, value: string) => updateNoteAction(id, "title", value),
-      [],
+      (id: string, value: string) => save(id, "title", value),
+      [save],
     ),
     { required: true },
   );
   const [body, setBody, flushBody, cancelBody] = useAutosaveDraft(
     note.body,
     note.id,
-    useCallback(
-      (id: string, value: string) => updateNoteAction(id, "body", value),
-      [],
-    ),
+    useCallback((id: string, value: string) => save(id, "body", value), [save]),
   );
+
+  // Escape in the title and a save that came back change the boxes without a key.
+  useLayoutEffect(() => {
+    written.current = { title, body };
+  }, [title, body]);
+
+  // The empty note is there to be written in, so it has the caret. Never over a box somebody is in, and never on a touch screen, where it would raise the keyboard.
+  const [untouched, setUntouched] = useState(Boolean(blank));
+  useEffect(() => {
+    if (!blank || isTutorialActive() || isEditableTarget(document.activeElement))
+      return;
+    if (!window.matchMedia("(pointer: fine)").matches) return;
+    if (document.querySelector('[role="dialog"]')) return;
+    bodyBox.current?.focus({ preventScroll: true });
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+
+  // A # word puts its tag on once the caret has left it.
+  const seenWords = useRef(tagWords(note.body));
+  const seenBody = useRef(note.body);
+  const refusedWords = useRef<string[]>([]);
+  const hearWords = (text: string, caret: number | null, pasted = false) => {
+    // Words that came in from another device were tagged there, or not, already.
+    if (seenBody.current !== body) {
+      seenWords.current = [...new Set([...seenWords.current, ...tagWords(body)])];
+    }
+    seenBody.current = text;
+    const heard = newTagWords(seenWords.current, text, pasted ? null : caret);
+    seenWords.current = heard.seen;
+    // Pasted text is full of # words that were never meant as tags.
+    if (pasted || heard.words.length === 0) return;
+    // Its side is still the assumed one while nobody has put one on or taken one off by hand.
+    const sides = (ids: string[]) =>
+      ids.filter((id) => hasLifeTag([id], tags)).length;
+    const fresh =
+      sideAssumed.current &&
+      (blank !== undefined || sides(note.tagIds) === sides(picked)) &&
+      heard.words.some((w) => isLifeTag(w));
+    if (fresh) sideAssumed.current = false;
+    // The note has to be there before it can wear a tag.
+    if (!stored.current) flushBody();
+    startTransition(async () => {
+      await making.current;
+      const res =
+        stored.current &&
+        (await trySave(() => tagNoteFromWords(note.id, heard.words, fresh)));
+      if (!res || !res.ok) refusedWords.current.push(...heard.words);
+      else if (res.data) onTagged(res.data.tagIds);
+    });
+  };
+  const leaveBody = () => {
+    flushBody();
+    // A tag that could not be saved is asked for again here, not on every key.
+    const again = refusedWords.current.splice(0);
+    seenWords.current = seenWords.current.filter((w) => !again.includes(w));
+    hearWords(body, null);
+  };
+
+  const togglePicked = (tagId: string) => {
+    const apply = !picked.includes(tagId);
+    if (hasLifeTag([tagId], tags)) sideAssumed.current = false;
+    setPicked((prev) =>
+      apply ? [...prev, tagId] : prev.filter((id) => id !== tagId),
+    );
+    // Its first words are already on their way with the tags as they were.
+    if (!making.current) return;
+    startTransition(async () => {
+      await making.current;
+      if (!stored.current) return;
+      await trySave(() => toggleEntityTag("note", note.id, tagId, apply));
+    });
+  };
 
   // The colour answers the click; the server's value takes over when it changes. Picking the one it wears takes it off.
   const [color, setColor] = useSyncedDraft<string | null>(
@@ -823,16 +1049,19 @@ function NoteEditor({
         <EditableTitle
           value={title}
           onChange={(value) => {
-            onWrite();
+            blank?.onWrite();
+            written.current.title = value;
             setTitle(value);
           }}
           onCommit={flushTitle}
           onCancel={cancelTitle}
-          placeholder="Untitled"
+          placeholder={blank?.name ?? "Untitled"}
           ariaLabel="Note title"
           wrapperClassName="flex-1 @max-[480px]/editor:basis-full"
           className="text-xl font-bold tracking-tight text-ink max-lg:text-lg"
         />
+        {/* Nothing here has anything to act on before the note is saved. They keep their room, so the row does not jump when it is. */}
+        <div className={cn("contents", blank && "invisible")}>
         <NotePinButton
           pinned={note.pinned}
           onToggle={() => onTogglePin(!note.pinned)}
@@ -879,6 +1108,7 @@ function NoteEditor({
         >
           <MoreHorizontal className="h-[18px] w-[18px]" />
         </button>
+        </div>
       </div>
       {note.shared && (
         <SharedStrip>
@@ -886,37 +1116,71 @@ function NoteEditor({
         </SharedStrip>
       )}
       <textarea
-        aria-label="Note body"
+        ref={bodyBox}
+        aria-label={blank ? "New note" : "Note body"}
+        data-untouched={untouched ? "" : undefined}
+        onPointerDown={() => setUntouched(false)}
         className="min-h-0 flex-1 resize-none max-lg:px-3 max-lg:py-2 border-none bg-transparent px-5 py-4 text-[14.5px] leading-relaxed text-ink outline-none"
         value={body}
         onChange={(e) => {
-          onWrite();
-          setBody(e.target.value);
+          const { value, selectionStart } = e.target;
+          const how = (e.nativeEvent as InputEvent).inputType;
+          setUntouched(false);
+          blank?.onWrite();
+          written.current.body = value;
+          setBody(value);
+          hearWords(
+            value,
+            selectionStart,
+            how === "insertFromPaste" || how === "insertFromDrop",
+          );
         }}
-        onBlur={flushBody}
-        placeholder="Start writing… markdown supported (# heading, **bold**, - list)"
+        onBlur={leaveBody}
+        placeholder={
+          blank
+            ? "Write here and it becomes a new note. Type # to tag it."
+            : "Start writing… markdown supported (# heading, **bold**, - list)"
+        }
       />
       <div className="shrink-0 border-t border-border2 px-5 py-2.5 max-lg:px-3 max-lg:py-2">
-        <EntityTagRow
-          entity="note"
-          entityId={note.id}
-          tags={tags}
-          selectedTagIds={note.tagIds}
-          quick={quickTags}
-          allTags
-        />
+        {blank ? (
+          <TagPicker
+            tags={tags}
+            selectedTagIds={picked}
+            onToggle={togglePicked}
+            quick={quickTags}
+          />
+        ) : (
+          <EntityTagRow
+            entity="note"
+            entityId={note.id}
+            tags={tags}
+            selectedTagIds={note.tagIds}
+            quick={quickTags}
+            allTags
+          />
+        )}
       </div>
       {/* When a note was written and when it was last touched are the two
           things you want from a note you have not opened in months, and they
           were previously a 10px whisper carrying only half of it. */}
       <div className="flex shrink-0 flex-wrap items-center gap-x-2.5 gap-y-1 border-t border-border2 px-5 py-2.5 font-mono text-[11.5px] text-faint max-lg:px-3 max-lg:py-2">
-        <span>Created {shortDate(note.createdAt)}</span>
-        <span className="text-faint2">·</span>
-        <span>Edited {shortDate(note.updatedAt)}</span>
+        {blank ? (
+          <span>Nothing is saved until you write.</span>
+        ) : (
+          <>
+            <span>Created {shortDate(note.createdAt)}</span>
+            <span className="text-faint2">·</span>
+            <span>Edited {shortDate(note.updatedAt)}</span>
+          </>
+        )}
         <span
           role="group"
           aria-label="Note color"
-          className="ml-auto flex items-center gap-1.5"
+          className={cn(
+            "ml-auto flex items-center gap-1.5",
+            blank && "invisible",
+          )}
         >
           {NOTE_COLORS.map((c) => (
             <ColorSwatch
@@ -933,7 +1197,7 @@ function NoteEditor({
             />
           ))}
         </span>
-        <span className="text-faint2">autosaves</span>
+        <span className={cn("text-faint2", blank && "invisible")}>autosaves</span>
       </div>
     </div>
   );

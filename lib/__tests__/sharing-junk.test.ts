@@ -282,6 +282,20 @@ it("holds for every action, whoever sends the junk", async () => {
           sweptTag({ ...bugs, id: "c".repeat(24) }),
         ]),
         call("updateNoteAction", notes.updateNoteAction, note.id, "title", "a"),
+        call("createNote", notes.createNote, {
+          id: "e".repeat(24),
+          title: "New note 2",
+          body: "Text",
+          tagIds: [flag.id],
+          view: "both",
+        }),
+        call(
+          "tagNoteFromWords",
+          notes.tagNoteFromWords,
+          note.id,
+          ["bug", "never seen before"],
+          false,
+        ),
         call(
           "undoChangesetAction, a note",
           changeset.undoChangesetAction,
@@ -306,6 +320,20 @@ it("holds for every action, whoever sends the junk", async () => {
           { ...sweptTag({ ...bugs, id: "d".repeat(24) }), userId: ana.id },
         ]),
         call("updateNoteAction", notes.updateNoteAction, herNote.id, "body", "a"),
+        call("createNote", notes.createNote, {
+          id: "f".repeat(24),
+          title: "New note 2",
+          body: "Text",
+          tagIds: [link],
+          view: "work",
+        }),
+        call(
+          "tagNoteFromWords",
+          notes.tagNoteFromWords,
+          herNote.id,
+          [bugs.name],
+          true,
+        ),
         call(
           "undoChangesetAction, her note",
           changeset.undoChangesetAction,

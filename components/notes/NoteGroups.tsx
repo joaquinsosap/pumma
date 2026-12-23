@@ -2,7 +2,6 @@
 
 import {
   useEffect,
-  useLayoutEffect,
   useMemo,
   useRef,
   useState,
@@ -276,37 +275,13 @@ export function NoteGroups({
     [mode, notes, shownTags],
   );
 
-  // Which groups are open, per way of grouping, kept on this device.
-  const storeKey = `pumma:notes-open:${mode}`;
+  // Which groups are open. Never kept: every visit starts with all of them closed, so nothing shows that was not asked for.
   const [openKeys, setOpenKeys] = useState<Set<string>>(new Set());
-  // Which store the open groups were read from: switching modes must not write one mode's groups under the other's key.
-  const [loadedKey, setLoadedKey] = useState<string | null>(null);
-  useLayoutEffect(() => {
-    let stored: unknown = null;
-    try {
-      stored = JSON.parse(window.localStorage.getItem(storeKey) ?? "null");
-    } catch {
-      // No storage, or something unreadable in it: every group starts closed.
-    }
-    setOpenKeys(
-      new Set(Array.isArray(stored) ? stored.filter((k) => typeof k === "string") : []),
-    );
-    setLoadedKey(storeKey);
-  }, [storeKey]);
-  const loaded = loadedKey === storeKey;
-  const keep = (next: Set<string>) => {
-    setOpenKeys(next);
-    try {
-      window.localStorage.setItem(storeKey, JSON.stringify([...next]));
-    } catch {
-      // Not remembered, still open for this visit.
-    }
-  };
   const toggle = (key: string) => {
     const next = new Set(openKeys);
     if (next.has(key)) next.delete(key);
     else next.add(key);
-    keep(next);
+    setOpenKeys(next);
   };
 
   // The open note's group opens by itself, once per note: closing it again sticks.
@@ -315,13 +290,12 @@ export function NoteGroups({
   )?.key;
   const openedFor = useRef<string | null>(null);
   useEffect(() => {
-    if (!loaded || !openNoteGroup || !openNoteId) return;
+    if (!openNoteGroup || !openNoteId) return;
     const marker = `${mode}:${openNoteId}:${openNoteGroup}`;
     if (openedFor.current === marker) return;
     openedFor.current = marker;
-    if (!openKeys.has(openNoteGroup)) keep(new Set([...openKeys, openNoteGroup]));
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [loaded, openNoteGroup, openNoteId, mode]);
+    setOpenKeys((keys) => new Set([...keys, openNoteGroup]));
+  }, [openNoteGroup, openNoteId, mode]);
 
   const [menu, setMenu] = useState<string | null>(null);
   const [menuView, setMenuView] = useState<"main" | "pick">("main");
@@ -387,7 +361,7 @@ export function NoteGroups({
         const next = new Set(openKeys);
         next.delete(was);
         next.add(`folder:${res.data.name.toLowerCase()}`);
-        keep(next);
+        setOpenKeys(next);
       }
     });
   };
@@ -460,7 +434,7 @@ export function NoteGroups({
       setNewName("");
       setNewTags([]);
       const made = res.data?.name ?? name;
-      keep(new Set([...openKeys, `folder:${made.toLowerCase()}`]));
+      setOpenKeys((keys) => new Set([...keys, `folder:${made.toLowerCase()}`]));
     });
   };
 

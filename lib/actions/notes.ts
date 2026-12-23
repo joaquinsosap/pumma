@@ -5,18 +5,27 @@ import { z } from "zod";
 import type { ActionResult } from "@/lib/types";
 import { requireUserId } from "@/lib/auth/session";
 import { userToday } from "@/lib/timezone-server";
-import { entityId, noteBody, refusal, title } from "@/lib/validation";
+import {
+  entityId,
+  noteBody,
+  refusal,
+  tagName,
+  title,
+} from "@/lib/validation";
 import { getNote } from "@/lib/db/notes";
 import {
   deleteNote,
   insertNote,
   insertTask,
   listProjects,
+  listTags as listTagsInReach,
   updateNote,
 } from "@/lib/sharing/access";
-import { listTags, ensureLifeTags } from "@/lib/db/tags";
+import { ownTagIds } from "@/lib/sharing/rules";
+import { listTags, ensureLifeTags, ensureTags } from "@/lib/db/tags";
 import {
   deriveLifeAreaFromTags,
+  hasLifeTag,
   withLifeTags,
   withProjectLifeTags,
 } from "@/lib/life-area-sync";
@@ -30,26 +39,105 @@ import { syncGoalsForProject } from "@/lib/goal-sync-server";
 import { noteColorPick } from "@/lib/note-color";
 import type { LifeView } from "@/lib/types";
 
-export async function createNote(
-  view: LifeView = "personal",
-): Promise<ActionResult<{ id: string }>> {
+const newNoteSchema = z.object({
+  id: entityId,
+  title,
+  body: noteBody,
+  tagIds: z.array(entityId).max(100),
+  view: z.enum(["personal", "work", "both"]),
+});
+
+/**
+ * The first words of a note written on the empty one Notes opens on. The page
+ * picks the id, so the box being typed in stays the same box once it is saved.
+ */
+export async function createNote(input: {
+  id: string;
+  title: string;
+  body: string;
+  tagIds: string[];
+  view: LifeView;
+}): Promise<ActionResult<{ id: string }>> {
+  const parsed = newNoteSchema.safeParse(input);
+  if (!parsed.success) return { ok: false, error: refusal(parsed.error) };
+  const { id, title, body, tagIds: picked, view } = parsed.data;
   const userId = await requireUserId();
   const { today: td } = await userToday();
-  await ensureLifeTags(userId);
-  const tags = await listTags(userId);
-  const tagIds = withLifeTags([], view, tags);
-  const note = await insertNote({
-    userId,
-    title: "Untitled note",
-    body: "",
-    tagIds,
-    pinned: false,
-    lifeArea: deriveLifeAreaFromTags(tagIds, tags),
-    createdAt: td,
-    updatedAt: td,
-  });
+  // Sent twice: the first time saved it and its answer was lost.
+  if (await getNote(userId, id)) {
+    await updateNote(userId, id, { title, body, updatedAt: td });
+  } else {
+    await ensureLifeTags(userId);
+    const tags = await listTagsInReach(userId);
+    const known = picked.filter((tag) => tags.some((t) => t.id === tag));
+    const tagIds = withLifeTags(ownTagIds(known, tags), view, tags);
+    await insertNote({
+      _id: id,
+      userId,
+      title,
+      body,
+      tagIds,
+      pinned: false,
+      lifeArea: deriveLifeAreaFromTags(tagIds, tags),
+      createdAt: td,
+      updatedAt: td,
+    });
+  }
   revalidatePath("/", "layout");
-  return { ok: true, data: { id: note.id } };
+  return { ok: true, data: { id } };
+}
+
+const noteWordsSchema = z.object({
+  id: entityId,
+  words: z.array(z.string().max(40)).min(1).max(50),
+  fresh: z.boolean(),
+});
+
+/** Puts on the tags named by # words in a note, and makes the ones nobody has. It only adds: a word taken out of the text leaves its tag. */
+export async function tagNoteFromWords(
+  id: string,
+  words: string[],
+  /** Written just now, so its side of life was only assumed from the view: a typed #work replaces it. */
+  fresh = false,
+): Promise<ActionResult<{ tagIds: string[] }>> {
+  const parsed = noteWordsSchema.safeParse({ id, words, fresh });
+  if (!parsed.success) return { ok: false, error: "Invalid input" };
+  const userId = await requireUserId();
+  const note = await getNote(userId, parsed.data.id);
+  if (!note) return { ok: false, error: "Not found" };
+  const names = parsed.data.words.flatMap((word) => {
+    const name = tagName.safeParse(word.toLowerCase());
+    return name.success ? [name.data] : [];
+  });
+  const tags = await listTagsInReach(userId);
+  const byName = new Map(tags.map((t) => [t.name.toLowerCase(), t.id]));
+  // A joined project's tag becomes this person's own for that project, as in the capture bar.
+  const known = ownTagIds(
+    names.flatMap((name) => byName.get(name) ?? []),
+    tags,
+  );
+  const made = await ensureTags(
+    userId,
+    names.filter((name) => !byName.has(name)),
+  );
+  const kept =
+    parsed.data.fresh && hasLifeTag(known, tags)
+      ? note.tagIds.filter((tag) => !hasLifeTag([tag], tags))
+      : note.tagIds;
+  const tagIds = [...new Set([...kept, ...known, ...made])];
+  const same =
+    tagIds.length === note.tagIds.length &&
+    tagIds.every((tag) => note.tagIds.includes(tag));
+  if (!same) {
+    const { today: updatedAt } = await userToday();
+    await updateNote(userId, note.id, {
+      tagIds,
+      lifeArea: deriveLifeAreaFromTags(tagIds, tags),
+      updatedAt,
+    });
+  }
+  revalidatePath("/", "layout");
+  return { ok: true, data: { tagIds } };
 }
 
 const updateNoteSchema = z.discriminatedUnion("field", [
