@@ -34,6 +34,7 @@ import {
   MCP_SERVER_VERSION,
 } from "@/lib/mcp/config";
 import { resolveMcpCaller, McpAccessError, type McpCaller } from "@/lib/mcp/context";
+import { refuse } from "@/lib/mcp/refusal";
 import { annotationsFor, runTool } from "@/lib/mcp/registry";
 import { toolInput } from "@/lib/mcp/schema";
 import { MCP_TOOLS } from "@/lib/mcp/tools";
@@ -80,14 +81,6 @@ function buildServer(caller: McpCaller): McpServer {
   return server;
 }
 
-/** JSON-RPC shaped refusal, so a client reports a reason rather than a parse error. */
-function rpcError(status: number, code: number, message: string): Response {
-  return Response.json(
-    { jsonrpc: "2.0", error: { code, message }, id: null },
-    { status },
-  );
-}
-
 async function handle(request: Request, claims: Record<string, unknown>) {
   let caller: McpCaller;
   try {
@@ -98,7 +91,7 @@ async function handle(request: Request, claims: Record<string, unknown>) {
       // Never 401: the token is valid, and telling a client to re-authenticate
       // would send it round the whole OAuth flow to arrive at the same answer.
       const status = err.code === "rate_limited" ? 429 : 403;
-      return rpcError(status, -32001, err.message);
+      return refuse(request, status, -32001, err.message);
     }
     throw err;
   }
@@ -127,7 +120,12 @@ function protectedHandler() {
 
 export async function POST(request: Request): Promise<Response> {
   if (!mcpAvailable()) {
-    return rpcError(404, -32601, "This PUMMA instance does not serve MCP.");
+    return refuse(
+      request,
+      404,
+      -32601,
+      "This PUMMA instance does not serve MCP.",
+    );
   }
   return protectedHandler()(request);
 }
@@ -137,6 +135,6 @@ export async function POST(request: Request): Promise<Response> {
  * no sessions to resume or tear down, so they are answered rather than left to
  * fall through to Next's 405 page, which returns HTML to a JSON-RPC client.
  */
-export async function GET(): Promise<Response> {
-  return rpcError(405, -32601, "MCP requests use POST.");
+export async function GET(request: Request): Promise<Response> {
+  return refuse(request, 405, -32601, "MCP requests use POST.");
 }
