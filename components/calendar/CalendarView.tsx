@@ -5,7 +5,7 @@ import { DeleteButton } from "@/components/ui/delete-button";
 import { ALL_DAY_LABEL, isLinked, type AgendaEntry } from "@/lib/linked-agenda";
 import { Link2 } from "@/components/icons";
 
-import { useMemo, useState } from "react";
+import { useLayoutEffect, useMemo, useState } from "react";
 import { useQueryState, parseAsInteger } from "nuqs";
 import { Repeat } from "@/components/icons";
 import type { AgendaItem, Task, HabitEntry } from "@/lib/schemas";
@@ -41,8 +41,12 @@ import {
 } from "@/components/shell/RemovalProvider";
 import { ChevronLeft, ChevronRight } from "@/components/icons";
 import { paint } from "@/lib/themes";
+import { calendarWeek, monthsFrom } from "@/lib/calendar-week";
+import { CalendarWeek } from "@/components/calendar/CalendarWeek";
 
 const PRIO = CALENDAR_PRIO;
+/** Where this device remembers that the calendar shows a week. Absent is the month. */
+const WEEK_KEY = "pumma:calendar-week";
 
 type Props = {
   tasks: Task[];
@@ -105,6 +109,44 @@ export function CalendarView({
   const [selected, setSelected] = useQueryState("day", {
     defaultValue: td,
   });
+  // Kept on this device, read before the page is painted. A phone draws the month whatever this says.
+  const [weekly, setWeekly] = useState(false);
+  useLayoutEffect(() => {
+    try {
+      setWeekly(window.localStorage.getItem(WEEK_KEY) === "1");
+    } catch {
+      // No storage (private mode): the calendar opens on the month.
+    }
+  }, []);
+  // The address can say anything, and a week around no day at all is an error screen.
+  const week = calendarWeek(
+    Number.isFinite(Date.parse(selected)) ? selected.slice(0, 10) : td,
+  );
+  const changeWeekly = (next: boolean) => {
+    if (next === weekly) return;
+    setWeekly(next);
+    // The two never show different times: a week of the month on screen, or the month of the day picked.
+    const shown = monthsFrom(td, selected);
+    if (!next) void setOffset(shown);
+    else if (shown !== offset) {
+      void setSelected(calendarMonth(td, offset).days.find((d) => d.inM)!.ds);
+    }
+    try {
+      if (next) window.localStorage.setItem(WEEK_KEY, "1");
+      else window.localStorage.removeItem(WEEK_KEY);
+    } catch {
+      // Not remembered, still this way for this visit.
+    }
+  };
+  const move = (by: number) => {
+    if (!weekly || !window.matchMedia("(min-width: 768px)").matches) {
+      void setOffset(offset + by);
+      return;
+    }
+    // The same weekday, a week away.
+    const at = week.days.findIndex((d) => d.ds === selected);
+    void setSelected(calendarWeek(week.days[0].ds, by).days[Math.max(0, at)].ds);
+  };
   // Mirrored events arrive without their invite body. Put the bodies we have
   // back on the entries here, so everything below carries on reading m.notes
   // and none of it needs to know the field is loaded separately.
@@ -171,22 +213,43 @@ export function CalendarView({
                 A 190px min-width used to hide that by parking the controls
                 far away; pinning them to the RIGHT fixes it properly, because
                 that edge does not depend on how long "September" is. */}
-            <h3 className="m-0 min-w-0 flex-1 truncate text-lg max-sm:text-[15px] font-extrabold tracking-tight">
-              {monthLabel}
+            <h3 className="m-0 min-w-0 flex-1 truncate text-lg max-sm:text-[15px] font-extrabold tracking-tight md:max-lg:basis-full">
+              {weekly && <span className="max-md:hidden">{week.label}</span>}
+              <span className={cn(weekly && "md:hidden")}>{monthLabel}</span>
             </h3>
+            <div className="flex shrink-0 rounded-lg border border-border2 p-0.5 max-md:hidden">
+              {(["month", "week"] as const).map((v) => {
+                const on = (v === "week") === weekly;
+                return (
+                  <button
+                    key={v}
+                    type="button"
+                    aria-pressed={on}
+                    onClick={() => changeWeekly(v === "week")}
+                    className={cn(
+                      "cursor-pointer rounded-md px-2.5 py-1 text-[12px] font-semibold capitalize",
+                      on ? "text-background" : "text-muted",
+                    )}
+                    style={on ? { background: "var(--ink)" } : undefined}
+                  >
+                    {v}
+                  </button>
+                );
+              })}
+            </div>
             <div className="flex shrink-0 gap-1">
               <button
                 type="button"
-                onClick={() => setOffset(offset - 1)}
-                aria-label="Previous month"
+                onClick={() => move(-1)}
+                aria-label={weekly ? "Previous week" : "Previous month"}
                 className="flex h-[30px] w-[30px] items-center justify-center rounded-lg border border-border text-muted hover:border-faint2"
               >
                 <ChevronLeft className="h-3 w-3" />
               </button>
               <button
                 type="button"
-                onClick={() => setOffset(offset + 1)}
-                aria-label="Next month"
+                onClick={() => move(1)}
+                aria-label={weekly ? "Next week" : "Next month"}
                 className="flex h-[30px] w-[30px] items-center justify-center rounded-lg border border-border text-muted hover:border-faint2"
               >
                 <ChevronRight className="h-3 w-3" />
@@ -223,7 +286,24 @@ export function CalendarView({
               </span>
             </div>
           </div>
-          <div className="grid shrink-0 grid-cols-7 px-4 max-lg:px-3">
+          {weekly && (
+            <CalendarWeek
+              days={week.days.map(({ ds, day }) => ({
+                ds,
+                day,
+                meetings: meetingsFor(ds),
+                tasks: sortCalendarDayTasks(
+                  tasks.filter((t) => (t.due ?? "").slice(0, 10) === ds),
+                ),
+                habits: habitEntries.filter((e) => e.date === ds).length,
+              }))}
+              today={td}
+              selected={selected}
+              onPick={(day) => void setSelected(day)}
+              timeZone={timeZone}
+            />
+          )}
+          <div className={cn("grid shrink-0 grid-cols-7 px-4 max-lg:px-3", weekly && "md:hidden")}>
             {["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"].map((d) => (
               <div
                 key={d}
@@ -233,7 +313,7 @@ export function CalendarView({
               </div>
             ))}
           </div>
-          <div ref={monthMotion} className="month-grid grid grid-cols-7 gap-[5px] px-4 pb-4 max-lg:shrink-0 max-lg:auto-rows-[42px] max-lg:gap-1 max-lg:px-3 max-lg:pb-3 lg:min-h-0 lg:flex-1 lg:grid-rows-[repeat(6,minmax(42px,1fr))] lg:overflow-y-auto">
+          <div ref={monthMotion} className={cn("month-grid grid grid-cols-7 gap-[5px] px-4 pb-4 max-lg:shrink-0 max-lg:auto-rows-[42px] max-lg:gap-1 max-lg:px-3 max-lg:pb-3 lg:min-h-0 lg:flex-1 lg:grid-rows-[repeat(6,minmax(42px,1fr))] lg:overflow-y-auto", weekly && "md:hidden")}>
             {cells.map((c) => (
               <div
                 key={c.ds}
