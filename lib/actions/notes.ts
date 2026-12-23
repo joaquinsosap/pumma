@@ -15,7 +15,18 @@ import {
   updateNote,
 } from "@/lib/sharing/access";
 import { listTags, ensureLifeTags } from "@/lib/db/tags";
-import { deriveLifeAreaFromTags, withLifeTags } from "@/lib/life-area-sync";
+import {
+  deriveLifeAreaFromTags,
+  withLifeTags,
+  withProjectLifeTags,
+} from "@/lib/life-area-sync";
+import {
+  lifeSideOfProject,
+  projectIdFromTags,
+  withProjectTags,
+  withSingleProjectTag,
+} from "@/lib/project-tags";
+import { syncGoalsForProject } from "@/lib/goal-sync-server";
 import { noteColorPick } from "@/lib/note-color";
 import type { LifeView } from "@/lib/types";
 
@@ -153,8 +164,20 @@ export async function convertNoteToTask(id: string): Promise<ActionResult> {
   ]);
   // A project other people are in takes only what is put there on purpose, so its tag stays off the task.
   const shared = new Set(projects.filter((p) => p.sharing).map((p) => p.id));
-  const tagIds = note.tagIds.filter(
+  const kept = note.tagIds.filter(
     (id) => !shared.has(tags.find((t) => t.id === id)?.projectId ?? ""),
+  );
+  // Filed like any task with those tags: in their project, wearing its tags and its side of life.
+  const filed = projectIdFromTags(kept, tags);
+  const project = projects.find((p) => p.id === filed) ?? null;
+  const tagIds = withProjectLifeTags(
+    withProjectTags(
+      withSingleProjectTag(kept, project?.id ?? null, tags),
+      project,
+      tags,
+    ),
+    (project && lifeSideOfProject(project.title)) ?? project?.lifeArea,
+    tags,
   );
   await insertTask({
     userId,
@@ -165,13 +188,14 @@ export async function convertNoteToTask(id: string): Promise<ActionResult> {
     priority: "med",
     status: "todo",
     due: td,
-    projectId: null,
+    projectId: project?.id ?? null,
     goalId: null,
     lifeArea: deriveLifeAreaFromTags(tagIds, tags),
     order: -Date.now(),
     createdAt: td,
     completedAt: null,
   });
+  if (project) await syncGoalsForProject(userId, project.id);
   revalidatePath("/", "layout");
   return { ok: true };
 }
