@@ -13,10 +13,14 @@ type Props = {
   entityId: string;
   tags: Tag[];
   selectedTagIds: string[];
+  /** Tags offered one tap away. */
+  quick?: Tag[];
+  /** Notes wear project tags too; habits, goals and projects take plain labels only. */
+  allTags?: boolean;
 };
 
 /**
- * Tags for the things that aren't tasks: habits, goals, projects.
+ * Tags for the things that aren't tasks: habits, goals, projects, notes.
  *
  * The life tags come first and are always shown, selected or not: they're what
  * the personal/work split reads, so which one is on has to be visible without
@@ -27,6 +31,8 @@ export function EntityTagRow({
   entityId,
   tags,
   selectedTagIds,
+  quick,
+  allTags = false,
 }: Props) {
   const router = useRouter();
   const [pending, startTransition] = useTransition();
@@ -55,7 +61,8 @@ export function EntityTagRow({
       tags={tags}
       selectedTagIds={selected}
       onToggle={toggle}
-      labelsOnly
+      labelsOnly={!allTags}
+      quick={quick}
       disabled={pending}
     />
   );

@@ -60,6 +60,8 @@ import { hrefWithLife, type LifeView } from "@/lib/life-area";
 import { isLifeTag } from "@/lib/life-area-sync";
 import { noteHref } from "@/lib/note-href";
 import { notePreview } from "@/lib/note-preview";
+import { mostUsedTags } from "@/lib/note-tags";
+import { EntityTagRow } from "@/components/tags/EntityTagRow";
 import {
   Taggable,
   useTagMenu,
@@ -279,6 +281,7 @@ export function NotesView({
   // Wider screens show both side by side.
   const explicit = Boolean(openId && sorted.some((n) => n.id === openId));
   const tagMap = new Map(tags.map((t) => [t.id, t]));
+  const quickTags = useMemo(() => mostUsedTags(notes, tags), [notes, tags]);
 
   // Every way of picking a note keeps the address in step: ?note= drives the selection, so a stale one would snap the editor back on the next save.
   const pickNote = (id: string) => {
@@ -670,6 +673,9 @@ export function NotesView({
               <NoteEditor
                 key={selected.id}
                 note={selected}
+                // A joined project's other tags go on its tasks only.
+                tags={tags.filter((t) => !t.shared)}
+                quickTags={quickTags}
                 onWrite={() => {
                   if (openId !== selected.id) pickNote(selected.id);
                 }}
@@ -727,12 +733,17 @@ function NoteToRead({
 
 function NoteEditor({
   note,
+  tags,
+  quickTags,
   onWrite,
   onRefresh,
   onTogglePin,
   actions,
 }: {
   note: Note;
+  tags: Tag[];
+  /** The tags most used on notes, offered under the text. */
+  quickTags: Tag[];
   /** Words were typed. With no note picked the editor shows the first of the list, and a save can put another one first. */
   onWrite: () => void;
   /** Re-read from the server. For changes that alter the list, not the text. */
@@ -885,6 +896,16 @@ function NoteEditor({
         onBlur={flushBody}
         placeholder="Start writing… markdown supported (# heading, **bold**, - list)"
       />
+      <div className="shrink-0 border-t border-border2 px-5 py-2.5 max-lg:px-3 max-lg:py-2">
+        <EntityTagRow
+          entity="note"
+          entityId={note.id}
+          tags={tags}
+          selectedTagIds={note.tagIds}
+          quick={quickTags}
+          allTags
+        />
+      </div>
       {/* When a note was written and when it was last touched are the two
           things you want from a note you have not opened in months, and they
           were previously a 10px whisper carrying only half of it. */}

@@ -23,6 +23,8 @@ type Props = {
   disabled?: boolean;
   /** Only the tags given, each a click on or off: nothing to search, nothing new. */
   fixed?: boolean;
+  /** Tags one tap away, after "+ Tag". What it already wears is left out. */
+  quick?: Tag[];
 };
 
 /** Compact chips (life tags, then what it wears) and "+ Tag", a box that suggests as you type and creates a name nobody has. */
@@ -35,6 +37,7 @@ export function TagPicker({
   labelsOnly = false,
   disabled = false,
   fixed = false,
+  quick = [],
 }: Props) {
   const [open, setOpen] = useState(false);
   // A tag made here shows before the page's own list catches up.
@@ -116,6 +119,12 @@ export function TagPicker({
               box.input
             ) : (
               <AddTagButton onClick={() => setOpen(true)} />
+            )}
+            {/* A phone has no room to spare for tags it does not wear: there, "+ Tag" is the way. */}
+            {!open && quick.length > 0 && (
+              <div className="contents max-md:hidden">
+                {quick.filter((t) => !on.has(t.id)).map((tag) => chip(tag, false))}
+              </div>
             )}
           </>
         )}
