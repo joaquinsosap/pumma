@@ -5,13 +5,15 @@ import { useContentMotion } from "@/components/ui/use-content-motion";
 import {
   useCallback,
   useEffect,
+  useLayoutEffect,
   useMemo,
+  useRef,
   useState,
   useTransition,
 } from "react";
 import { useQueryState, parseAsStringLiteral, parseAsString } from "nuqs";
 import { parseAsFilterIds, parseAsFilterLiteral } from "@/lib/query-filters";
-import { ListTodo, Search, X } from "@/components/icons";
+import { ChevronRight, ListTodo, Search, X } from "@/components/icons";
 import { FindButton } from "@/components/find/QuickFind";
 import { searchTasks } from "@/lib/task-search";
 import {
@@ -69,11 +71,20 @@ import { useTaskSelection } from "@/lib/use-task-selection";
 import { trySave } from "@/lib/try-save";
 import { moveRefusal } from "@/lib/sharing/rules";
 import { paint } from "@/lib/themes";
+import {
+  allFolded,
+  foldOrOpenAll,
+  openForTask,
+  readFolded,
+  rowsShown,
+  toggleFold,
+} from "@/lib/task-folding";
 
 const tabs = ["today", "upcoming", "all"] as const;
 const groups = ["none", "tag", "project"] as const;
 
 const TASK_ACCENT = "var(--tasks)";
+const FOLDED_KEY = "pumma:tasks-folded";
 
 /**
  * The group under the pointer wins outright. closestCenter compares the
@@ -113,7 +124,7 @@ type Props = {
 
 type Group = {
   /** Stays the same while the label changes, so the list under it isn't rebuilt and a tick still saving stays ticked. */
-  id?: string;
+  id: string;
   label: string;
   count: number;
   color: string;
@@ -397,6 +408,7 @@ export function TasksView({
         const items = filtered.filter((t) => t.tagIds.includes(tg.id));
         if (items.length) {
           result.push({
+            id: tg.id,
             label: tg.name,
             count: items.length,
             color: paint(tg.color),
@@ -407,6 +419,7 @@ export function TasksView({
       const untagged = filtered.filter((t) => !t.tagIds.length);
       if (untagged.length) {
         result.push({
+          id: "untagged",
           label: "untagged",
           count: untagged.length,
           color: "var(--faint2)",
@@ -422,6 +435,7 @@ export function TasksView({
       // Empty projects still render while grouping, so there's somewhere to
       // drop the first task into.
       result.push({
+        id: pr.id,
         label: pr.title,
         count: items.length,
         color: paint(pr.color),
@@ -431,6 +445,7 @@ export function TasksView({
     }
     if (filteredProject) return result;
     result.push({
+      id: "no-project",
       label: "No project",
       count: filtered.filter((t) => !t.projectId).length,
       color: "var(--faint2)",
@@ -449,17 +464,49 @@ export function TasksView({
     filtersActive,
   ]);
 
+  // Folded groups, kept on this device. Ids of tags and projects never clash, so one list serves both ways of grouping.
+  const [foldedGroups, setFoldedGroups] = useState<Set<string> | null>(null);
+  useLayoutEffect(() => {
+    let raw: string | null = null;
+    try {
+      raw = window.localStorage.getItem(FOLDED_KEY);
+    } catch {
+      // No storage on this device: every group starts open.
+    }
+    setFoldedGroups(readFolded(raw));
+  }, []);
+  const keepFolded = useCallback((next: Set<string>) => {
+    setFoldedGroups(next);
+    try {
+      window.localStorage.setItem(FOLDED_KEY, JSON.stringify([...next]));
+    } catch {
+      // Not remembered, still folded for this visit.
+    }
+  }, []);
+  // Empty project groups stay, so there's somewhere to drop the first task into.
+  const shownGroups = useMemo(
+    () => taskGroups.filter((g) => g.items.length > 0 || dragEnabled),
+    [taskGroups, dragEnabled],
+  );
+  // A search opens everything: a match inside a folded group would look like no match. A filter does not, since a saved one may always be on.
+  const canFold = group !== "none" && !searching && !filteredProject;
+  const folded = useMemo(
+    () => (canFold && foldedGroups) || new Set<string>(),
+    [canFold, foldedGroups],
+  );
+  const everyFolded = allFolded(folded, shownGroups);
+
   // Every row on screen, top to bottom — a shift-range spans what the user can
-  // see, so it has to follow the grouping and the carryover section rather
-  // than the unfiltered task list.
+  // see, so it has to follow the grouping, what is folded and the carryover
+  // section rather than the unfiltered task list.
   const orderedIds = useMemo(() => {
-    const ids = taskGroups.flatMap((grp) => grp.items.map((t) => t.id));
+    const ids = rowsShown(folded, taskGroups);
     if (showCarryover) {
       const seen = new Set(ids);
       for (const t of filteredCarryover) if (!seen.has(t.id)) ids.push(t.id);
     }
     return ids;
-  }, [taskGroups, showCarryover, filteredCarryover]);
+  }, [folded, taskGroups, showCarryover, filteredCarryover]);
 
   // `taskId` is the open task, which lives in the URL and so survives a
   // refresh. Passing it in only gives a first shift-click somewhere to measure
@@ -498,6 +545,18 @@ export function TasksView({
         ...selectedTask.tagIds,
       ].join(" ")
     : "";
+  // Read when a task opens, not listened to: folding the group of the open task must stay folded.
+  const foldingNow = useRef({ folded, taskGroups });
+  useLayoutEffect(() => {
+    foldingNow.current = { folded, taskGroups };
+  });
+  const foldsRead = foldedGroups !== null;
+  useEffect(() => {
+    if (!taskId || !foldsRead) return;
+    const now = foldingNow.current;
+    const next = openForTask(now.folded, now.taskGroups, taskId);
+    if (next !== now.folded) keepFolded(next);
+  }, [taskId, foldsRead, openPlace, tab, group, projectFilter, keepFolded]);
   useEffect(() => {
     if (!taskId || !listRef.current) return;
     const el = listRef.current.querySelector(`[data-task-id="${taskId}"]`);
@@ -692,7 +751,21 @@ export function TasksView({
                 ) : null
               }
             >
-              <div className="flex flex-col gap-4">
+              <div className={cn("flex flex-col", everyFolded ? "gap-2" : "gap-4")}>
+                {canFold && shownGroups.length > 1 && (
+                  <div className="-mb-1 flex items-center justify-between max-lg:px-3 max-lg:pt-2">
+                    <span className="font-mono text-[10px] uppercase tracking-widest text-faint2">
+                      {shownGroups.length} groups
+                    </span>
+                    <button
+                      type="button"
+                      onClick={() => keepFolded(foldOrOpenAll(folded, shownGroups))}
+                      className="rounded-md px-2 py-1 text-[12px] font-semibold text-muted hover:bg-hover hover:text-ink"
+                    >
+                      {everyFolded ? "Open all" : "Fold all"}
+                    </button>
+                  </div>
+                )}
                 {!filtered.length &&
                 !(showCarryover && filteredCarryover.length) ? (
                   <div className="rounded-[13px] border-2 border-dashed border-border bg-surface2/50 px-6 py-12 text-center">
@@ -714,21 +787,23 @@ export function TasksView({
                     </p>
                   </div>
                 ) : (
-                  taskGroups
-                    // Empty project groups stay while dragging, so there's
-                    // somewhere to drop the first task into.
-                    .filter((grp) => grp.items.length > 0 || dragEnabled)
-                    .map((grp) => (
-                      <TaskGroupCard
-                        key={grp.id ?? grp.label}
-                        group={grp}
-                        tags={tags}
-                        selectedId={taskId}
-                        onSelect={selectTask}
-                        draggable={dragEnabled}
-                        selection={selection}
-                      />
-                    ))
+                  shownGroups.map((grp) => (
+                    <TaskGroupCard
+                      key={grp.id}
+                      group={grp}
+                      folded={folded.has(grp.id)}
+                      onFold={
+                        canFold
+                          ? () => keepFolded(toggleFold(folded, grp.id))
+                          : undefined
+                      }
+                      tags={tags}
+                      selectedId={taskId}
+                      onSelect={selectTask}
+                      draggable={dragEnabled}
+                      selection={selection}
+                    />
+                  ))
                 )}
                 {showCarryover && filteredCarryover.length > 0 && (
                   <CarryoverSection
@@ -888,6 +963,8 @@ function DragArea({
 
 function TaskGroupCard({
   group,
+  folded = false,
+  onFold,
   tags,
   selectedId,
   onSelect,
@@ -895,6 +972,9 @@ function TaskGroupCard({
   selection,
 }: {
   group: Group;
+  folded?: boolean;
+  /** Set when the group can fold: its header is the button. */
+  onFold?: () => void;
   tags: Tag[];
   selectedId?: string | null;
   onSelect?: (id: string) => void;
@@ -919,7 +999,29 @@ function TaskGroupCard({
           : "border-border2",
       )}
     >
-      <header className="flex items-center gap-2.5 border-b border-border2 bg-surface2/60 px-4 py-3 max-lg:px-3 max-lg:py-1.5">
+      <header
+        className={cn(
+          "relative flex items-center gap-2.5 bg-surface2/60 px-4 py-3 max-lg:px-3 max-lg:py-1.5",
+          !folded && "border-b border-border2",
+        )}
+      >
+        {onFold && (
+          <>
+            <button
+              type="button"
+              onClick={onFold}
+              aria-expanded={!folded}
+              aria-label={`${folded ? "Open" : "Fold"} ${group.label}`}
+              className="absolute inset-0 cursor-pointer hover:bg-hover/50"
+            />
+            <ChevronRight
+              className={cn(
+                "pointer-events-none relative h-3.5 w-3.5 shrink-0 text-faint transition-transform duration-200",
+                !folded && "rotate-90",
+              )}
+            />
+          </>
+        )}
         <span
           className="h-2.5 w-2.5 shrink-0 rounded-full"
           style={{ background: group.color }}
@@ -936,7 +1038,7 @@ function TaskGroupCard({
           </span>
         )}
       </header>
-      {group.items.length ? (
+      {folded ? null : group.items.length ? (
         <TaskList
           tasks={group.items}
           tags={tags}
