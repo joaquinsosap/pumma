@@ -59,6 +59,17 @@ handed back to the user to check.
   save in the app, so a screen adds nothing for it. To reproduce by hand, use
   `history.replaceState(null, "", url)`: passing `history.state` carries `__NA`
   and skips Next's patch.
+- **Next draws a page that comes late over whatever is open.** After a save its
+  cache is empty, so "back" loads the page again, and going on to another one
+  meanwhile put Tasks on the screen under the Projects address.
+  `lib/left-page.ts` holds an answer for a page that was left and asks again
+  on the way back; `instrumentation-client.ts` tells it about a click before
+  the address moves. An answer held that a click is waiting for is a page that
+  never opens, so a change there is checked on a real build with slowed
+  answers (`next start`): the development server loads pages differently.
+- **A screen that creates something as you type writes the address on the
+  first key, not with the save.** In the same tick as the save, Next drops the
+  save's page and the new row shows late.
 - **A page asked for with no answer waits for the server.** Next alone falls
   back to a full navigation, so the browser's error screen replaces the app
   and unsaved text goes with it. `lib/save-catch-up.ts` holds a

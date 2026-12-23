@@ -416,6 +416,55 @@ describe("a page asked for with no connection", () => {
     expect(fetchSpy).toHaveBeenCalledTimes(2);
   });
 
+  describe("and left before it came", () => {
+    const TREE = { "Next-Router-State-Tree": encodeURIComponent('["",{},null,"refetch"]') };
+    const goTo = (path: string) => {
+      (win.location as { href: string }).href = "http://x" + path;
+      (win.history as History).pushState(null, "", path);
+    };
+
+    it("is asked for again on the way back, and the late answer never reaches the screen", async () => {
+      goTo("/notes");
+      const out = page(TREE);
+      let came = false;
+      void out.then(() => (came = true));
+      goTo("/projects");
+      asked[0].answer(new Response("late"));
+      await tick();
+      expect(came).toBe(false);
+      expect(fetchSpy).toHaveBeenCalledOnce();
+
+      goTo("/notes");
+      await tick();
+      expect(fetchSpy).toHaveBeenCalledTimes(2);
+      asked[1].answer(new Response("fresh"));
+      await expect((await out).text()).resolves.toBe("fresh");
+    });
+
+    it("is still held when the server was away in between", async () => {
+      goTo("/notes");
+      const out = page(TREE);
+      let came = false;
+      void out.then(() => (came = true));
+      asked[0].lose(lost());
+      await tick();
+      goTo("/projects");
+      serverIsBack();
+      await tick();
+      asked[1].answer(new Response("late"));
+      await tick();
+      expect(came).toBe(false);
+    });
+
+    it("goes to Next when a click asked for it: Next drops that one itself", async () => {
+      goTo("/tasks");
+      const out = page();
+      goTo("/projects");
+      asked[0].answer(new Response("the page"));
+      await expect((await out).text()).resolves.toBe("the page");
+    });
+  });
+
   it("holds again after an outage ends and the page is lost once more", async () => {
     const out = page();
     asked[0].lose(lost());

@@ -1,6 +1,8 @@
 // Next throws away a save's page when the address is written while the save runs, and a refresh's page too. This notices and asks for the page again.
 // It also holds a page that got no answer until the server is back: Next would leave for the browser's error screen, and unsaved text goes with it.
+// And it holds the answer for a page that was left meanwhile (lib/left-page.ts).
 
+import { addressTaken, pageDrawn, watchLeaving } from "@/lib/left-page";
 import {
   isLostConnection,
   isProxyAnswer,
@@ -13,6 +15,7 @@ import {
 const ACTION_HEADER = "next-action";
 const PAGE_HEADER = "rsc";
 const PREFETCH_HEADER = "next-router-prefetch";
+const TREE_HEADER = "next-router-state-tree";
 
 let saves = 0;
 let movedDuringSave = false;
@@ -75,8 +78,12 @@ function watchedSave(send: () => Promise<Response>): Promise<Response> {
  * same way as a lost connection, so when the server answers and the page
  * still does not, it is asked once more (a blip) and then handed to Next.
  */
-async function watchedPage(ask: () => Promise<Response>): Promise<Response> {
+async function watchedPage(
+  ask: () => Promise<Response>,
+  watchLeft: () => () => Promise<void> | null,
+): Promise<Response> {
   let failedWhileUp = false;
+  let left = watchLeft();
   for (;;) {
     let proxy: Response | null = null;
     let lost: unknown = null;
@@ -84,7 +91,14 @@ async function watchedPage(ask: () => Promise<Response>): Promise<Response> {
       const res = await ask();
       if (!isProxyAnswer(res.status)) {
         if (res.ok) serverAnswered();
-        return res;
+        const wantedAgain = left();
+        if (!wantedAgain) return res;
+        // Old by the time it is wanted, so it is asked for again then.
+        void res.body?.cancel().catch(() => {});
+        await wantedAgain;
+        left = watchLeft();
+        failedWhileUp = false;
+        continue;
       }
       proxy = res;
     } catch (err) {
@@ -114,7 +128,13 @@ function watchFetch() {
     }
     // A prefetch is a guess, and Next drops one that fails.
     if (headers.has(PAGE_HEADER) && !headers.has(PREFETCH_HEADER)) {
-      return watchedPage(() => realFetch(input, init));
+      // Next marks what it asks for the page on screen. A click's own answer has no mark: Next drops that one itself, and keeps it for the next click, which would wait on it.
+      const onScreen = headers.get(TREE_HEADER)?.includes("refetch");
+      const href = input instanceof Request ? input.url : String(input);
+      return watchedPage(
+        () => realFetch(input, init),
+        () => (onScreen ? watchLeaving(href) : () => null),
+      );
     }
     return realFetch(input, init);
   };
@@ -124,8 +144,12 @@ function watchHistory(method: "pushState" | "replaceState") {
   const write = window.history[method].bind(window.history);
   window.history[method] = (data, unused, url) => {
     // Next's own calls carry these and throw nothing away.
-    if (url && !data?.__NA && !data?._N) wroteUrl();
+    const byNext = data?.__NA || data?._N;
+    if (url && !byNext) wroteUrl();
     write(data, unused, url);
+    if (!url) return;
+    if (byNext) pageDrawn();
+    else addressTaken();
   };
 }
 
@@ -137,7 +161,11 @@ export function watchSaves(onSavePageLost: () => void) {
   watchFetch();
   watchHistory("pushState");
   watchHistory("replaceState");
-  window.addEventListener("popstate", wroteUrl);
+  window.addEventListener("popstate", () => {
+    wroteUrl();
+    addressTaken();
+  });
+  pageDrawn();
 }
 
 /** Changes whenever the address is written or navigated. */
