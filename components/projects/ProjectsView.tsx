@@ -293,6 +293,11 @@ export function ProjectsView({
 
   // In-place task editing: ?task=<id> swaps the right panel for the task editor.
   const [taskId, setTaskId] = useQueryState("task");
+  // The open task in a window over the board, instead of the narrow panel.
+  const [windowed, setWindowed] = useState(false);
+  useEffect(() => {
+    if (!taskId) setWindowed(false);
+  }, [taskId]);
   // Phone: project details live in a bottom sheet behind the Details button.
   const [detailsOpen, setDetailsOpen] = useState(false);
   const editingTask = taskId
@@ -539,6 +544,11 @@ export function ProjectsView({
                       onBack={{
                         label: selected.title,
                         action: () => void setTaskId(null),
+                      }}
+                      expand={{
+                        open: windowed,
+                        onOpenChange: setWindowed,
+                        behind: projectPanel(),
                       }}
                     />
                   )}

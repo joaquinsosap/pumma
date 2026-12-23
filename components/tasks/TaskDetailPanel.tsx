@@ -7,6 +7,7 @@ import {
   useRef,
   useState,
   useTransition,
+  type ReactNode,
 } from "react";
 import { useRouter } from "next/navigation";
 import { CloseButton } from "@/components/ui/close-button";
@@ -69,7 +70,29 @@ type Props = {
   /** When set, the header shows a back arrow (top-left) instead of the X —
    *  used when this panel replaces another panel in place (Projects view). */
   onBack?: { label: string; action: () => void };
+  /** When set, a button at the top right opens the whole task in a window.
+   *  The panel draws that window itself, so half-typed words cross with it. */
+  expand?: {
+    open: boolean;
+    onOpenChange: (open: boolean) => void;
+    /** What stands in the panel's place meanwhile. */
+    behind: ReactNode;
+  };
 };
+
+/** The box grows with what is written in it, up to most of the screen, so a
+ *  long description is read and edited without a four-line window onto it. */
+function fitToWords(el: HTMLTextAreaElement) {
+  const frame = el.parentElement;
+  if (!frame) return;
+  // The frame holds its room while the box is measured small, or the panel's scroll is cut short and jumps.
+  frame.style.minHeight = `${frame.offsetHeight}px`;
+  el.style.height = "auto";
+  const edges = el.offsetHeight - el.clientHeight;
+  const most = Math.round(window.innerHeight * 0.6);
+  el.style.height = `${Math.min(el.scrollHeight + edges, most)}px`;
+  frame.style.minHeight = "";
+}
 
 function dueTimeOf(due: string | null): string {
   return due?.includes("T") ? due.slice(11, 16) : "";
@@ -156,9 +179,12 @@ export function TaskDetailPanel({
   onClose,
   embedded = false,
   onBack,
+  expand,
 }: Props) {
   const router = useRouter();
+  // One each: while the window closes, both are on the page.
   const bodyRef = useRef<HTMLDivElement>(null);
+  const windowBodyRef = useRef<HTMLDivElement>(null);
   const project = projects.find((p) => p.id === task.projectId);
   const others = othersIn(project ?? null);
   // Where other people write too, a save says what it was written over, so nobody's words go under.
@@ -260,20 +286,14 @@ export function TaskDetailPanel({
     (id, value, over) => saveWords("description", id, value, over),
   );
 
-  // The box grows with what is written in it, up to most of the screen, so a
-  // long description is read and edited without a four-line window onto it.
   const descriptionRef = useRef<HTMLTextAreaElement>(null);
+  const holdDescription = useCallback((el: HTMLTextAreaElement | null) => {
+    if (!el) return;
+    descriptionRef.current = el;
+    fitToWords(el);
+  }, []);
   useLayoutEffect(() => {
-    const el = descriptionRef.current;
-    const frame = el?.parentElement;
-    if (!el || !frame) return;
-    // The frame holds its room while the box is measured small, or the panel's scroll is cut short and jumps.
-    frame.style.minHeight = `${frame.offsetHeight}px`;
-    el.style.height = "auto";
-    const edges = el.offsetHeight - el.clientHeight;
-    const most = Math.round(window.innerHeight * 0.6);
-    el.style.height = `${Math.min(el.scrollHeight + edges, most)}px`;
-    frame.style.minHeight = "";
+    if (descriptionRef.current) fitToWords(descriptionRef.current);
   }, [description]);
   // The same text in a wide editor, for when the panel is too narrow to write in.
   const [wideOpen, setWideOpen] = useState(false);
@@ -371,25 +391,29 @@ export function TaskDetailPanel({
     ? Math.round((doneSubtasks / subtasks.length) * 100)
     : 0;
 
-  return (
+  // `wide` is the window's layout: the words on the left, everything picked on the right.
+  const panel = (wide: boolean) => (
     <aside
       className={cn(
         "relative flex h-full min-h-0 flex-col overflow-hidden bg-surface",
-        embedded
+        embedded || wide
           ? "rounded-none border-0 shadow-none"
           : "rounded-[13px] border border-border",
       )}
-      style={embedded ? undefined : { boxShadow: "2px 2px 0 var(--shadow)" }}
+      style={
+        embedded || wide ? undefined : { boxShadow: "2px 2px 0 var(--shadow)" }
+      }
     >
       <header
         className={cn(
           "border-b border-border2 bg-surface2/60 px-4 py-3",
           // In a bottom sheet the head is the top of the screen, so it stays
           // plain and lets the grab pill be the only colour there.
-          embedded && "panel-head-plain",
+          (embedded || wide) && "panel-head-plain",
+          wide && "px-6 pr-14 pt-5",
         )}
       >
-        {onBack && (
+        {onBack && !wide && (
           <button
             type="button"
             onClick={() => {
@@ -433,15 +457,34 @@ export function TaskDetailPanel({
               {addedBy && <span>added by {addedBy}</span>}
             </div>
           </div>
-          {!onBack && (
+          {expand && !wide && (
+            <button
+              type="button"
+              onClick={() => expand.onOpenChange(true)}
+              title="Open the whole task in a window"
+              aria-label="Open the whole task in a window"
+              className="flex h-8 w-8 shrink-0 cursor-pointer items-center justify-center rounded-lg border border-border bg-surface"
+            >
+              <Maximize2 className="h-3.5 w-3.5 text-muted" strokeWidth={2.4} />
+            </button>
+          )}
+          {!onBack && !wide && (
             <CloseButton compact onClick={handleClose} aria-label="Close task detail" />
           )}
         </div>
       </header>
 
-      <div ref={bodyRef} className="min-h-0 flex-1 overflow-y-auto px-4 py-4">
+      <div
+        ref={wide ? windowBodyRef : bodyRef}
+        className={cn(
+          "min-h-0 flex-1 overflow-y-auto px-4 py-4",
+          wide &&
+            "grid grid-cols-[minmax(0,1fr)_300px] grid-rows-[auto_1fr] gap-x-7 px-6 py-5",
+        )}
+      >
         {/* Only to look at: everything in here is off, and reads the same. */}
         <fieldset disabled={viewOnly} className="contents">
+        <div className={wide ? "col-start-2 row-start-1" : "contents"}>
         <div className="mb-4 flex flex-wrap items-center gap-2">
           {STATUS_OPTIONS.map(([value, label]) => {
             const active = status === value;
@@ -615,6 +658,8 @@ export function TaskDetailPanel({
           />
         )}
 
+        </div>
+        <div className={wide ? "col-start-1 row-span-2 row-start-1" : "contents"}>
         <section className="mb-5">
           <h4 className="mb-2 font-mono text-[10px] font-semibold uppercase tracking-widest text-faint2">
             Description
@@ -628,12 +673,12 @@ export function TaskDetailPanel({
           ) : (
           <div className="relative">
             <textarea
-              ref={descriptionRef}
+              ref={holdDescription}
               value={description}
               onChange={(e) => setDescription(e.target.value)}
               onBlur={flushDescription}
               placeholder="Add notes, context, links…"
-              rows={4}
+              rows={wide ? 12 : 4}
               className="block w-full resize-none overflow-y-auto rounded-lg border border-border bg-surface2/50 py-2.5 pl-3 pr-9 text-[14px] leading-relaxed text-ink outline-none transition-colors placeholder:text-faint2 focus:border-faint"
             />
             <button
@@ -728,6 +773,7 @@ export function TaskDetailPanel({
                     e.preventDefault();
                     addSubtask();
                   }
+                  if (e.key === "Escape") e.currentTarget.blur();
                 }}
                 placeholder="Add subtask…"
                 className="min-w-0 flex-1 border-none bg-transparent p-0 text-[13px] text-ink outline-none placeholder:text-faint2"
@@ -738,6 +784,8 @@ export function TaskDetailPanel({
         </section>
         )}
 
+        </div>
+        <div className={wide ? "col-start-2 row-start-2" : "contents"}>
         {(!theirs || pickable.length > 0) && (
           <section>
             <h4 className="mb-2 font-mono text-[10px] font-semibold uppercase tracking-widest text-faint2">
@@ -753,9 +801,35 @@ export function TaskDetailPanel({
             />
           </section>
         )}
+        </div>
         </fieldset>
       </div>
-      <ScrollHint targetRef={bodyRef} direction="down" />
+      <ScrollHint
+        targetRef={wide ? windowBodyRef : bodyRef}
+        direction="down"
+      />
     </aside>
+  );
+
+  if (!expand) return panel(false);
+  return (
+    <>
+      {expand.open ? expand.behind : panel(false)}
+      <Dialog open={expand.open} onOpenChange={expand.onOpenChange}>
+        <DialogContent
+          aria-describedby={undefined}
+          // Opens to be read: focus on the title would select it, and a key would type over it.
+          onOpenAutoFocus={(e) => e.preventDefault()}
+          // Escape in a one-line box is that box's own: it drops the rename, not the window.
+          onEscapeKeyDown={(e) => {
+            if (e.target instanceof HTMLInputElement) e.preventDefault();
+          }}
+          className="flex h-[min(86dvh,780px)] max-w-[980px] flex-col overflow-hidden p-0"
+        >
+          <DialogTitle className="sr-only">{task.title}</DialogTitle>
+          {panel(true)}
+        </DialogContent>
+      </Dialog>
+    </>
   );
 }

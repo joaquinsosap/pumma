@@ -18,7 +18,8 @@ const PopoverContent = React.forwardRef<
       align={align}
       sideOffset={sideOffset}
       className={cn(
-        "pumma-floating z-[70] rounded-[12px] border-2 border-ink bg-surface p-3 outline-none",
+        // Above a dialog: a date is also picked from inside one.
+        "pumma-floating z-[85] rounded-[12px] border-2 border-ink bg-surface p-3 outline-none",
         "popover-panel",
         className,
       )}
