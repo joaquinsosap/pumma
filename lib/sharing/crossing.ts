@@ -98,6 +98,7 @@ export function projectForMember(door: Door): Project {
     ticketUrl: null,
     // Their own arrangement of the page, never the owner's.
     ...(member.layout ? { layout: member.layout } : {}),
+    ...categoriesOut(door),
     sharing: sharingFor(
       member.userId,
       { ownerId: member.ownerId, shareNotes: Boolean(project.shareNotes) },
@@ -105,6 +106,18 @@ export function projectForMember(door: Door): Project {
       door.who,
     ),
   };
+}
+
+/** The categories with a tag in them that crosses. One over the owner's own labels alone would tell of those. */
+function categoriesOut(door: Door): Pick<Project, "categories"> {
+  const crosses = new Set(extraTags(door).map((t) => t.id));
+  const categories = (door.project.categories ?? [])
+    .map(({ id, name, color, x, y, tagIds }) => ({
+      ...{ id, name, x, y, color: colorOut(color) },
+      tagIds: tagIds.filter((tag) => crosses.has(tag)),
+    }))
+    .filter(({ tagIds }) => tagIds.length);
+  return categories.length ? { categories } : {};
 }
 
 /** Everybody in a project, as one of them sees it. Only the owner sees addresses and unused links. */

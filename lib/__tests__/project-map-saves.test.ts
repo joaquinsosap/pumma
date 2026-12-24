@@ -14,6 +14,7 @@ vi.mock("@/lib/auth/session", () => ({
 
 import {
   saveCardsAction,
+  setProjectCategoriesAction,
   setProjectLayoutAction,
   type CardPatch,
 } from "@/lib/actions/project-map";
@@ -23,7 +24,7 @@ import { insertNote, listNotes } from "@/lib/db/notes";
 import { getProject, updateProject } from "@/lib/db/projects";
 import { listTags } from "@/lib/db/tags";
 import { getTask, insertTask } from "@/lib/db/tasks";
-import type { Project, Tag, Task } from "@/lib/schemas";
+import type { Project, ProjectCategory, Tag, Task } from "@/lib/schemas";
 import * as access from "@/lib/sharing/access";
 import { resetStore } from "@/lib/store/memory";
 import {
@@ -51,6 +52,21 @@ const taskIn = (over: Partial<Task> & { title: string }) =>
 
 const save = (cards: CardPatch[], newTag?: string) =>
   saveCardsAction({ projectId: project.id, cards, newTag });
+
+const category = (
+  n: number,
+  over: Partial<ProjectCategory> = {},
+): ProjectCategory => ({
+  id: `${n}`.repeat(24),
+  name: `Category ${n}`,
+  color: "oklch(0.58 0.14 245)",
+  x: 0.3,
+  y: 0.4,
+  tagIds: [],
+  ...over,
+});
+const sortInto = (categories: ProjectCategory[]) =>
+  setProjectCategoriesAction({ projectId: project.id, categories });
 
 const read = async (task: Task) => (await getTask(olga.id, task.id))!;
 
@@ -266,6 +282,25 @@ describe("in somebody else's project", () => {
     expect(names).not.toContain("level");
   });
 
+  it("only the owner sorts the tags, and the others see the ones that have a tag of theirs", async () => {
+    await letIn(olga, project, ana, "editor");
+    // In a project that follows a ticket, the tags of the project are the boxes for everybody.
+    await updateProject(olga.id, project.id, {
+      ticketUrl: "https://jira.example.com/browse/COOR-1",
+    });
+    const mixed = category(1, { tagIds: [bug.id, sound.id] });
+    expect(await sortInto([mixed, category(2, { tagIds: [bug.id] })])).toEqual({
+      ok: true,
+    });
+
+    session.userId = ana.id;
+    const seen = (await access.getProject(ana.id, project.id))!.categories;
+    expect(seen).toEqual([{ ...mixed, tagIds: [sound.id] }]);
+    expect((await sortInto([])).ok).toBe(false);
+    const kept = (await getProject(olga.id, project.id))!.categories;
+    expect(kept).toHaveLength(2);
+  });
+
   it("each person arranges the page for themselves", async () => {
     await letIn(olga, project, ana, "viewer");
     const arrange = (who: Account, order: string[]) => {
@@ -302,6 +337,48 @@ describe("the arrangement of the page", () => {
       },
       updatedAt: stamp,
     });
+  });
+});
+
+describe("the categories of a project", () => {
+  it("keeps them as they were sent, and is no edit of the project", async () => {
+    const stamp = "2026-01-01T00:00:00.000Z";
+    await updateProject(olga.id, project.id, { updatedAt: stamp });
+    const all = [
+      category(1, { tagIds: [bug.id, idea.id] }),
+      category(2, { tagIds: [idea.id], x: 0, y: 1 }),
+      category(3),
+    ];
+    expect(await sortInto(all)).toEqual({ ok: true });
+    const saved = await getProject(olga.id, project.id);
+    expect(saved).toMatchObject({ categories: all, updatedAt: stamp });
+
+    // An undo is the same call with what there was.
+    await sortInto([]);
+    expect((await getProject(olga.id, project.id))!.categories).toEqual([]);
+    await sortInto(all);
+    expect((await getProject(olga.id, project.id))!.categories).toEqual(all);
+  });
+
+  it("holds each tag once, and only tags that make a box here", async () => {
+    const gone = "f".repeat(24);
+    await sortInto([
+      category(1, { tagIds: [bug.id, gone, own.id, bug.id] }),
+    ]);
+    const [saved] = (await getProject(olga.id, project.id))!.categories!;
+    expect(saved.tagIds).toEqual([bug.id]);
+  });
+
+  it("refuses a place off the page, a name of nothing, and two with one id", async () => {
+    for (const bad of [
+      [category(1, { x: 1.2 })],
+      [category(1, { y: -0.1 })],
+      [category(1, { name: "  " })],
+      [category(1), category(1)],
+    ]) {
+      expect((await sortInto(bad)).ok).toBe(false);
+    }
+    expect((await getProject(olga.id, project.id))!.categories).toBeUndefined();
   });
 });
 

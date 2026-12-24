@@ -69,7 +69,10 @@ async function troubleFor(who: Account): Promise<string | null> {
       ...noteList.flatMap((n) => [n.createdAt, n.updatedAt]),
     ];
     if (!dates.every(isDate)) return "a date no page can draw";
-    const colors = [...projectList, ...tagList].map((row) => row.color);
+    const categories = projectList.flatMap((p) => p.categories ?? []);
+    const colors = [...projectList, ...tagList, ...categories].map(
+      (row) => row.color,
+    );
     if (!colors.every((c) => cssColor.safeParse(c).success)) {
       return "something that is no colour";
     }
@@ -295,6 +298,23 @@ it("holds for every action, whoever sends the junk", async () => {
           "undoChangesetAction, the project",
           changeset.undoChangesetAction,
           undo("project", shared.id, { ...words, color: "#ff0000" }) as never,
+        ),
+        call(
+          "setProjectCategoriesAction",
+          projectMap.setProjectCategoriesAction,
+          {
+            projectId: shared.id,
+            categories: [
+              {
+                id: "d".repeat(24),
+                name: "Quality",
+                color: "#ff0000",
+                x: 0.5,
+                y: 0.5,
+                tagIds: [bugs.id],
+              },
+            ],
+          },
         ),
         call("updateTagAction", tagActions.updateTagAction, {
           id: bugs.id,

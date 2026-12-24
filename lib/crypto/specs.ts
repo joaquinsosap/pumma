@@ -29,7 +29,11 @@ export const SPECS = {
   },
   notes: { fields: ["title", "body"] },
   // ticketUrl: the same reasoning as a task's. It names the ticket a whole project stands for.
-  projects: { fields: ["title", "description", "label", "ticketUrl"] },
+  // categories: the names somebody sorts the project's tags under, authored like the tags' own.
+  projects: {
+    fields: ["title", "description", "label", "ticketUrl"],
+    arrays: [{ path: "categories", fields: ["name"] }],
+  },
   goals: { fields: ["title", "metricLabel"] },
   habits: { fields: ["name"] },
   agenda: { fields: ["title"] },

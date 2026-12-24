@@ -434,6 +434,17 @@ export const projectLayoutSchema = z.object({
   folded: z.array(z.string()).default([]),
 });
 
+/** A name over some of a project's tags. A tag can be in several, which is what they share. */
+export const projectCategorySchema = z.object({
+  id: z.string(),
+  name: z.string(),
+  color: z.string(),
+  /** Where its circle stands on the project's page, as parts of its width and height. */
+  x: z.number(),
+  y: z.number(),
+  tagIds: z.array(z.string()).default([]),
+});
+
 export const projectSchema = z.object({
   _id: z.string(),
   userId: z.string(),
@@ -461,6 +472,8 @@ export const projectSchema = z.object({
   shareNotes: z.boolean().optional(),
   /** How the owner arranged its page. Each person in a shared project has their own, on their member row. */
   layout: projectLayoutSchema.optional(),
+  /** What its tags are sorted into. The owner's to change, and the same for everybody in it. */
+  categories: z.array(projectCategorySchema).optional(),
 });
 
 /**
@@ -704,6 +717,7 @@ export type HabitEntryDoc = z.infer<typeof habitEntrySchema>;
 export type NoteDoc = z.infer<typeof noteSchema>;
 export type GoalDoc = z.infer<typeof goalSchema>;
 export type ProjectLayout = z.infer<typeof projectLayoutSchema>;
+export type ProjectCategory = z.infer<typeof projectCategorySchema>;
 export type ProjectDoc = z.infer<typeof projectSchema>;
 export type ProjectMemberDoc = z.infer<typeof projectMemberSchema>;
 export type ProjectInviteDoc = z.infer<typeof projectInviteSchema>;

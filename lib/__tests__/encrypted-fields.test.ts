@@ -131,6 +131,7 @@ describe("every collection in the spec", () => {
       description: "b",
       label: "c",
       ticketUrl: "https://jira.example.com/browse/COOR-1",
+      categories: [{ name: "d" }],
     },
     goals: { title: "a", metricLabel: "b" },
     habits: { name: "a" },

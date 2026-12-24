@@ -18,6 +18,11 @@ import {
   withLabels,
 } from "@/lib/project-map";
 import { AFTER_MAX, DAYS_MAX } from "@/lib/project-timeline";
+import {
+  CATEGORIES_MAX,
+  CATEGORY_NAME_MAX,
+  NOT_YOURS_TO_SORT,
+} from "@/lib/project-categories";
 import type { TaskDoc } from "@/lib/schemas";
 import {
   ensureTags,
@@ -29,7 +34,13 @@ import {
 import { GONE, taskRefusal } from "@/lib/sharing/rules";
 import { userToday } from "@/lib/timezone-server";
 import type { ActionResult } from "@/lib/types";
-import { entityId, isoDate, isoDateTime, tagName } from "@/lib/validation";
+import {
+  cssColor,
+  entityId,
+  isoDate,
+  isoDateTime,
+  tagName,
+} from "@/lib/validation";
 
 const cardSchema = z.object({
   id: entityId,
@@ -214,6 +225,57 @@ export async function setProjectLayoutAction(
     const { updatedAt } = project;
     await updateProject(userId, projectId, { layout, updatedAt });
   }
+  revalidatePath("/", "layout");
+  return { ok: true };
+}
+
+const categoriesSchema = z.object({
+  projectId: entityId,
+  categories: z
+    .array(
+      z.object({
+        id: entityId,
+        name: z.string().trim().min(1).max(CATEGORY_NAME_MAX),
+        color: cssColor,
+        x: z.number().min(0).max(1),
+        y: z.number().min(0).max(1),
+        tagIds: z.array(entityId).max(300),
+      }),
+    )
+    .max(CATEGORIES_MAX)
+    // Everything on the page goes by these.
+    .refine((all) => new Set(all.map((c) => c.id)).size === all.length),
+});
+
+/**
+ * What a project's tags are sorted into, all of it at once: one gesture can
+ * change several circles, and an undo is the same call with what there was.
+ */
+export async function setProjectCategoriesAction(
+  input: z.infer<typeof categoriesSchema>,
+): Promise<ActionResult> {
+  const parsed = categoriesSchema.safeParse(input);
+  if (!parsed.success) return { ok: false, error: "Invalid input" };
+  const { projectId } = parsed.data;
+
+  const userId = await requireUserId();
+  const [project, tags] = await Promise.all([
+    getProject(userId, projectId),
+    listTags(userId),
+  ]);
+  if (!project) return { ok: false, error: "Project not found" };
+  if (project.sharing && project.sharing.role !== "owner") {
+    return { ok: false, error: NOT_YOURS_TO_SORT };
+  }
+
+  const boxes = boxTagIds(tags, project);
+  const categories = parsed.data.categories.map((category) => ({
+    ...category,
+    tagIds: [...new Set(category.tagIds)].filter((id) => boxes.has(id)),
+  }));
+  // Sorting is no edit of the project: "last edited" keeps its day.
+  const { updatedAt } = project;
+  await updateProject(userId, projectId, { categories, updatedAt });
   revalidatePath("/", "layout");
   return { ok: true };
 }

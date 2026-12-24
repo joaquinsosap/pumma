@@ -204,6 +204,34 @@ describe("a project and a note going out", () => {
     }
   });
 
+  it("carries a category only when a tag of the project is in it, and nothing of the owner's other tags", () => {
+    const category = (id: string, tagIds: string[]) => ({
+      ...{ id, name: `About ${id}`, x: 0.2, y: 0.8, tagIds },
+      color: "red;position:fixed",
+    });
+    const open = door();
+    open.project = {
+      ...project,
+      categories: [
+        category("quality", ["bugs-id", "secret-id"]),
+        category("private", ["secret-id"]),
+        category("empty", []),
+      ],
+    };
+    const seen = projectForMember(open);
+    expect(seen.categories).toEqual([
+      {
+        id: "quality",
+        name: "About quality",
+        color: expect.stringMatching(/^oklch\([^)]*\)$/),
+        x: 0.2,
+        y: 0.8,
+        tagIds: ["bugs-id"],
+      },
+    ]);
+    expect(JSON.stringify(seen)).not.toMatch(/secret-id|private/);
+  });
+
   it("puts a note under the reader's tag, without the writer's other tags", () => {
     const note: Note = {
       id: "n1",
