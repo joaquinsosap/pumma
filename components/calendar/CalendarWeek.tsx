@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import type { Task } from "@/lib/schemas";
 import type { AgendaEntry } from "@/lib/linked-agenda";
 import {
@@ -161,13 +161,15 @@ export function CalendarWeek({
     OPENS_AT * 60,
     ...blocks.flat().map((b) => b.start),
   );
+  const opensAt = (earliest / 60) * HOUR - 8;
+  // The server cannot scroll, so it draws the hours moved up instead. The scroll takes over before the paint.
+  const [scrolls, setScrolls] = useState(false);
+  useLayoutEffect(() => setScrolls(true), []);
   // Once: from then on it stays where it was scrolled to, whichever week it shows.
-  useEffect(() => {
-    if (scroller.current) {
-      scroller.current.scrollTop = (earliest / 60) * HOUR - 8;
-    }
+  useLayoutEffect(() => {
+    if (scrolls && scroller.current) scroller.current.scrollTop = opensAt;
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, []);
+  }, [scrolls]);
   // The time is read here and not while drawing, or the server and the browser would draw the line in two places.
   const [now, setNow] = useState<number | null>(null);
   useEffect(() => {
@@ -240,11 +242,17 @@ export function CalendarWeek({
       </div>
       <div
         ref={scroller}
-        className="min-h-0 flex-1 overflow-y-auto [scrollbar-gutter:stable]"
+        className="min-h-0 flex-1 overflow-y-auto [container-type:size] [scrollbar-gutter:stable]"
       >
         <div
           className={cn(cols, "relative gap-x-1")}
-          style={{ height: 24 * HOUR }}
+          style={{
+            height: 24 * HOUR,
+            // As far as the scroll will get: on a tall screen it stops at the end of the day.
+            marginTop: scrolls
+              ? undefined
+              : `min(0px, max(${-opensAt}px, 100cqh - ${24 * HOUR}px))`,
+          }}
         >
           <div className="relative">
             {Array.from({ length: 23 }, (_, h) => (

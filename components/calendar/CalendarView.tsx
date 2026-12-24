@@ -41,12 +41,17 @@ import {
 } from "@/components/shell/RemovalProvider";
 import { ChevronLeft, ChevronRight } from "@/components/icons";
 import { paint } from "@/lib/themes";
-import { calendarWeek, monthsFrom } from "@/lib/calendar-week";
+import {
+  calendarWeek,
+  calendarWeekCookie,
+  monthsFrom,
+  weeklyFromCookies,
+} from "@/lib/calendar-week";
 import { CalendarWeek } from "@/components/calendar/CalendarWeek";
 
 const PRIO = CALENDAR_PRIO;
-/** Where this device remembers that the calendar shows a week. Absent is the month. */
-const WEEK_KEY = "pumma:calendar-week";
+/** Where the choice was kept before the cookie. Read once, then taken off. */
+const OLD_WEEK_KEY = "pumma:calendar-week";
 
 type Props = {
   tasks: Task[];
@@ -62,6 +67,8 @@ type Props = {
   /** Calendars already mirrored in, and whether the offer has been made. */
   feedCount?: number;
   calendarLinkOffered?: boolean;
+  /** Month or week, as this device's cookie had it when the page was drawn. */
+  startsWeekly?: boolean;
   habitEntries: HabitEntry[];
   tags: Tag[];
   stats: { dayPct: number; habitsLabel: string; topStreak: number };
@@ -76,6 +83,7 @@ export function CalendarView({
   showMeetingCodes = false,
   feedCount = 0,
   calendarLinkOffered = true,
+  startsWeekly = false,
   habitEntries,
   tags,
   stats,
@@ -109,14 +117,23 @@ export function CalendarView({
   const [selected, setSelected] = useQueryState("day", {
     defaultValue: td,
   });
-  // Kept on this device, read before the page is painted. A phone draws the month whatever this says.
-  const [weekly, setWeekly] = useState(false);
+  // Kept on this device. A phone draws the month whatever this says.
+  const [weekly, setWeekly] = useState(startsWeekly);
+  // A page Next kept from before a change still says the old one, so the cookie is read again before the paint.
   useLayoutEffect(() => {
-    try {
-      setWeekly(window.localStorage.getItem(WEEK_KEY) === "1");
-    } catch {
-      // No storage (private mode): the calendar opens on the month.
+    const saved = weeklyFromCookies(document.cookie);
+    if (saved !== null) {
+      setWeekly(saved);
+      return;
     }
+    try {
+      if (window.localStorage.getItem(OLD_WEEK_KEY) !== "1") return;
+      window.localStorage.removeItem(OLD_WEEK_KEY);
+    } catch {
+      return; // No storage (private mode), so nothing was kept there.
+    }
+    document.cookie = calendarWeekCookie(true);
+    setWeekly(true);
   }, []);
   // The address can say anything, and a week around no day at all is an error screen.
   const week = calendarWeek(
@@ -131,12 +148,7 @@ export function CalendarView({
     else if (shown !== offset) {
       void setSelected(calendarMonth(td, offset).days.find((d) => d.inM)!.ds);
     }
-    try {
-      if (next) window.localStorage.setItem(WEEK_KEY, "1");
-      else window.localStorage.removeItem(WEEK_KEY);
-    } catch {
-      // Not remembered, still this way for this visit.
-    }
+    document.cookie = calendarWeekCookie(next);
   };
   const move = (by: number) => {
     if (!weekly || !window.matchMedia("(min-width: 768px)").matches) {

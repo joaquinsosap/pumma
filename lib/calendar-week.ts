@@ -1,5 +1,20 @@
 // The week behind the calendar's week view. Pure, on plain YYYY-MM-DD strings.
 
+/** Where this device remembers month or week. A cookie, so the server draws the right one on a reload. */
+export const CALENDAR_WEEK_COOKIE = "pumma-calendar-week";
+
+export function calendarWeekCookie(weekly: boolean): string {
+  return `${CALENDAR_WEEK_COOKIE}=${weekly ? 1 : 0}; path=/; max-age=31536000; SameSite=Lax`;
+}
+
+/** What a page's cookies say, or null when nothing was chosen on this device yet. */
+export function weeklyFromCookies(cookies: string): boolean | null {
+  const value = cookies.match(
+    new RegExp(`(?:^|;\\s*)${CALENDAR_WEEK_COOKIE}=([^;]*)`),
+  )?.[1];
+  return value === undefined ? null : value === "1";
+}
+
 /** Monday to Sunday around a day, moved by whole weeks. */
 export function calendarWeek(day: string, offset = 0) {
   const [year, month, date] = day.split("-").map(Number);

@@ -1,9 +1,11 @@
 import { describe, expect, it } from "vitest";
 import {
   calendarWeek,
+  calendarWeekCookie,
   lanes,
   monthsFrom,
   placeInDay,
+  weeklyFromCookies,
 } from "@/lib/calendar-week";
 
 describe("the week around a day", () => {
@@ -108,5 +110,19 @@ describe("things at the same time", () => {
         expect(apart).toBe(true);
       }
     }
+  });
+});
+
+describe("month or week, remembered on the device", () => {
+  const sent = (weekly: boolean) => calendarWeekCookie(weekly).split(";")[0];
+
+  it("reads back what was chosen, among other cookies", () => {
+    expect(weeklyFromCookies(`pumma-life=work; ${sent(true)}; a=b`)).toBe(true);
+    expect(weeklyFromCookies(sent(false))).toBe(false);
+  });
+
+  it("says nothing was chosen when there is no such cookie", () => {
+    expect(weeklyFromCookies("")).toBeNull();
+    expect(weeklyFromCookies(`other-${sent(true)}`)).toBeNull();
   });
 });
