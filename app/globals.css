@@ -2485,6 +2485,7 @@ svg.text-primary > path[fill="#fff"] {
   to { transform: translateY(100%); }
 }
 @keyframes menuLeave {
+  from { opacity: 1; }
   to { opacity: 0; translate: -16px 0; }
 }
 .capture-layer { animation: captureEnter 350ms var(--motion-ease); }
@@ -2520,15 +2521,70 @@ svg.text-primary > path[fill="#fff"] {
    Follow the visible page so the full sidebar never flashes on that visit. */
 .app-sidebar {
   width: 4rem;
-  transition: width 320ms var(--motion-ease);
+}
+/* The menu and the capture bar fold one after the other: both at once is two things to follow.
+   Going slim, the bar first. Coming back, the menu first: the bar opens at its final width, so its tags wrap once.
+   Each rule's delay belongs to the state it moves to. */
+:root {
+  --bars-ms: 220ms;
+  /* On a tablet the menu is always a rail, so the bar waits for nothing. */
+  --bars-second: 0ms;
+}
+@media (width >= 80rem) {
+  :root { --bars-second: 200ms; }
+  /* Both menus are laid out one over the other and trade places by fading, so nothing pops in. */
+  .app-sidebar {
+    display: grid;
+    grid-template: minmax(0, 1fr) / minmax(0, 1fr);
+    overflow: clip;
+    transition: width var(--bars-ms) var(--motion-ease);
+  }
+  .app-sidebar > :is(.sidebar-rail, .sidebar-full) { grid-area: 1 / 1; }
+  .sidebar-full:not(.fixed) { display: flex; }
+  .sidebar-rail, .sidebar-full:not(.fixed) { transition: opacity 140ms, visibility 140ms; }
+  .app-frame:has(:is(.daily-page, .map-page)) {
+    .app-sidebar, .sidebar-rail, .sidebar-full:not(.fixed) { transition-delay: var(--bars-second); }
+    .sidebar-full:not(.fixed) { visibility: hidden; opacity: 0; }
+    /* Opened over the page it slides away as on a tablet, and ends hidden: it must not fade again under the rail. */
+    .sidebar-full.fixed[data-leaving="true"] {
+      visibility: hidden;
+      opacity: 0;
+      transition: visibility 160ms;
+      animation: menuLeave 160ms ease-in both;
+      pointer-events: none;
+    }
+  }
+}
+@media (width >= 64rem) {
+  .omni-box {
+    transition:
+      border-color 220ms var(--motion-ease), box-shadow 220ms var(--motion-ease),
+      padding var(--bars-ms) var(--motion-ease) var(--bars-second),
+      margin var(--bars-ms) var(--motion-ease) var(--bars-second);
+  }
+  .omni-body {
+    display: grid;
+    grid-template: auto 1fr / minmax(0, 1fr);
+    transition: grid-template-rows var(--bars-ms) var(--motion-ease) var(--bars-second);
+  }
+  .omni-foot {
+    min-height: 0;
+    transition: opacity 180ms var(--bars-second);
+    /* Clipped while it opens, free again after: its chips glow past the edge. */
+    transition: opacity 180ms var(--bars-second), overflow var(--bars-ms) var(--bars-second) allow-discrete;
+  }
 }
 @media (width >= 80rem) {
   .app-frame:not(:has(:is(.daily-page, .map-page))) .app-sidebar {
     width: 236px;
     overflow: clip;
   }
-  .app-frame:not(:has(:is(.daily-page, .map-page))) :is(.sidebar-rail, .sidebar-shade, .sidebar-fold) {
+  .app-frame:not(:has(:is(.daily-page, .map-page))) :is(.sidebar-shade, .sidebar-fold) {
     display: none;
+  }
+  .app-frame:not(:has(:is(.daily-page, .map-page))) .sidebar-rail {
+    visibility: hidden;
+    opacity: 0;
   }
   .app-frame:not(:has(:is(.daily-page, .map-page))) .sidebar-full {
     display: flex;
@@ -2543,6 +2599,10 @@ svg.text-primary > path[fill="#fff"] {
   padding-block: 8px;
   max-width: 1800px;
   margin: 0 auto 12px;
+  transition:
+    border-color 220ms var(--motion-ease), box-shadow 220ms var(--motion-ease),
+    padding var(--bars-ms) var(--motion-ease),
+    margin var(--bars-ms) var(--motion-ease);
 }
 .app-shell:has(:is(.daily-page, .map-page)) .omni-body {
   display: grid;
