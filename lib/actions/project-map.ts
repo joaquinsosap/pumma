@@ -17,6 +17,7 @@ import {
   TO_SORT,
   withLabels,
 } from "@/lib/project-map";
+import { AFTER_MAX, DAYS_MAX } from "@/lib/project-timeline";
 import type { TaskDoc } from "@/lib/schemas";
 import {
   ensureTags,
@@ -42,6 +43,8 @@ const cardSchema = z.object({
     .refine((date) => Number.isFinite(Date.parse(date)))
     .nullable()
     .optional(),
+  days: z.number().int().min(1).max(DAYS_MAX).optional(),
+  after: z.array(entityId).max(AFTER_MAX).optional(),
   /** Its tags that make boxes, all of them, the one it stands in first. */
   labels: z.array(entityId).max(50).optional(),
 });
@@ -80,14 +83,16 @@ export async function saveCardsAction(
   const [project, tags, rows, { today }] = await Promise.all([
     getProject(userId, projectId),
     listTags(userId),
-    getTasksByIds(
-      userId,
-      cards.map((c) => c.id),
-    ),
+    getTasksByIds(userId, [
+      ...new Set(cards.flatMap((c) => [c.id, ...(c.after ?? [])])),
+    ]),
     userToday(),
   ]);
   if (!project) return { ok: false, error: "Project not found" };
   const boxes = boxTagIds(tags, project);
+  const here = new Set(
+    rows.filter((t) => t.projectId === projectId).map((t) => t.id),
+  );
 
   let tagId: string | undefined;
   if (newTag) {
@@ -115,8 +120,8 @@ export async function saveCardsAction(
   let why: string | null = null;
   let counts = false;
 
-  for (const { id, labels, status, completedAt, ...plain } of cards) {
-    const task = rows.find((t) => t.id === id && t.projectId === projectId);
+  for (const { id, labels, status, completedAt, after, ...plain } of cards) {
+    const task = here.has(id) ? rows.find((t) => t.id === id) : undefined;
     const moves = task && status !== undefined && status !== task.status;
     const no = !task
       ? GONE
@@ -130,6 +135,10 @@ export async function saveCardsAction(
       continue;
     }
     const patch: Partial<TaskDoc> = { ...plain };
+    // An arrow only ever joins two tasks of this project.
+    if (after) {
+      patch.after = [...new Set(after)].filter((o) => o !== id && here.has(o));
+    }
     if (moves) {
       patch.status = status;
       patch.completedAt = status === "done" ? (completedAt ?? today) : null;

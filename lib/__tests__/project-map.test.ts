@@ -200,6 +200,8 @@ describe("taking a change back", () => {
     status: "todo",
     priority: "med",
     due: "2026-12-24T09:30",
+    days: 1,
+    after: ["z"],
     completedAt: null,
     labels: ["bug", "idea"],
   };

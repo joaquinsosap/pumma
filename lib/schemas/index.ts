@@ -1,5 +1,6 @@
 import { z } from "zod";
 import { LIFE_SPAN_DEFAULT } from "@/lib/life-constants";
+import { AFTER_MAX, DAYS_MAX } from "@/lib/project-timeline";
 import { LOOK_IDS } from "@/lib/themes";
 
 /** An account its owner gave somebody, with no subscription behind it. An ended one keeps everything, so it can be given back. */
@@ -298,6 +299,10 @@ export const taskSchema = z.object({
   priority: z.enum(["low", "med", "high"]),
   status: z.enum(["todo", "doing", "done"]),
   due: z.string().nullable(),
+  /** How many days it takes, `due` the last of them. Absent is one. Drawn on its project's timeline. */
+  days: z.number().int().min(1).max(DAYS_MAX).optional(),
+  /** The tasks it comes after, by id. One that is not in its project any more counts for nothing. */
+  after: z.array(z.string()).max(AFTER_MAX).optional(),
   projectId: z.string().nullable(),
   goalId: z.string().nullable(),
   // Tasks/notes can live in both areas at once, driven by the special

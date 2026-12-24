@@ -189,6 +189,8 @@ it("holds for every action, whoever sends the junk", async () => {
           status: "doing",
           priority: "low",
           due: DAY,
+          days: 3,
+          after: [added.id],
           labels: [bugs.id],
         },
         { id: added.id, order: 2 },

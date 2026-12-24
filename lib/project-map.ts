@@ -95,6 +95,17 @@ export function relabel(labels: string[], to: string): string[] {
   return [to, ...labels.slice(1).filter((id) => id !== to)];
 }
 
+/** What a card takes from the box it is put in. */
+export function boxChange(
+  card: Pick<Card, "labels">,
+  to: string,
+  divide: Divide,
+): Omit<CardChange, "id"> {
+  if (divide === "step") return { status: to as Card["status"] };
+  if (divide === "prio") return { priority: to as Card["priority"] };
+  return { labels: relabel(card.labels, to) };
+}
+
 /** What a card carries on the page and in a save. */
 export type Card = {
   id: string;
@@ -103,6 +114,10 @@ export type Card = {
   priority: (typeof PRIORITIES)[number];
   /** Its day, with the hour when it has one. */
   due: string | null;
+  /** How many days it takes, that one the last of them. */
+  days: number;
+  /** The cards it comes after. */
+  after: string[];
   /** The day it was finished. */
   completedAt: string | null;
   labels: string[];
@@ -117,6 +132,8 @@ export function takenBack(card: Card, change: CardChange): CardChange {
   if (change.order !== undefined) back.order = card.order;
   if (change.priority !== undefined) back.priority = card.priority;
   if (change.due !== undefined) back.due = card.due;
+  if (change.days !== undefined) back.days = card.days;
+  if (change.after !== undefined) back.after = card.after;
   if (change.labels !== undefined) back.labels = card.labels;
   if (change.status !== undefined) {
     back.status = card.status;

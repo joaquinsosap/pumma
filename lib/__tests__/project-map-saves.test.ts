@@ -144,6 +144,40 @@ describe("moving cards", () => {
   });
 });
 
+describe("days and arrows", () => {
+  it("keeps how long a card takes and what it comes after", async () => {
+    const first = await taskIn({ title: "First", due: "2026-12-24" });
+    const then = await taskIn({ title: "Then" });
+    await save([
+      { id: then.id, due: "2026-12-29", days: 3, after: [first.id] },
+    ]);
+    expect(await read(then)).toMatchObject({
+      due: "2026-12-29",
+      days: 3,
+      after: [first.id],
+    });
+    await save([{ id: then.id, due: null, days: 1, after: [] }]);
+    expect(await read(then)).toMatchObject({ due: null, days: 1, after: [] });
+  });
+
+  it("joins only two cards of this project, and none to itself", async () => {
+    const task = await taskIn({ title: "A" });
+    const other = await insertTask(taskOf(olga, { title: "Elsewhere" }));
+    const gone = "f".repeat(24);
+    const after = [other.id, gone, task.id];
+    expect((await save([{ id: task.id, after }])).ok).toBe(true);
+    expect((await read(task)).after).toEqual([]);
+  });
+
+  it("refuses a length no task has", async () => {
+    const task = await taskIn({ title: "A", due: "2026-12-24" });
+    for (const days of [0, -2, 1.5, 9000]) {
+      expect((await save([{ id: task.id, days }])).ok, `${days}`).toBe(false);
+    }
+    expect(await read(task)).toEqual(task);
+  });
+});
+
 describe("a new tag", () => {
   it("is made with the cards already in it", async () => {
     const task = await taskIn({
@@ -203,10 +237,23 @@ describe("in somebody else's project", () => {
     ]);
   });
 
+  it("an editor's days and arrows are there for the owner, and the other way round", async () => {
+    await letIn(olga, project, ana, "editor");
+    const first = await taskIn({ title: "First" });
+    session.userId = ana.id;
+    await save([
+      { id: task.id, due: "2026-12-29", days: 4, after: [first.id] },
+    ]);
+    const plan = { due: "2026-12-29", days: 4, after: [first.id] };
+    expect(await read(task)).toMatchObject(plan);
+    expect(await access.getTask(ana.id, task.id)).toMatchObject(plan);
+  });
+
   it("nobody who only looks changes anything", async () => {
     await letIn(olga, project, ana, "viewer");
     session.userId = ana.id;
-    expect((await save([{ id: task.id, labels: [art.id] }])).ok).toBe(false);
+    const some = { labels: [art.id], days: 2, after: [] };
+    expect((await save([{ id: task.id, ...some }])).ok).toBe(false);
     expect(await read(task)).toEqual(task);
   });
 

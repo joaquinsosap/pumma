@@ -1,0 +1,179 @@
+// What an arrow means, what moves along with a task, and that no two bars of a lane are drawn over each other.
+import { describe, expect, it } from "vitest";
+import {
+  busyDays,
+  chainOf,
+  closesCircle,
+  daysGuessed,
+  daysIn,
+  groupsByArrow,
+  linksOf,
+  pushed,
+  rowsOf,
+  spanEnding,
+  type Link,
+  type Span,
+} from "@/lib/project-timeline";
+
+const spans = (all: Record<string, [number, number]>) =>
+  new Map<string, Span>(
+    Object.entries(all).map(([id, [a, b]]) => [id, { a, b }]),
+  );
+const plain = (moved: Map<string, Span>) =>
+  Object.fromEntries([...moved].map(([id, { a, b }]) => [id, [a, b]]));
+
+describe("the days of a task", () => {
+  it("ends on its day, and takes one day unless it says more", () => {
+    expect(spanEnding(4)).toEqual({ a: 4, b: 4 });
+    expect(spanEnding(4, 3)).toEqual({ a: 2, b: 4 });
+    expect(daysIn(spanEnding(4, 3))).toBe(3);
+  });
+
+  it("guesses more days for a long checklist, never more than five", () => {
+    expect([0, 3, 4, 9, 40].map(daysGuessed)).toEqual([1, 1, 2, 3, 5]);
+  });
+});
+
+describe("what moves along", () => {
+  const line: Link[] = [
+    ["a", "b"],
+    ["b", "c"],
+  ];
+
+  it("pushes what follows just past the end, and what follows that", () => {
+    const all = spans({ a: [0, 4], b: [3, 5], c: [6, 6] });
+    expect(plain(pushed(all, line, ["a"]))).toEqual({ b: [5, 7], c: [8, 8] });
+  });
+
+  it("leaves alone what already starts later, however far away", () => {
+    const all = spans({ a: [0, 4], b: [5, 6], c: [30, 31] });
+    expect(pushed(all, line, ["a"]).size).toBe(0);
+  });
+
+  it("never pulls anything back", () => {
+    const all = spans({ a: [-9, -8], b: [5, 6], c: [7, 7] });
+    expect(pushed(all, line, ["a"]).size).toBe(0);
+  });
+
+  it("goes by the latest of two that one waits for", () => {
+    const all = spans({ a: [0, 2], b: [0, 7], c: [1, 2] });
+    const both: Link[] = [
+      ["a", "c"],
+      ["b", "c"],
+    ];
+    expect(plain(pushed(all, both, ["a", "b"]))).toEqual({ c: [8, 9] });
+  });
+
+  it("does not move what is in the hand itself", () => {
+    const all = spans({ a: [0, 4], b: [2, 3], c: [3, 3] });
+    expect(plain(pushed(all, line, ["a", "b"]))).toEqual({ c: [4, 4] });
+  });
+
+  it("passes over a task with no days", () => {
+    expect(pushed(spans({ a: [0, 4], c: [1, 1] }), line, ["a"]).size).toBe(0);
+  });
+});
+
+describe("arrows", () => {
+  const links: Link[] = [
+    ["a", "b"],
+    ["b", "c"],
+    ["x", "c"],
+  ];
+
+  it("refuses one that would make a task wait for itself", () => {
+    expect(closesCircle(links, "c", "a")).toBe(true);
+    expect(closesCircle(links, "a", "a")).toBe(true);
+    expect(closesCircle(links, "a", "c")).toBe(false);
+  });
+
+  it("lights up what is before and after, not what only shares an end", () => {
+    expect([...chainOf("b", links)].sort()).toEqual(["a", "b", "c"]);
+    expect([...chainOf("a", links)].sort()).toEqual(["a", "b", "c"]);
+    expect([...chainOf("c", links)].sort()).toEqual(["a", "b", "c", "x"]);
+  });
+
+  it("ignores one to a task that is not in the project any more", () => {
+    const tasks = [
+      { id: "a", after: ["gone", "b", "b"] },
+      { id: "b", after: [] },
+    ];
+    expect(linksOf(tasks)).toEqual([["b", "a"]]);
+  });
+
+  it("leaves out the one that closes a circle two people made together", () => {
+    const tasks = [
+      { id: "a", after: ["c"] },
+      { id: "b", after: ["a"] },
+      { id: "c", after: ["b"] },
+    ];
+    expect(linksOf(tasks)).toEqual([
+      ["c", "a"],
+      ["a", "b"],
+    ]);
+  });
+
+  it("groups what is connected under the task it ends in, the earliest first", () => {
+    const all = spans({
+      late: [9, 9],
+      later: [10, 12],
+      a: [0, 1],
+      b: [2, 3],
+      c: [4, 8],
+      x: [1, 1],
+      alone: [-5, -5],
+    });
+    const groups = groupsByArrow(all, [["late", "later"], ...links]);
+    expect([...groups.keys()]).toEqual(["c", "later", ""]);
+    expect(groups.get("c")!.sort()).toEqual(["a", "b", "c", "x"]);
+    expect(groups.get("")).toEqual(["alone"]);
+  });
+});
+
+describe("bars in rows", () => {
+  const bar = (id: string, x0: number, x1: number, row?: number) => ({
+    id,
+    x0,
+    x1,
+    row,
+  });
+
+  it("never draws two over each other, and leaves no row empty", () => {
+    // The same hundred bars on every run.
+    let seed = 7;
+    const next = (n: number) => (seed = (seed * 48271) % 2147483647) % n;
+    const bars = Array.from({ length: 100 }, (_, i) => {
+      const x0 = next(900);
+      return bar(String(i), x0, x0 + 10 + next(160), next(12));
+    });
+    const { at, n } = rowsOf(bars);
+    expect(at.size).toBe(100);
+    expect(new Set(at.values()).size).toBe(n);
+    for (const p of bars) {
+      for (const q of bars) {
+        if (p === q || at.get(p.id) !== at.get(q.id)) continue;
+        expect(p.x1 + 6 <= q.x0 || q.x1 + 6 <= p.x0).toBe(true);
+      }
+    }
+  });
+
+  it("keeps a bar in the row it had when nothing is in its way", () => {
+    const { at } = rowsOf([
+      bar("a", 0, 50, 0),
+      bar("b", 10, 60, 1),
+      bar("c", 80, 90, 1),
+    ]);
+    expect(Object.fromEntries(at)).toEqual({ a: 0, b: 1, c: 1 });
+  });
+});
+
+it("counts how many run on each day, by tag", () => {
+  const days = busyDays([
+    { a: 0, b: 2, key: "ui" },
+    { a: 2, b: 2, key: "ui" },
+    { a: 2, b: 3, key: "art" },
+  ]);
+  expect(Object.fromEntries(days.get(2)!)).toEqual({ ui: 2, art: 1 });
+  expect(days.get(1)!.get("ui")).toBe(1);
+  expect(days.has(4)).toBe(false);
+});

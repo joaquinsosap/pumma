@@ -24,9 +24,10 @@ import {
 } from "@/lib/schemas";
 import { withProjectLifeTags } from "@/lib/life-area-sync";
 import { PROJECT_COLORS } from "@/lib/project-colors";
+import { AFTER_MAX, DAYS_MAX } from "@/lib/project-timeline";
 import { MAX_SUBTASKS } from "@/lib/subtask-changes";
 import { taskElapsedSec } from "@/lib/time";
-import { cssColor, isoDateTime, noteBody } from "@/lib/validation";
+import { cssColor, entityId, isoDateTime, noteBody } from "@/lib/validation";
 
 /** One project of somebody else's, open to one person, with all it takes to show it to them. */
 export type Door = {
@@ -205,6 +206,9 @@ export function taskForMember(task: Task, door: Door): Task {
     priority: task.priority,
     status: task.status,
     due: dateOut(task.due, null),
+    // The timeline is the same for everybody in the project.
+    ...(task.days ? { days: task.days } : {}),
+    ...(task.after?.length ? { after: task.after } : {}),
     projectId: task.projectId,
     goalId: null,
     lifeArea: member.lifeArea,
@@ -289,6 +293,8 @@ const guestFields = z.object({
   status: z.enum(["todo", "doing", "done"]),
   completedAt: stamp.nullable(),
   due: isoDateTime.refine(exists).nullable(),
+  days: z.number().int().min(1).max(DAYS_MAX).optional(),
+  after: z.array(entityId).max(AFTER_MAX).optional(),
   order: z.number().finite(),
 });
 const guestPatch = guestFields.partial();
@@ -431,6 +437,7 @@ export function taskBackToMember(
     priority: current.priority,
     status: current.status,
     due: current.due,
+    ...(current.days ? { days: current.days } : {}),
     completedAt: current.completedAt,
     order: current.order,
     createdAt: current.createdAt,
