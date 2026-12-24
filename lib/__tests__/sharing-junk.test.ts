@@ -21,6 +21,7 @@ vi.mock("@/lib/auth/session", () => ({
 import * as changeset from "@/lib/actions/changeset";
 import * as review from "@/lib/actions/daily-review";
 import * as notes from "@/lib/actions/notes";
+import * as projectMap from "@/lib/actions/project-map";
 import * as projects from "@/lib/actions/projects";
 import * as sharing from "@/lib/actions/sharing";
 import * as tagActions from "@/lib/actions/tags";
@@ -85,6 +86,7 @@ it("holds for every action, whoever sends the junk", async () => {
   const shared = await projectOf(olga, "Game Dev Ops");
   const flag = await tagOf(olga, "game-dev-ops", shared.id, true);
   const bugs = await tagOf(olga, "bugs", shared.id);
+  const chores = await tagOf(olga, "chores", shared.id);
   await letIn(olga, shared, ana, "editor");
   const link = await linkTagOf(ana, shared);
   await setNotesShared(olga.id, shared.id, true);
@@ -177,6 +179,25 @@ it("holds for every action, whoever sends the junk", async () => {
       status: "doing",
       due: DAY,
       addTagIds: [bugs.id],
+    }),
+    call("saveCardsAction", projectMap.saveCardsAction, {
+      projectId: shared.id,
+      cards: [
+        {
+          id: task.id,
+          order: 1.5,
+          status: "doing",
+          priority: "low",
+          due: DAY,
+          labels: [bugs.id],
+        },
+        { id: added.id, order: 2 },
+      ],
+    }),
+    call("setProjectLayoutAction", projectMap.setProjectLayoutAction, {
+      projectId: shared.id,
+      order: [bugs.id, ""],
+      folded: [`tag:${bugs.id}`],
     }),
     call("updateTaskDetail", tasks.updateTaskDetail, {
       id: task.id,
@@ -277,6 +298,11 @@ it("holds for every action, whoever sends the junk", async () => {
           id: bugs.id,
           name: "bug",
           color: "#ff0000",
+        }),
+        call("joinTagsAction", tagActions.joinTagsAction, {
+          from: bugs.id,
+          into: chores.id,
+          confirm: true,
         }),
         call("restoreTagsAction", tagActions.restoreTagsAction, [
           sweptTag({ ...bugs, id: "c".repeat(24) }),

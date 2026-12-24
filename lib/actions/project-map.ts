@@ -1,0 +1,208 @@
+"use server";
+
+// The saves of a project's own page: what a drag there changes, in one write.
+
+import { revalidatePath } from "next/cache";
+import { z } from "zod";
+import { requireUserId } from "@/lib/auth/session";
+import { updateProject } from "@/lib/db/projects";
+import { updateMember } from "@/lib/db/sharing";
+import { syncGoalsForProject } from "@/lib/goal-sync-server";
+import { statusLockOf } from "@/lib/jira/status-lock-server";
+import { deriveLifeAreaFromTags } from "@/lib/life-area-sync";
+import {
+  boxTagIds,
+  labelsOf,
+  relabel,
+  TO_SORT,
+  withLabels,
+} from "@/lib/project-map";
+import type { TaskDoc } from "@/lib/schemas";
+import {
+  ensureTags,
+  getProject,
+  getTasksByIds,
+  listTags,
+  updateTasks,
+} from "@/lib/sharing/access";
+import { GONE, taskRefusal } from "@/lib/sharing/rules";
+import { userToday } from "@/lib/timezone-server";
+import type { ActionResult } from "@/lib/types";
+import { entityId, isoDateTime, tagName } from "@/lib/validation";
+
+const cardSchema = z.object({
+  id: entityId,
+  order: z.number().finite().optional(),
+  status: z.enum(["todo", "doing", "done"]).optional(),
+  priority: z.enum(["low", "med", "high"]).optional(),
+  /** The whole value, with its hour when it has one. */
+  due: isoDateTime
+    .refine((date) => Number.isFinite(Date.parse(date)))
+    .nullable()
+    .optional(),
+  /** Its tags that make boxes, all of them, the one it stands in first. */
+  labels: z.array(entityId).max(50).optional(),
+});
+
+const saveCardsSchema = z.object({
+  projectId: entityId,
+  cards: z.array(cardSchema).min(1).max(500),
+  /** A tag to make and put these cards in. */
+  newTag: tagName.optional(),
+});
+
+export type CardPatch = z.infer<typeof cardSchema>;
+
+export type SavedCards = {
+  saved: number;
+  /** Cards left as they were, and why. */
+  refused: number;
+  why: string | null;
+  /** The tag that was made. */
+  tagId?: string;
+};
+
+/**
+ * Save cards moved on a project's page. One gesture is one call and one write,
+ * and an undo is the same call with what they had before. A card this person
+ * may not change stays as it is, and the rest still goes through.
+ */
+export async function saveCardsAction(
+  input: z.infer<typeof saveCardsSchema>,
+): Promise<ActionResult<SavedCards>> {
+  const parsed = saveCardsSchema.safeParse(input);
+  if (!parsed.success) return { ok: false, error: "Invalid input" };
+  const { projectId, cards, newTag } = parsed.data;
+
+  const userId = await requireUserId();
+  const [project, tags, rows, { today }] = await Promise.all([
+    getProject(userId, projectId),
+    listTags(userId),
+    getTasksByIds(
+      userId,
+      cards.map((c) => c.id),
+    ),
+    userToday(),
+  ]);
+  if (!project) return { ok: false, error: "Project not found" };
+  const boxes = boxTagIds(tags, project);
+
+  let tagId: string | undefined;
+  if (newTag) {
+    if (project.sharing && project.sharing.role !== "owner") {
+      return {
+        ok: false,
+        error: "Only the project's owner can add a tag to it.",
+      };
+    }
+    const name = newTag.toLowerCase();
+    const taken = tags.find((t) => t.name.toLowerCase() === name);
+    if (taken && !boxes.has(taken.id)) {
+      return {
+        ok: false,
+        error: `"${taken.name}" already files things somewhere else`,
+      };
+    }
+    [tagId] = await ensureTags(userId, [name]);
+    boxes.add(tagId);
+  }
+
+  const known = tagId ? await listTags(userId) : tags;
+  const patches: { id: string; patch: Partial<TaskDoc> }[] = [];
+  let refused = 0;
+  let why: string | null = null;
+  let counts = false;
+
+  for (const { id, labels, status, ...plain } of cards) {
+    const task = rows.find((t) => t.id === id && t.projectId === projectId);
+    const moves = task && status !== undefined && status !== task.status;
+    const no = !task
+      ? GONE
+      : (taskRefusal(task, "edit") ??
+        (moves
+          ? (taskRefusal(task, "tick") ?? (await statusLockOf(userId, task)))
+          : null));
+    if (!task || no) {
+      refused += 1;
+      why ??= no;
+      continue;
+    }
+    const patch: Partial<TaskDoc> = { ...plain };
+    if (moves) {
+      patch.status = status;
+      patch.completedAt = status === "done" ? today : null;
+      counts = true;
+    }
+    if (labels || tagId) {
+      const asked = labels ?? labelsOf(task.tagIds, boxes);
+      const next = withLabels(
+        task.tagIds,
+        tagId ? relabel(asked, tagId) : asked,
+        boxes,
+      );
+      if (next !== task.tagIds) {
+        patch.tagIds = next;
+        patch.lifeArea = deriveLifeAreaFromTags(next, known);
+        counts = true;
+      }
+    }
+    if (Object.keys(patch).length) patches.push({ id, patch });
+  }
+  if (refused === cards.length) return { ok: false, error: why ?? GONE };
+
+  const saved = await updateTasks(userId, patches);
+  // A goal can follow a project's progress or a tag. A day or a place moves neither.
+  if (counts) await syncGoalsForProject(userId, projectId);
+  revalidatePath("/", "layout");
+  return { ok: true, data: { saved, refused, why, tagId } };
+}
+
+const layoutSchema = z.object({
+  projectId: entityId,
+  order: z.array(entityId.or(z.literal(TO_SORT))).max(300),
+  folded: z
+    .array(
+      z
+        .string()
+        .max(40)
+        .regex(/^(tag|step|prio):\w*$/),
+    )
+    .max(300),
+});
+
+/**
+ * How this person arranged a project's page: the boxes in their order, and the
+ * folded ones. In somebody else's project it is kept on their own row for it.
+ */
+export async function setProjectLayoutAction(
+  input: z.infer<typeof layoutSchema>,
+): Promise<ActionResult> {
+  const parsed = layoutSchema.safeParse(input);
+  if (!parsed.success) return { ok: false, error: "Invalid input" };
+  const { projectId, order, folded } = parsed.data;
+
+  const userId = await requireUserId();
+  const [project, tags] = await Promise.all([
+    getProject(userId, projectId),
+    listTags(userId),
+  ]);
+  if (!project) return { ok: false, error: "Project not found" };
+
+  // Tags deleted since stay out, so the list never grows with ids of nothing.
+  const boxes = boxTagIds(tags, project).add(TO_SORT);
+  const layout = {
+    order: [...new Set(order)].filter((id) => boxes.has(id)),
+    folded: [...new Set(folded)].filter(
+      (key) => !key.startsWith("tag:") || boxes.has(key.slice(4)),
+    ),
+  };
+  if (project.sharing && project.sharing.role !== "owner") {
+    await updateMember(userId, projectId, { layout });
+  } else {
+    // Folding a box is no edit: "last edited" keeps its day.
+    const { updatedAt } = project;
+    await updateProject(userId, projectId, { layout, updatedAt });
+  }
+  revalidatePath("/", "layout");
+  return { ok: true };
+}

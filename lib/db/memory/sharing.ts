@@ -67,7 +67,7 @@ export async function insertMember(
 export async function updateMember(
   userId: string,
   projectId: string,
-  patch: Partial<Pick<ProjectMemberDoc, "lifeArea" | "shareNotes">>,
+  patch: Partial<Pick<ProjectMemberDoc, "lifeArea" | "shareNotes" | "layout">>,
 ): Promise<ProjectMember | null> {
   const store = getStore();
   const idx = store.projectMembers.findIndex(

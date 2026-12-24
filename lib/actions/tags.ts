@@ -16,6 +16,7 @@ import {
   listTasks,
   updateNote,
   updateTask,
+  updateTasks,
 } from "@/lib/sharing/access";
 import { setJoinedSide } from "@/lib/sharing/people-server";
 import {
@@ -448,6 +449,141 @@ export async function updateTagAction(input: {
   return { ok: true, data: updated };
 }
 
+/** The same tags with one standing in for another, never twice. */
+const swapped = (tagIds: string[], from: string, to: string) => [
+  ...new Set(tagIds.map((x) => (x === from ? to : x))),
+];
+
+/**
+ * Puts one tag in another's place on everything of this person that is not a
+ * task: notes, habits, goals and the ones they follow, projects.
+ */
+async function carryOver(
+  userId: string,
+  from: string,
+  to: string,
+  notes: { id: string; tagIds: string[] }[],
+): Promise<void> {
+  const swap = (tagIds: string[]) => swapped(tagIds, from, to);
+  for (const note of notes) {
+    if (note.tagIds.includes(from)) {
+      await updateNote(userId, note.id, { tagIds: swap(note.tagIds) });
+    }
+  }
+  for (const habit of await listHabits(userId)) {
+    if (habit.tagIds.includes(from)) {
+      await updateHabit(userId, habit.id, { tagIds: swap(habit.tagIds) });
+    }
+  }
+  for (const goal of await listGoals(userId)) {
+    const follows = goal.trackTagIds.includes(from);
+    if (goal.tagIds.includes(from) || follows) {
+      await updateGoal(userId, goal.id, {
+        tagIds: swap(goal.tagIds),
+        ...(follows ? { trackTagIds: swap(goal.trackTagIds) } : {}),
+      });
+    }
+  }
+  for (const other of await listProjects(userId)) {
+    // A joined one matches nothing here: it carries life tags only.
+    if (other.tagIds.includes(from)) {
+      await updateProject(userId, other.id, { tagIds: swap(other.tagIds) });
+    }
+  }
+}
+
+const joinTagsSchema = z.object({
+  /** The tag that goes. */
+  from: entityId,
+  /** The one that takes its place. */
+  into: entityId,
+  confirm: z.boolean().optional(),
+});
+
+export type JoinedTags =
+  | { status: "joined" }
+  | {
+      status: "needs-confirm";
+      from: string;
+      into: string;
+      tasks: number;
+      /** In how many places those tasks are: a tag is used everywhere, not on one page. */
+      projects: number;
+      notes: number;
+      goals: number;
+    };
+
+/**
+ * Make two tags one: everything under `from` goes under `into`, everywhere,
+ * and `from` is deleted. It reaches past the page it is asked from and can't
+ * be taken back, so it says how much it changes first and waits for a yes.
+ *
+ * Only between two tags of the same kind. Into a project's tag it would file
+ * what the other one holds there, which is a move and not a join.
+ */
+export async function joinTagsAction(
+  input: z.infer<typeof joinTagsSchema>,
+): Promise<ActionResult<JoinedTags>> {
+  const parsed = joinTagsSchema.safeParse(input);
+  if (!parsed.success || parsed.data.from === parsed.data.into) {
+    return { ok: false, error: "Invalid input" };
+  }
+
+  const userId = await requireUserId();
+  const tags = await listTags(userId);
+  const from = tags.find((t) => t.id === parsed.data.from);
+  const into = tags.find((t) => t.id === parsed.data.into);
+  if (!from || !into) return { ok: false, error: "Tag not found" };
+  if (from.shared || into.shared) {
+    return { ok: false, error: "Only the project's owner can join its tags" };
+  }
+  const blocked = tagDeleteBlock(from);
+  if (blocked) return { ok: false, error: blocked };
+  const kind = (t: Tag) => (t.isProjectPrimary ? t.id : (t.projectId ?? null));
+  if (isLifeTag(into.name) || kind(from) !== kind(into)) {
+    return {
+      ok: false,
+      error: `"${into.name}" files things somewhere else, so "${from.name}" can't join it`,
+    };
+  }
+
+  const [tasks, notes, goals] = await Promise.all([
+    listTasks(userId),
+    listNotes(userId),
+    listGoals(userId),
+  ]);
+  const holds = (row: { tagIds: string[] }) => row.tagIds.includes(from.id);
+  const held = tasks.filter(holds);
+  if (!parsed.data.confirm) {
+    return {
+      ok: true,
+      data: {
+        status: "needs-confirm",
+        from: from.name,
+        into: into.name,
+        tasks: held.length,
+        projects: new Set(held.map((t) => t.projectId)).size,
+        notes: notes.filter((n) => holds(n) && !n.hidden).length,
+        goals: goals.filter((g) => holds(g) || g.trackTagIds.includes(from.id))
+          .length,
+      },
+    };
+  }
+
+  await updateTasks(
+    userId,
+    held.map((t) => ({
+      id: t.id,
+      patch: { tagIds: swapped(t.tagIds, from.id, into.id) },
+    })),
+  );
+  await carryOver(userId, from.id, into.id, notes);
+  // Last, once nothing points at it: a delete takes the tag off whatever still does.
+  await deleteTag(userId, from.id);
+  revalidatePath("/", "layout");
+  return { ok: true, data: { status: "joined" } };
+}
+
 const renameProjectTagSchema = z.object({
   id: entityId,
   name: tagName,
@@ -555,9 +691,7 @@ export async function renameProjectTagAction(
     };
   }
 
-  const swap = (tagIds: string[]) => [
-    ...new Set(tagIds.map((x) => (x === clash.id ? id : x))),
-  ];
+  const swap = (tagIds: string[]) => swapped(tagIds, clash.id, id);
 
   for (const task of holders) {
     if (!task.projectId) {
@@ -584,31 +718,7 @@ export async function renameProjectTagAction(
 
   // Everything else carrying the tag is projectless by nature, so it just
   // follows the rename.
-  for (const note of notes) {
-    if (note.tagIds.includes(clash.id)) {
-      await updateNote(userId, note.id, { tagIds: swap(note.tagIds) });
-    }
-  }
-  for (const habit of await listHabits(userId)) {
-    if (habit.tagIds.includes(clash.id)) {
-      await updateHabit(userId, habit.id, { tagIds: swap(habit.tagIds) });
-    }
-  }
-  for (const goal of await listGoals(userId)) {
-    const follows = goal.trackTagIds.includes(clash.id);
-    if (goal.tagIds.includes(clash.id) || follows) {
-      await updateGoal(userId, goal.id, {
-        tagIds: swap(goal.tagIds),
-        ...(follows ? { trackTagIds: swap(goal.trackTagIds) } : {}),
-      });
-    }
-  }
-  for (const other of await listProjects(userId)) {
-    // A joined one matches nothing here: it carries life tags only.
-    if (other.tagIds.includes(clash.id)) {
-      await updateProject(userId, other.id, { tagIds: swap(other.tagIds) });
-    }
-  }
+  await carryOver(userId, clash.id, id, notes);
 
   await deleteTag(userId, clash.id);
   const renamed = await updateTag(userId, id, { name });

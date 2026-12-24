@@ -421,6 +421,14 @@ export const goalSchema = z.object({
   createdAt: z.string(),
 });
 
+/** How somebody arranged a project's own page: ids and nothing they wrote. */
+export const projectLayoutSchema = z.object({
+  /** The boxes in their order, by tag id. "" is the box of what has no tag. */
+  order: z.array(z.string()).default([]),
+  /** The boxes folded shut, as "tag:<id>", "step:<step>" or "prio:<priority>". */
+  folded: z.array(z.string()).default([]),
+});
+
 export const projectSchema = z.object({
   _id: z.string(),
   userId: z.string(),
@@ -446,6 +454,8 @@ export const projectSchema = z.object({
   ticketUrl: z.string().nullable().default(null),
   /** The owner's switch: people in this project may read the owner's notes wearing its own tag. */
   shareNotes: z.boolean().optional(),
+  /** How the owner arranged its page. Each person in a shared project has their own, on their member row. */
+  layout: projectLayoutSchema.optional(),
 });
 
 /**
@@ -471,6 +481,8 @@ export const projectMemberSchema = z.object({
   order: z.number().default(0),
   /** The member's switch: people in the project may read the member's notes wearing that tag. */
   shareNotes: z.boolean().default(false),
+  /** How the member arranged the project's page for themselves. */
+  layout: projectLayoutSchema.optional(),
   joinedAt: z.string(),
 });
 
@@ -686,6 +698,7 @@ export type HabitDoc = z.infer<typeof habitSchema>;
 export type HabitEntryDoc = z.infer<typeof habitEntrySchema>;
 export type NoteDoc = z.infer<typeof noteSchema>;
 export type GoalDoc = z.infer<typeof goalSchema>;
+export type ProjectLayout = z.infer<typeof projectLayoutSchema>;
 export type ProjectDoc = z.infer<typeof projectSchema>;
 export type ProjectMemberDoc = z.infer<typeof projectMemberSchema>;
 export type ProjectInviteDoc = z.infer<typeof projectInviteSchema>;

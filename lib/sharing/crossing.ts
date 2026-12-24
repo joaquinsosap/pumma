@@ -95,6 +95,8 @@ export function projectForMember(door: Door): Project {
     createdAt: member.joinedAt.slice(0, 10),
     updatedAt: dateOut(project.updatedAt, null),
     ticketUrl: null,
+    // Their own arrangement of the page, never the owner's.
+    ...(member.layout ? { layout: member.layout } : {}),
     sharing: sharingFor(
       member.userId,
       { ownerId: member.ownerId, shareNotes: Boolean(project.shareNotes) },
@@ -311,7 +313,13 @@ function ownerTagIds(
     .filter((t) => t.isProjectPrimary || asked.includes(t.id))
     .map((t) => t.id);
   const kept = current.filter((id) => !project.has(id) || wanted.includes(id));
-  return [...kept, ...wanted.filter((id) => !kept.includes(id))];
+  const next = [...kept, ...wanted.filter((id) => !kept.includes(id))];
+  // The first of the project's tags is the box a task stands in, so they go in the order the guest put them.
+  const extras = new Set(
+    tags.filter((t) => !t.isProjectPrimary).map((t) => t.id),
+  );
+  const inOrder = [...new Set(asked)].filter((id) => extras.has(id));
+  return next.map((id) => (extras.has(id) ? inOrder.shift()! : id));
 }
 
 /**
