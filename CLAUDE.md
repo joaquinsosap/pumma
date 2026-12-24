@@ -179,6 +179,13 @@ handed back to the user to check.
   `:root[data-palette="..."]` block in the LOOKS section of `globals.css`, and
   a green `lib/__tests__/themes.test.ts`, which reads that block and fails if
   a pickable colour or a text step stops being readable on it.
+- **A task has three dates, and one file reads them.** `start` and `end` are the days of
+  work, `due` is the deadline. Whether it is late, on a day, still ahead or how its bar
+  looks comes from `lib/task-dates.ts`: `isLate`, `isOn`, `isAfter`, `barOf`. Comparing
+  `task.due` to today by hand misses every task that has days and no deadline.
+- **`task.days` is the old way and only read.** `planOf()` turns it into a start and an
+  end. A write goes through `setDates` or `movedTo`, which clear it; a patch with a bare
+  `start` leaves the old length to disagree with it.
 
 ## Tests
 

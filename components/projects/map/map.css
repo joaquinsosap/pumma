@@ -203,6 +203,9 @@
     font: 500 11px var(--font-mono);
     color: var(--faint);
   }
+  .tool small.bad {
+    color: var(--prio-high-ink);
+  }
   /* Where the controls were, while a card is in the hand. */
   .new-well {
     position: absolute;

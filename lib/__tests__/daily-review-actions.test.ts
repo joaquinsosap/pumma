@@ -62,6 +62,7 @@ import { insertSettings } from "@/lib/db/settings";
 import type { Task } from "@/lib/schemas";
 import type { ReviewPick, ReviewRow } from "@/lib/schemas/daily-review";
 import * as access from "@/lib/sharing/access";
+import { isOn } from "@/lib/task-dates";
 import { getStore, newId, resetStore } from "@/lib/store/memory";
 import {
   account,
@@ -259,6 +260,19 @@ describe("applying", () => {
       dueBefore: `${late}T09:30`,
       dueAfter: `${TODAY}T09:30`,
     });
+  });
+
+  it("moves the days of work of a task that has no due date", async () => {
+    const task = await put({
+      title: "Paint",
+      start: "2026-12-18",
+      end: DAY,
+      due: null,
+    });
+    await apply([await pick(`t:${task.id}`, "move", { to: "today" })]);
+    const after = await read(task.id);
+    expect(after.due).toBeNull();
+    expect(isOn(after, TODAY)).toBe(true);
   });
 
   it("keeps a moved task in that day's numbers, though its plan was never saved", async () => {

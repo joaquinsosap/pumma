@@ -2,6 +2,7 @@
 
 import { useRef, useState, useTransition } from "react";
 import { toast } from "sonner";
+import { ProjectDates } from "@/components/projects/ProjectDates";
 import {
   PersonRow,
   sectionHeading,
@@ -124,6 +125,13 @@ export function JoinedProjectPanel({
             <p className="m-0 whitespace-pre-wrap break-words text-[13px] leading-relaxed text-ink">
               {project.description}
             </p>
+          </section>
+        )}
+
+        {(project.start || project.due) && (
+          <section className="mb-5">
+            <h4 className={sectionHeading}>Dates</h4>
+            <ProjectDates project={project} tasks={tasks} />
           </section>
         )}
 

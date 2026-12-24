@@ -11,6 +11,8 @@ export type BarDraft = {
   title: string;
   tagIds: string[];
   due: string | null;
+  start?: string | null;
+  end?: string | null;
   priority: TaskPriority;
 };
 

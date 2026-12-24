@@ -29,9 +29,18 @@ import {
   updateAgendaItem,
 } from "@/lib/db/agenda";
 import type { Subtask } from "@/lib/schemas";
+import {
+  dayIn,
+  inOrder,
+  setDates,
+  statusChange,
+  type AskedDates,
+} from "@/lib/task-dates";
+import { isoDateTime } from "@/lib/validation";
 import type {
   ChangeEntity,
   CreateOp,
+  OpFields,
   UpdateOp,
 } from "@/lib/ai/changeset-schema";
 import {
@@ -158,6 +167,8 @@ export async function applyCreate(
         tagIds,
         lifeArea: deriveLifeAreaFromTags(tagIds, tags),
         createdAt: td,
+        start: dayIn(datesIn(f).start),
+        due: dayIn(datesIn(f).due),
       });
       // Same rule as creating by hand: every other project gets a flagship tag.
       if (!side) {
@@ -223,6 +234,10 @@ export async function applyCreate(
         priority: (val(f.priority) ?? "med") as "low" | "med" | "high",
         status: "todo",
         due: val(f.date),
+        ...inOrder(
+          { start: null, end: null, ...datesIn(f) },
+          "start",
+        ),
         projectId,
         goalId: null,
         lifeArea: deriveLifeAreaFromTags(tagIds, fresh),
@@ -283,6 +298,19 @@ export async function applyCreate(
   }
 }
 
+/** The dates an op names. What a model wrote that is not a date counts as not said. */
+function datesIn(f: OpFields): AskedDates {
+  const read = (date?: string | null) =>
+    date && isoDateTime.safeParse(date).success ? date.slice(0, 16) : undefined;
+  return Object.fromEntries(
+    Object.entries({
+      start: read(f.startDate),
+      end: read(f.endDate),
+      due: val(f.date) ?? undefined,
+    }).filter(([, date]) => date !== undefined),
+  );
+}
+
 /** Applies an update and returns the patch that reverses it, or null. */
 export async function applyUpdate(
   userId: string,
@@ -291,7 +319,11 @@ export async function applyUpdate(
   // completed, and "today" is the caller's day rather than the server's.
   ctx: Ctx,
   // Tags to put on and take off a task, by id and already checked, for callers beyond the assistant's schema.
-  extras?: { retag?: { add: string[]; remove: string[] } },
+  // Dates the same way, where null takes one off.
+  extras?: {
+    retag?: { add: string[]; remove: string[] };
+    dates?: AskedDates;
+  },
 ): Promise<Record<string, unknown> | null> {
   const { tags, resolve } = ctx;
   const f = op.fields;
@@ -351,6 +383,15 @@ export async function applyUpdate(
         patch.goalId = resolve("goal", f.goalId);
         before.goalId = current.goalId;
       }
+      const { start, due } = { ...datesIn(f), ...extras?.dates };
+      if (start !== undefined) {
+        patch.start = dayIn(start);
+        before.start = current.start ?? null;
+      }
+      if (due !== undefined) {
+        patch.due = dayIn(due);
+        before.due = current.due ?? null;
+      }
       applyLife(current.tagIds, current);
       ctx.touchedProjects.add(op.id);
       return (await updateProject(userId, op.id, patch)) ? before : null;
@@ -400,16 +441,22 @@ export async function applyUpdate(
         // hand does. Left alone, a task could read as done with no completion
         // date, or carry a stale one after being reopened, and every surface
         // that counts finished work would disagree with the board.
-        patch.status = f.status;
-        patch.completedAt = f.status === "done" ? ctx.td : null;
-        before.status = current.status;
-        before.completedAt = current.completedAt;
+        const moved = statusChange(current, f.status!, ctx.td);
+        Object.assign(patch, moved);
+        for (const key of Object.keys(moved) as (keyof typeof moved)[]) {
+          before[key] = current[key] ?? null;
+        }
         // Finishing a task changes its project's progress, and a goal above it.
         if (current.projectId) ctx.touchedProjects.add(current.projectId);
       }
-      if (val(f.date)) {
-        patch.due = f.date;
-        before.due = current.due;
+      const dates = setDates(
+        { ...current, ...patch },
+        { ...datesIn(f), ...extras?.dates },
+      );
+      Object.assign(patch, dates);
+      for (const key of Object.keys(dates) as (keyof typeof dates)[]) {
+        // What was kept the old way goes back that way: `days` was never not there.
+        before[key] = current[key] ?? (key === "days" ? 1 : null);
       }
       // Restating the project it is already in moves nothing, so tags taken off stay off.
       if (val(f.projectId) && resolve("project", f.projectId) !== current.projectId) {

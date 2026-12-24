@@ -196,7 +196,9 @@ export const settingsSchema = z.object({
    */
   nudgeHistory: z.record(z.string(), z.array(z.string())).default({}),
   nudgeAnswered: z.record(z.string(), z.string()).default({}),
-  taskSort: z.enum(["priority", "due", "created", "alpha"]).default("priority"),
+  taskSort: z
+    .enum(["priority", "due", "start", "created", "alpha"])
+    .default("priority"),
   projectTaskSort: z
     .enum(["priority", "custom", "created", "alpha"])
     .default("priority"),
@@ -299,7 +301,10 @@ export const taskSchema = z.object({
   priority: z.enum(["low", "med", "high"]),
   status: z.enum(["todo", "doing", "done"]),
   due: z.string().nullable(),
-  /** How many days it takes, `due` the last of them. Absent is one. Drawn on its project's timeline. */
+  /** The first and the last day it is worked on, each with an hour or without. See lib/task-dates.ts, which says what they mean. */
+  start: z.string().nullable().optional(),
+  end: z.string().nullable().optional(),
+  /** How `start` and `end` were kept before: how many days it takes, `due` the last. Read, and not written any more. */
   days: z.number().int().min(1).max(DAYS_MAX).optional(),
   /** The tasks it comes after, by id. One that is not in its project any more counts for nothing. */
   after: z.array(z.string()).max(AFTER_MAX).optional(),
@@ -472,6 +477,9 @@ export const projectSchema = z.object({
   shareNotes: z.boolean().optional(),
   /** How the owner arranged its page. Each person in a shared project has their own, on their member row. */
   layout: projectLayoutSchema.optional(),
+  /** When it starts and when it has to be ready. Days, the owner's to set and everybody's to see. */
+  start: z.string().nullable().optional(),
+  due: z.string().nullable().optional(),
   /** What its tags are sorted into. The owner's to change, and the same for everybody in it. */
   categories: z.array(projectCategorySchema).optional(),
 });

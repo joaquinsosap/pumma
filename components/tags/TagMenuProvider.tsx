@@ -521,7 +521,7 @@ export function TagMenuProvider({
         : [];
 
   const applyBulk = (
-    patch: { priority?: "low" | "med" | "high"; due?: string | null },
+    patch: Omit<Parameters<typeof bulkUpdateTasks>[0], "ids">,
     label: string,
   ) => {
     if (!menu || bulkTargets.length === 0) return;
@@ -613,15 +613,18 @@ export function TagMenuProvider({
                 </div>
                 <div className="flex items-center gap-1 px-1">
                   {[
-                    { label: "Today", due: iso() },
-                    { label: "Tomorrow", due: iso(addDays(1)) },
-                    { label: "Clear", due: null },
+                    { label: "Today", patch: { day: iso() } },
+                    { label: "Tomorrow", patch: { day: iso(addDays(1)) } },
+                    {
+                      label: "Clear",
+                      patch: { due: null, start: null, end: null },
+                    },
                   ].map((d) => (
                     <button
                       key={d.label}
                       type="button"
                       disabled={pending}
-                      onClick={() => applyBulk({ due: d.due }, d.label)}
+                      onClick={() => applyBulk(d.patch, d.label)}
                       className="flex flex-1 items-center justify-center rounded-md border border-border px-1.5 py-1 font-mono text-[10.5px] text-muted transition-colors hover:bg-hover hover:text-ink disabled:opacity-50"
                     >
                       {d.label}

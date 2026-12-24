@@ -88,7 +88,7 @@ export const scopeFiltersSchema = z.object({
   due: dateWindow
     .nullish()
     .describe(
-      "Tasks only. A window on the due date. 'undated' means no due date at all.",
+      "Tasks only. A window on when it is due, or on its days of work. 'undated' means no date at all.",
     ),
   frequency: z
     .array(z.enum(["daily", "weekly", "monthly"]))

@@ -2,6 +2,7 @@
 
 import { make, one } from "./dom";
 import { clamp, Thing } from "./spring";
+import { dateOf, isAfter, isLate, isOn } from "@/lib/task-dates";
 import { WEEKDAYS, write, type Stage } from "./stage";
 import type { MapTask } from "./types";
 
@@ -67,10 +68,12 @@ export class Week {
 
   /** Whether a card belongs under this day. Late ones wait under today, far ones under "Pick a day". */
   private holds(n: number, task: MapTask): boolean {
-    if (!task.due || task.status === "done") return false;
-    const away = this.stage.away(task.due);
-    if (n === 0) return away <= 0;
-    return n === PICK ? away >= SHOWN : away === n;
+    const { stage } = this;
+    if (task.status === "done") return false;
+    if (n === 0) return stage.isNow(task);
+    return n === PICK
+      ? isAfter(task, stage.dayAt(SHOWN - 1))
+      : isOn(task, stage.dayAt(n));
   }
 
   private draw(): void {
@@ -94,7 +97,7 @@ export class Week {
         .filter((t) => this.holds(n, t))
         .sort((a, b) => stage.tagRank(a) - stage.tagRank(b));
       const late =
-        n === 0 ? tasks.filter((t) => stage.away(t.due!) < 0).length : 0;
+        n === 0 ? tasks.filter((t) => isLate(t, stage.data.today)).length : 0;
       const number = real ? String(Number(day.slice(8))) : "";
       write(one(el, "b"), name);
       write(one(el, "b + span"), late ? `${late} late` : number);
@@ -142,7 +145,10 @@ export class Week {
     const { drag } = stage;
     const dated =
       drag?.kind === "cards" &&
-      [...drag.held].some((id) => stage.byId.get(id)?.due);
+      [...drag.held].some((id) => {
+        const task = stage.byId.get(id);
+        return task && dateOf(task);
+      });
     const narrow = W < 760;
     const share = this.days.map(({ n, el }) => {
       if (n === NO_DAY) return dated ? 0.8 : 0;

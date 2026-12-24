@@ -5,7 +5,6 @@ import {
   RESERVED_PRIORITY,
   RESERVED_TYPE,
   RESERVED_MODE,
-  RESERVED_DATE,
 } from "@/lib/omni-reserved";
 import { iso, defaultNoteTitle, fakeLocalFromTz } from "@/lib/date";
 import {
@@ -13,6 +12,7 @@ import {
   resolveDateToken,
   type DateOrder,
 } from "@/lib/date-tokens";
+import { inOrder, shiftDays } from "@/lib/task-dates";
 import { getDefaultTimezone } from "@/lib/timezone";
 import { paint } from "@/lib/themes";
 
@@ -37,6 +37,9 @@ export type ParseResult = {
   pendingTag: { name: string; color: string; isNew: boolean } | null;
   newTagNames: string[];
   due: string | null;
+  /** The days it is worked on: "from monday to friday", "start monday", "until friday". */
+  start: string | null;
+  end: string | null;
   dateLabel: string | null;
   priority: "low" | "med" | "high";
   hasPriorityToken: boolean;
@@ -87,8 +90,12 @@ export function parseOmni(
   let modeToken: "plan" | "ask" | null = null;
   let priorityToken: "low" | "med" | "high" | null = null;
   let dateToken: string | null = null;
+  const placed: Placed = { start: null, end: null, due: null };
 
   const tagMatches = [...text.matchAll(new RegExp(OMNI_TOKEN_RE.source, "gi"))];
+  const labels: string[] = [];
+  // Where the days that already have their place stand, so none is read again as the due date.
+  const spoken: [number, number][] = [];
   const lifted: [number, number][] = tagMatches.map((m) => [
     m.index ?? 0,
     (m.index ?? 0) + m[0].length,
@@ -111,8 +118,24 @@ export function parseOmni(
       }
       // Any "#" that resolves to a date is a date, not a tag — words like
       // "#friday" and shapes like "#25/12" alike.
-      if (resolveDateToken(name, ref, dateOrder)) {
-        dateToken = name;
+      const day = resolveDateToken(name, ref, dateOrder);
+      if (day) {
+        const at = m.index ?? 0;
+        const role = roleBefore(text, at, placed);
+        if (role) lifted.push([role.index, at]);
+        if (role && role.is !== "due" && !placed[role.is]) {
+          const end = at + m[0].length;
+          const time = timeAfter(text, end, ref, dateOrder, day.date);
+          if (time) lifted.push([end, time.index + time.text.length]);
+          placed[role.is] = {
+            value: time ? stamp(time.date, true) : day.date,
+            weekday: WEEKDAY.test(name),
+          };
+          spoken.push([at, time ? time.index + time.text.length : end]);
+          labels.push(
+            sayRole(role.is, day.label + (time ? ` ${time.text.trim()}` : "")),
+          );
+        } else dateToken = name;
         continue;
       }
     }
@@ -141,23 +164,39 @@ export function parseOmni(
 
   let due: string | null = null;
   let dateLabel: string | null = null;
+  // Days with a word that says what they are, before the first plain one is taken as the due date.
+  if (!options?.forNote) {
+    for (const day of placedDays(text, ref, dateOrder, placed, lifted)) {
+      spoken.push([day.index, day.index + day.text.length]);
+      labels.push(day.label);
+    }
+    lifted.push(...spoken);
+    if (placed.due && !dateToken) {
+      due = afterStart(placed.due, placed.start);
+      dateLabel = "";
+    }
+  }
   if (!options?.forNote && dateToken) {
     const hit = resolveDateToken(dateToken, ref, dateOrder);
     if (hit) {
-      due = hit.date;
+      const day = afterStart(
+        { value: hit.date, weekday: WEEKDAY.test(dateToken) },
+        placed.start,
+      );
+      due = day;
       dateLabel = hit.label;
       // "#friday 5pm": the # names the day, and the clock time beside it still counts.
-      const time = heardTime(text, ref, dateOrder, hit.date);
+      const time = heardTime(text, ref, dateOrder, day);
       if (time) {
         lifted.push([time.index, time.index + time.text.length]);
         const clock = `${pad(time.date.getHours())}:${pad(time.date.getMinutes())}`;
-        due = `${hit.date}T${clock}`;
+        due = `${day}T${clock}`;
         dateLabel = `${hit.label} · ${clock}`;
       }
     }
   }
   if (!options?.forNote && !due) {
-    const heard = heardDay(text, ref, dateOrder);
+    const heard = heardDay(text, ref, dateOrder, spoken);
     if (heard) {
       lifted.push([heard.index, heard.index + heard.text.length]);
       const dd = heard.date;
@@ -171,6 +210,14 @@ export function parseOmni(
       // "At 9" alone does not say which 9 it took.
       if (heard.guessed) dateLabel += ` · ${pad(dd.getHours())}:${pad(dd.getMinutes())}`;
     }
+  }
+  const plan = {
+    start: placed.start?.value ?? null,
+    end: placed.end && afterStart(placed.end, placed.start),
+  };
+  const { start, end } = inOrder(plan, "start");
+  if (labels.length) {
+    dateLabel = [...labels, ...(dateLabel ? [`Due ${dateLabel}`] : [])].join(" · ");
   }
   // Cut by position: a string replace took the first copy, so "todays plan ... today" lost the "today" in "todays".
   lifted.push(...strandedAround(text, lifted));
@@ -217,6 +264,8 @@ export function parseOmni(
     pendingTag,
     newTagNames,
     due,
+    start,
+    end,
     dateLabel,
     priority,
     hasPriorityToken,
@@ -268,10 +317,16 @@ const thisPartOfDay = (r: chrono.ParsedResult) =>
  * The first day the text names, with every word that named it: "call mom tomorrow at 5pm" is due tomorrow at 17:00 and
  * titled "call mom". A clock time comes with it; a part of the day ("this evening", "tonight") gives the day alone.
  */
-function heardDay(text: string, ref: Date, order: DateOrder): HeardDay | null {
+function heardDay(
+  text: string,
+  ref: Date,
+  order: DateOrder,
+  taken: [number, number][] = [],
+): HeardDay | null {
   const results = chrono.parse(text, ref, CHRONO_OPTIONS);
   for (let i = 0; i < results.length; i++) {
     const r = results[i];
+    if (overlaps(r, taken)) continue;
     // Today even once that part of it is over, where chrono moves "this morning" to tomorrow.
     if (thisPartOfDay(r) && !r.start.isCertain("hour")) {
       return { index: r.index, text: r.text, date: ref, timed: false };
@@ -280,6 +335,141 @@ function heardDay(text: string, ref: Date, order: DateOrder): HeardDay | null {
     return heardAt(text, results, i, ref, order);
   }
   return null;
+}
+
+type Role = "start" | "end" | "due";
+type Placed = Record<Role, { value: string; weekday: boolean } | null>;
+
+const overlaps = (r: chrono.ParsedResult, spans: [number, number][]) =>
+  spans.some(([from, to]) => r.index < to && r.index + r.text.length > from);
+
+/** The words that say what the day after them is. "to" ends what a "from" began. */
+const ROLE_WORDS: [Role, RegExp][] = [
+  ["due", /(?:^|\s)((?:by|(?:due|deadline)(?:\s+(?:on|by|is))?)[\s:]+)$/i],
+  [
+    "start",
+    /(?:^|\s)((?:from|start(?:s|ing)?|begin(?:s|ning)?)(?:\s+(?:on|at|from))?\s+)$/i,
+  ],
+  [
+    "end",
+    /(?:^|\s)((?:until|till|(?:and\s+)?end(?:s|ing)?)(?:\s+(?:on|at|by))?\s+)$/i,
+  ],
+];
+const TO = /(?:^|\s)((?:to|-)\s+)$/i;
+
+function roleBefore(
+  text: string,
+  at: number,
+  placed: Placed,
+): { is: Role; index: number } | null {
+  const before = text.slice(0, at);
+  for (const [is, words] of ROLE_WORDS) {
+    const m = words.exec(before);
+    if (m) return { is, index: at - m[1].length };
+  }
+  const to = placed.start && !placed.end ? TO.exec(before) : null;
+  return to ? { is: "end", index: at - to[1].length } : null;
+}
+
+const WEEKDAY = /^(?:mon|tue|wed|thu|fri|sat|sun)/i;
+
+/** A clock time right after a # date that already has its place: "start #monday 9am". */
+function timeAfter(
+  text: string,
+  at: number,
+  ref: Date,
+  order: DateOrder,
+  day: string,
+): HeardDay | null {
+  const results = chrono.parse(text, ref, CHRONO_OPTIONS);
+  const i = results.findIndex(
+    (r) =>
+      r.index >= at &&
+      r.start.isCertain("hour") &&
+      !isDuration(r) &&
+      /^\s+(?:at\s+)?$/i.test(text.slice(at, r.index)),
+  );
+  return i < 0 ? null : heardAt(text, results, i, ref, order, day);
+}
+
+const sayRole = (role: Role, day: string) => {
+  const word = { start: "Starts", end: "Ends", due: "Due" }[role];
+  return `${word} ${day.trim().toLowerCase()}`;
+};
+
+const stamp = (d: Date, timed: boolean) =>
+  timed
+    ? `${ymd(d)}T${String(d.getHours()).padStart(2, "0")}:${String(d.getMinutes()).padStart(2, "0")}`
+    : ymd(d);
+
+/** A weekday is the first one after the start: typed on a Thursday, "start monday due friday" is the Friday of that week. */
+function afterStart(
+  { value, weekday }: NonNullable<Placed[Role]>,
+  start: Placed["start"],
+): string {
+  let day = value.slice(0, 10);
+  if (weekday && start) {
+    while (day < start.value.slice(0, 10)) day = shiftDays(day, 7);
+  }
+  return day + value.slice(10);
+}
+
+/** Every day of the text that says what it is, put in its place: "start monday", "until friday", "monday to friday", "2pm to 4pm". */
+function placedDays(
+  text: string,
+  ref: Date,
+  order: DateOrder,
+  placed: Placed,
+  taken: [number, number][],
+): { index: number; text: string; label: string }[] {
+  const found: { index: number; text: string; label: string }[] = [];
+  const results = chrono.parse(text, ref, CHRONO_OPTIONS);
+  for (let i = 0; i < results.length; i++) {
+    const r = results[i];
+    if (overlaps(r, taken) || isDuration(r) || !placesDay(r)) continue;
+    const role = roleBefore(text, r.index, placed);
+    const range = r.end && (!role || role.is === "start");
+    if ((!role && !range) || placed[role?.is ?? "start"]) continue;
+    const day = heardAt(text, results, i, ref, order);
+    const weekday =
+      r.start.isCertain("weekday") && !r.start.isCertain("day");
+    const value = stamp(day.date, day.timed);
+    placed[range ? "start" : role!.is] = { value, weekday };
+    const index = role?.index ?? day.index;
+    const said = text.slice(day.index, day.index + day.text.length).trim();
+    let label = sayRole(role?.is ?? "start", said);
+    if (range) {
+      placed.end = {
+        value: rangeEnd(r, day, order),
+        weekday: r.end!.isCertain("weekday") && !r.end!.isCertain("day"),
+      };
+      label = said.charAt(0).toUpperCase() + said.slice(1);
+    }
+    found.push({
+      index,
+      text: text.slice(index, day.index + day.text.length),
+      label,
+    });
+  }
+  return found;
+}
+
+/** The end of "monday to friday" or "2pm to 4pm". An hour left open ("2 to 4") is the first one after the start. */
+function rangeEnd(
+  r: chrono.ParsedResult,
+  start: HeardDay,
+  order: DateOrder,
+): string {
+  const ended = Object.assign(Object.create(r), { start: r.end });
+  const timed = r.end!.isCertain("hour");
+  const ownDay = ["day", "weekday", "month"] as const;
+  const end = ownDay.some((part) => r.end!.isCertain(part))
+    ? heardDate(ended, start.date, order)
+    : onDay(r.end!.date(), ymd(start.date));
+  if (timed && end <= start.date && end.getHours() < 12) {
+    end.setHours(end.getHours() + 12);
+  }
+  return stamp(end, timed);
 }
 
 /** A clock time beside a # date: "call mom #friday 5pm" is Friday at 17:00. */
@@ -442,7 +632,7 @@ function openHour(
   const minute = r.start.get("minute") ?? 0;
   const written = [
     ...r.text.matchAll(
-      /(?:^|\s)(\d{1,2})(?:[:.](\d{2}))?(?:\s*o'?\s*clock)?(?=\s|$)/gi,
+      /(?:^|\s)(\d{1,2})(?:[:.](\d{2}))?(?:\s*o'?\s*clock)?(?=\s|$|-\d)/gi,
     ),
   ]
     .reverse()

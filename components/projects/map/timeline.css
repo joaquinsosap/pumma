@@ -54,6 +54,20 @@
   .tt i.off {
     color: var(--faint);
   }
+  /* The day the whole project is due, at the top of its line. */
+  .tt i.last::before {
+    position: absolute;
+    inset: 3px 1px 2px;
+    z-index: -1;
+    border-radius: 7px;
+    background: var(--ink);
+    content: "";
+  }
+  .tt i.last,
+  .tt i.last u {
+    z-index: 0;
+    color: var(--bg);
+  }
   .tt:is(.mid, .far) i {
     font-size: 11px;
     font-weight: 500;
@@ -135,6 +149,16 @@
     left: -1px;
     width: 2px;
     background: var(--life-now);
+  }
+  /* The day the whole project is due. */
+  .pdue {
+    position: absolute;
+    top: 46px;
+    left: -1px;
+    z-index: 5;
+    width: 2px;
+    background: var(--ink);
+    pointer-events: none;
   }
   .guide {
     width: var(--dw);
@@ -278,6 +302,30 @@
   .mc.doing .mc-in::before {
     display: none;
   }
+  /* Started, and no last day picked: it fades into today. */
+  .mc.running .mc-in {
+    border-top-right-radius: 0;
+    border-bottom-right-radius: 0;
+    background: linear-gradient(
+      90deg,
+      color-mix(in oklab, var(--tc) 46%, var(--mc)) 40%,
+      color-mix(in oklab, var(--tc) 8%, transparent)
+    );
+    box-shadow:
+      inset 2px 0 0 color-mix(in oklab, var(--tc) 60%, transparent),
+      inset 0 1px 0 color-mix(in oklab, var(--tc) 42%, transparent),
+      inset 0 -1px 0 color-mix(in oklab, var(--tc) 42%, transparent);
+  }
+  /* Only a day it is due, no days to work on it yet. */
+  .mc.no-plan .mc-in {
+    background: transparent;
+    box-shadow: none;
+    outline: 1.5px dashed color-mix(in oklab, var(--tc) 70%, transparent);
+    outline-offset: -1.5px;
+  }
+  .mc.no-plan .run-fill {
+    display: none;
+  }
   .mc.undated .mc-in {
     overflow: hidden;
     background: var(--mc);
@@ -297,6 +345,7 @@
     position: relative;
     flex: none;
     max-width: var(--tw);
+    margin-left: var(--ta, 0);
     font-size: 12px;
     line-height: 19px;
   }
@@ -459,6 +508,75 @@
     transition:
       left 0.14s,
       top 0.14s;
+  }
+
+  /* ── The days they are due ── */
+  .flags {
+    position: absolute;
+    top: 0;
+    left: 0;
+    z-index: 8;
+    pointer-events: none;
+  }
+  .fl {
+    --red: var(--prio-high);
+    position: absolute;
+    top: 0;
+    left: 0;
+    color: var(--ink);
+    transition: opacity 0.15s;
+  }
+  .fl.red {
+    color: var(--red);
+  }
+  .fl > * {
+    position: absolute;
+    top: 0;
+    left: 0;
+  }
+  /* From the end of the work to the flag. */
+  .fl i {
+    top: 50%;
+    border-top: 1.5px dotted currentColor;
+    opacity: 0.35;
+  }
+  /* What runs past it. */
+  .fl s {
+    height: 100%;
+    border-radius: 0 7px 7px 0;
+    background: repeating-linear-gradient(
+      -45deg,
+      color-mix(in oklab, var(--red) 26%, transparent) 0 5px,
+      color-mix(in oklab, var(--red) 9%, transparent) 5px 10px
+    );
+    box-shadow: inset 0 0 0 1px color-mix(in oklab, var(--red) 65%, transparent);
+  }
+  /* The flag. What the mouse can hit is the cloth, so the end of a bar beside it stays free. */
+  .fl b {
+    top: -4px;
+    bottom: 0;
+    width: 2px;
+    margin-left: -1px;
+    background: currentColor;
+  }
+  .fl b::before {
+    position: absolute;
+    top: 0;
+    left: 2px;
+    border-block: 4.5px solid transparent;
+    border-left: 9px solid currentColor;
+    content: "";
+  }
+  .fl b[data-flag]::after {
+    position: absolute;
+    inset: -5px -13px auto -3px;
+    height: 15px;
+    cursor: ew-resize;
+    pointer-events: auto;
+    content: "";
+  }
+  &.hush .fl:not(.on) {
+    opacity: 0.2;
   }
 
   /* ── The arrows ── */
@@ -686,7 +804,7 @@
 
 /* ── In the hand ── */
 
-body.map-bars .map-page :is(.week, .wires, .mc:not(.up)) {
+body.map-bars .map-page :is(.week, .wires, .fl b::after, .mc:not(.up)) {
   pointer-events: none;
 }
 body:is(.map-bars, .map-panning),

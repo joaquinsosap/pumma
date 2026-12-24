@@ -26,6 +26,7 @@ import { listTags } from "@/lib/db/tags";
 import { getTask, insertTask } from "@/lib/db/tasks";
 import type { Project, ProjectCategory, Tag, Task } from "@/lib/schemas";
 import * as access from "@/lib/sharing/access";
+import { userToday } from "@/lib/timezone-server";
 import { resetStore } from "@/lib/store/memory";
 import {
   account,
@@ -68,6 +69,8 @@ const category = (
 const sortInto = (categories: ProjectCategory[]) =>
   setProjectCategoriesAction({ projectId: project.id, categories });
 
+const today = async () => (await userToday()).today;
+
 const read = async (task: Task) => (await getTask(olga.id, task.id))!;
 
 beforeEach(async () => {
@@ -101,12 +104,18 @@ describe("moving cards", () => {
       { id: b.id, labels: [bug.id], status: "doing" },
     ]);
     expect((await read(b)).tagIds).toEqual([own.id, bug.id]);
+    const none = { start: null, end: null };
+    expect((await read(b)).start).toBe(await today());
     await save([
       { id: a.id, labels: [bug.id], due: a.due, priority: a.priority },
-      { id: b.id, labels: [idea.id, bug.id], status: b.status },
+      { id: b.id, labels: [idea.id, bug.id], status: b.status, ...none },
     ]);
     expect(await read(a)).toEqual({ ...a, updatedAt: expect.any(String) });
-    expect(await read(b)).toEqual({ ...b, updatedAt: expect.any(String) });
+    expect(await read(b)).toEqual({
+      ...b,
+      ...none,
+      updatedAt: expect.any(String),
+    });
   });
 
   it("dates a card finished, and takes the date off again", async () => {
@@ -161,6 +170,46 @@ describe("moving cards", () => {
 });
 
 describe("days and arrows", () => {
+  it("moves the days of work, and never the due date", async () => {
+    const task = await taskIn({ title: "A", due: "2027-01-05T17:00" });
+    await save([{ id: task.id, start: "2026-12-28", end: "2026-12-30" }]);
+    expect(await read(task)).toMatchObject({
+      start: "2026-12-28",
+      end: "2026-12-30",
+      due: "2027-01-05T17:00",
+    });
+    await save([{ id: task.id, start: "2027-01-02" }]);
+    expect(await read(task)).toMatchObject({
+      start: "2027-01-02",
+      end: "2027-01-02",
+      due: "2027-01-05T17:00",
+    });
+    await save([{ id: task.id, due: "2027-01-09" }]);
+    expect(await read(task)).toMatchObject({
+      start: "2027-01-02",
+      due: "2027-01-09",
+    });
+  });
+
+  it("writes out the old way of keeping a length when its days change", async () => {
+    const task = await taskIn({ title: "A", due: "2026-12-29", days: 4 });
+    await save([{ id: task.id, end: "2026-12-30" }]);
+    expect(await read(task)).toMatchObject({
+      start: "2026-12-26",
+      end: "2026-12-30",
+      due: "2026-12-29",
+      days: 1,
+    });
+  });
+
+  it("refuses a day that is none", async () => {
+    const task = await taskIn({ title: "A" });
+    for (const start of ["soon", "2026-13-45", ""]) {
+      expect((await save([{ id: task.id, start }])).ok, start).toBe(false);
+    }
+    expect(await read(task)).toEqual(task);
+  });
+
   it("keeps how long a card takes and what it comes after", async () => {
     const first = await taskIn({ title: "First", due: "2026-12-24" });
     const then = await taskIn({ title: "Then" });

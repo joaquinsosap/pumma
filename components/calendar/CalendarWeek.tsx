@@ -6,9 +6,8 @@ import type { AgendaEntry } from "@/lib/linked-agenda";
 import {
   CALENDAR_PRIO,
   calendarPrioBg,
-  isMeetingTask,
-  meetingTimeLabel,
 } from "@/lib/calendar-tasks";
+import { hoursOn } from "@/lib/task-dates";
 import { lanes, placeInDay } from "@/lib/calendar-week";
 import { formatTimeHM, parseTimeToMinutes } from "@/lib/date";
 import { paint } from "@/lib/themes";
@@ -57,9 +56,12 @@ function blocksOf(day: WeekDay): Block[] {
         }
       : [];
   });
-  const tasks = day.tasks.filter(isMeetingTask).flatMap((t) => {
-    const time = meetingTimeLabel(t.due!);
-    const place = placeInDay(time, 0);
+  const tasks = day.tasks.flatMap((t) => {
+    const hours = hoursOn(t, day.ds);
+    if (!hours) return [];
+    const { from: time, to } = hours;
+    const long = to ? parseTimeToMinutes(to) - parseTimeToMinutes(time) : 0;
+    const place = placeInDay(time, long);
     const color = CALENDAR_PRIO[t.priority];
     return place
       ? {
@@ -204,7 +206,7 @@ export function CalendarWeek({
         <span className="pt-0.5 font-mono text-[9px] text-faint2">to do</span>
         {days.map((d) => {
           const allDay = d.meetings.filter((m) => !placeInDay(m.time, 0));
-          const loose = d.tasks.filter((t) => !isMeetingTask(t));
+          const loose = d.tasks.filter((t) => !hoursOn(t, d.ds));
           const shownAllDay = allDay.slice(0, TOP_ROWS);
           const shown = loose.slice(0, TOP_ROWS - shownAllDay.length);
           const more =

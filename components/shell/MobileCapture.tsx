@@ -354,6 +354,15 @@ export function MobileCapture({
   };
 
   const parsed = parseOmni(text, tags, undefined, { dateOrder }, timeZone);
+  // Days of work typed and no due date: it has none, unless one was picked over the default.
+  const planned = Boolean(parsed.start || parsed.end);
+  const defaultPick = defaultDue(
+    capture.due?.slice(0, 10) ?? null,
+    defaultDueToday,
+    iso(new Date(), timeZone),
+  );
+  const taskDue =
+    parsed.due ?? (planned && pickedDue === defaultPick ? null : pickedDue);
   // The desktop bar's colours: tags, a #date and a !priority in theirs, a task's description dimmed; a question stays plain.
   const taskFields = isTask && !makingProject;
   const fieldTokens: OmniInputToken[] =
@@ -502,10 +511,7 @@ export function MobileCapture({
           text: trimmed,
           type,
           projectId: type === "task" ? capture.projectId : undefined,
-          due:
-            type === "task"
-              ? (parsed.due ?? pickedDue)
-              : undefined,
+          due: type === "task" ? taskDue : undefined,
           priority: type === "task" ? pickedPriority : undefined,
           goalCategory: type === "goal" ? capture.goalCategory : undefined,
           lifeView: life,
@@ -525,6 +531,7 @@ export function MobileCapture({
       if (
         type === "task" &&
         !parsed.due &&
+        !planned &&
         !capture.presetToday &&
         !capture.noDay
       ) {
@@ -933,7 +940,7 @@ export function MobileCapture({
                   })}
                 </div>
 
-                {isTask && !makingProject && !parsed.dateLabel && (
+                {isTask && !makingProject && !parsed.due && (
                   <>
                     <p className="mb-2 font-mono text-[10px] font-semibold uppercase tracking-widest text-faint2">
                       Due
@@ -945,7 +952,7 @@ export function MobileCapture({
                           [tomorrow, "Tomorrow"],
                         ] as const
                       ).map(([value, label]) => {
-                        const active = pickedDue === value;
+                        const active = taskDue === value;
                         return (
                           <button
                             key={value}

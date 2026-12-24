@@ -190,6 +190,7 @@ export async function bringIn(
         priority: "med" as const,
         status: task.status,
         due: null,
+        ...(task.status === "doing" ? { start: today } : {}),
         projectId: project?.id ?? null,
         goalId: null,
         lifeArea: deriveLifeAreaFromTags(tagIds, known),

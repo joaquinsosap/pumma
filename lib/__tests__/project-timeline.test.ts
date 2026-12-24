@@ -10,7 +10,6 @@ import {
   linksOf,
   pushed,
   rowsOf,
-  spanEnding,
   type Link,
   type Span,
 } from "@/lib/project-timeline";
@@ -23,10 +22,9 @@ const plain = (moved: Map<string, Span>) =>
   Object.fromEntries([...moved].map(([id, { a, b }]) => [id, [a, b]]));
 
 describe("the days of a task", () => {
-  it("ends on its day, and takes one day unless it says more", () => {
-    expect(spanEnding(4)).toEqual({ a: 4, b: 4 });
-    expect(spanEnding(4, 3)).toEqual({ a: 2, b: 4 });
-    expect(daysIn(spanEnding(4, 3))).toBe(3);
+  it("count the first one and the last one", () => {
+    expect(daysIn({ a: 4, b: 4 })).toBe(1);
+    expect(daysIn({ a: 2, b: 4 })).toBe(3);
   });
 
   it("guesses more days for a long checklist, never more than five", () => {

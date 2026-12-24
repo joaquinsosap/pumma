@@ -10,6 +10,7 @@ import { PriorityChip } from "@/components/tasks/PriorityChip";
 import type { SelectionController } from "@/lib/use-task-selection";
 import { carryoverSpanLabel } from "@/lib/carryover";
 import { iso } from "@/lib/date";
+import { dateOf } from "@/lib/task-dates";
 import { useTimezone } from "@/components/shell/TimeZoneProvider";
 import { removalKey, useRemoval } from "@/components/shell/RemovalProvider";
 import { cn } from "@/lib/utils";
@@ -57,7 +58,7 @@ export function CarryoverSection({
   // "2 unfinished" is a count with no weight to it. How far back the pile
   // reaches is the part that tells you whether to worry about it.
   const span = carryoverSpanLabel(
-    tasks.map((t) => t.due ?? ""),
+    tasks.map((t) => dateOf(t) ?? ""),
     today,
   );
   const aged = `${tasks.length} UNFINISHED${

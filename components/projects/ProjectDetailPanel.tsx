@@ -11,6 +11,7 @@ import {
 } from "@/lib/actions/projects";
 import { linkProjectToGoal } from "@/lib/actions/links";
 import { GoalLinkField } from "@/components/links/GoalLinkField";
+import { ProjectDates } from "@/components/projects/ProjectDates";
 import { ProjectPeople } from "@/components/projects/ProjectPeople";
 import { ProjectTagsField } from "@/components/projects/ProjectTagsField";
 import { EntityTagRow } from "@/components/tags/EntityTagRow";
@@ -174,6 +175,13 @@ export function ProjectDetailPanel({
             rows={5}
             className="w-full resize-y rounded-lg border border-border bg-surface2/50 px-3 py-2.5 text-[13px] leading-relaxed text-ink outline-none transition-colors placeholder:text-faint2 focus:border-faint"
           />
+        </section>
+
+        <section className="mb-5">
+          <h4 className="mb-2 font-mono text-[10px] font-semibold uppercase tracking-widest text-faint2">
+            Dates
+          </h4>
+          <ProjectDates project={project} tasks={tasks} />
         </section>
 
         <ProjectPeople

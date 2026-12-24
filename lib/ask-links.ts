@@ -1,14 +1,14 @@
 import { hrefWithLife, type LifeView } from "@/lib/life-area";
 import { taskDetailHref } from "@/lib/task-links";
+import type { DatedTask } from "@/lib/task-dates";
 import type { EntityLifeArea } from "@/lib/types";
 import { noteHref } from "@/lib/note-href";
 
 export type EntityKind = "task" | "project" | "goal" | "habit" | "note";
 
-export type SnapshotTask = {
+export type SnapshotTask = DatedTask & {
   id: string;
   title: string;
-  due: string | null;
   lifeArea: EntityLifeArea;
 };
 
@@ -84,7 +84,7 @@ export function entityFocusHref(
       const t = data.tasks.find((x) => x.id === id);
       if (!t) return null;
       return taskDetailHref(
-        { id: t.id, due: t.due } as Parameters<typeof taskDetailHref>[0],
+        t,
         lifeViewFromArea(t.lifeArea),
         data.today,
       );

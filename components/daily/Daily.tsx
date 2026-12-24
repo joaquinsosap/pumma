@@ -19,6 +19,7 @@ import {
 } from "@/components/tasks/JiraLinkProvider";
 import { askCapture } from "@/lib/ask-capture";
 import { toggleTask, updateTaskDetail } from "@/lib/actions/tasks";
+import { dateOf, dayIn, hoursOn } from "@/lib/task-dates";
 import { toggleHabitPeriod } from "@/lib/actions/habits";
 import { trySave } from "@/lib/try-save";
 import { hrefWithLife, type LifeView } from "@/lib/life-area";
@@ -121,6 +122,7 @@ function TaskLine({
   const send = useSendToJira();
   const lock = useStatusLock(task);
   const done = task.status === "done";
+  const on = dayIn(dateOf(task));
   return (
     <div data-paper-task={task.id} className="paper-row paper-arrival">
       {!move && (
@@ -143,11 +145,11 @@ function TaskLine({
       >
         {task.title}
       </Link>
-      {move && task.due && (
+      {move && on && (
         <span className="paper-label text-muted">
-          {task.due.slice(0, 10) === addDaysToIsoDate(day.today, -1, "UTC")
+          {on === addDaysToIsoDate(day.today, -1, "UTC")
             ? "Yesterday"
-            : new Date(task.due.slice(0, 10) + "T12:00Z").toLocaleDateString(
+            : new Date(on + "T12:00Z").toLocaleDateString(
                 "en-US",
                 { month: "short", day: "numeric", timeZone: "UTC" },
               )}
@@ -161,7 +163,7 @@ function TaskLine({
             start(async () => {
               const date = isoDateInTz(new Date(), day.timezone);
               const res = await trySave(() =>
-                updateTaskDetail({ id: task.id, dueDate: date }),
+                updateTaskDetail({ id: task.id, day: date }),
               );
               if (res?.ok) toast.success("Added to today");
             })
@@ -177,7 +179,7 @@ function TaskLine({
               (task.priority === "high" ? "text-tasks" : "text-faint")
             }
           >
-            {task.due?.split("T")[1]?.slice(0, 5) ??
+            {hoursOn(task, day.today)?.from ??
               (task.priority === "high"
                 ? "High"
                 : task.status === "doing"
@@ -255,8 +257,8 @@ function Plan({ report: r, day }: { report: DailyReport; day: Day }) {
             {next
               ? "Nothing scheduled. Want to start with this?"
               : r.late.length
-                ? "No tasks due today. Pick up an overdue task below."
-                : "Nothing due today. Add your first task above."}
+                ? "Nothing for today. Pick up an overdue task below."
+                : "Nothing for today. Add your first task above."}
           </div>
         )}
         {done === r.plan.length && next && (

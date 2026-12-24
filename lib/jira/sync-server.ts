@@ -19,6 +19,7 @@ import {
   stepSeenFor,
   type LinkedTask,
 } from "@/lib/jira/status-sync";
+import { statusChange } from "@/lib/task-dates";
 import { userToday } from "@/lib/timezone-server";
 
 // Keeping a project's tasks in step with their tickets, gently.
@@ -162,14 +163,13 @@ export async function syncProjectStatuses(
       ticketSeen: seenLine(change.key, change.seen),
       ...(change.mine !== undefined ? { ticketMine: change.mine } : {}),
       ...(change.moveTo
-        ? {
-            status: change.moveTo,
-            // Done on the day Jira closed it, not the day it was read.
-            completedAt:
-              change.moveTo === "done"
-                ? finishedDay(change.finished, today, timeZone)
-                : null,
-          }
+        ? // Done on the day Jira closed it, not the day it was read.
+          statusChange(
+            current,
+            change.moveTo,
+            today,
+            finishedDay(change.finished, today, timeZone),
+          )
         : // Remembering what Jira said is not an edit: the task keeps its stamp, so a read does not reshuffle "last edited".
           { updatedAt: current.updatedAt ?? null }),
     });

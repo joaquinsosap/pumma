@@ -44,14 +44,13 @@ import type { TaskPriority } from "@/lib/types";
 import { taskDetailHref } from "@/lib/task-links";
 import type { LifeView } from "@/lib/life-area";
 import { iso } from "@/lib/date";
+import { dateOf, dayIn, hourIn, hoursOn } from "@/lib/task-dates";
 import { useTimezone } from "@/components/shell/TimeZoneProvider";
 import { removalKey, useRemoval } from "@/components/shell/RemovalProvider";
 import {
   CALENDAR_PRIO,
   calendarPrioBg,
-  isMeetingPast,
-  isMeetingTask,
-  meetingTimeLabel,
+  isHourPast,
   sortCalendarDayTasks,
 } from "@/lib/calendar-tasks";
 import { paint } from "@/lib/themes";
@@ -283,7 +282,7 @@ export function TaskList({
   const today = iso(new Date(), timeZone);
   const day = calendarDay ?? today;
 
-  const listed = isCalendar ? sortCalendarDayTasks(optimistic) : optimistic;
+  const listed = isCalendar ? sortCalendarDayTasks(optimistic, day) : optimistic;
   const sendToJira = useSendToJira();
   const lockOf = useStatusLocks();
 
@@ -507,8 +506,14 @@ export function TaskList({
       )}
       {listed.map((t, rowIndex) => {
         const done = t.status === "done";
-        if (isCalendar && isMeetingTask(t) && t.due) {
-          const past = isMeetingPast(t.due, day, new Date(), timeZone);
+        const hours = isCalendar ? hoursOn(t, day) : null;
+        if (hours) {
+          const past = isHourPast(
+            hours.to ?? hours.from,
+            day,
+            new Date(),
+            timeZone,
+          );
           const color = CALENDAR_PRIO[t.priority];
           const detailHref =
             linkTaskDetail && lifeView
@@ -525,7 +530,7 @@ export function TaskList({
               className="flex gap-2 rounded-lg px-1 py-1.5 hover:bg-surface2"
             >
               <span className="w-10 shrink-0 pt-px font-mono text-[11px] tabular-nums text-faint2">
-                {meetingTimeLabel(t.due)}
+                {hours.from}
               </span>
               <div
                 className="min-w-0 flex-1 rounded-r-md border-l-2 py-0.5 pl-2"
@@ -687,12 +692,11 @@ const TaskRow = memo(function TaskRow({
   const taskTags = t.tagIds
     .map((id) => tagMap.get(id))
     .filter(Boolean) as Tag[];
+  const date = dateOf(t);
+  const day = dueDatePart(dayIn(date));
+  const hour = hourIn(date);
   const due =
-    dueField === "full"
-      ? dueDatePart(t.due)
-      : t.due?.includes("T")
-        ? t.due.split("T")[1]
-        : dueDatePart(t.due);
+    dueField === "full" ? [day, hour].filter(Boolean).join(" ") : (hour ?? day);
 
   const picked = pickedAt > 0;
   const subtaskDone = t.subtasks.filter((s) => s.done).length;

@@ -1,8 +1,8 @@
+import { isLate } from "@/lib/task-dates";
 import { describe, it, expect } from "vitest";
 import {
   applyTaskFilters,
   countActiveFilters,
-  isOverdue,
   hasActiveFilters,
   toggleFilterValue,
   NO_FILTERS,
@@ -153,12 +153,12 @@ describe("due facet", () => {
   const dateless = task({ id: "dateless", due: null });
 
   it("overdue is past AND still open", () => {
-    expect(isOverdue(late, today)).toBe(true);
+    expect(isLate(late, today)).toBe(true);
     // Finishing late is history, not a debt.
-    expect(isOverdue(doneLate, today)).toBe(false);
+    expect(isLate(doneLate, today)).toBe(false);
     // Due today is not overdue yet.
-    expect(isOverdue(todayTask, today)).toBe(false);
-    expect(isOverdue(dateless, today)).toBe(false);
+    expect(isLate(todayTask, today)).toBe(false);
+    expect(isLate(dateless, today)).toBe(false);
   });
 
   it("filters to the overdue slice", () => {

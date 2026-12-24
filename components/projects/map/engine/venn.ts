@@ -636,7 +636,8 @@ export class Venn implements View {
     if (!task || !card) return;
     const { labels, title, status, due, subs, subsDone } = task;
     const tags = labels.map((label) => stage.tagName(label)).join(", ");
-    const day = due ? `, ${stage.dayName(due, true)}` : "";
+    const date = stage.dueName(task);
+    const day = date && `, ${due ? "due " : ""}${date}`;
     const steps = subs ? `<em>${subsDone} of ${subs} steps</em>` : "";
     this.tip.show(
       `<small>${esc(tags || "To sort")}</small><b>${esc(title)}</b>` +

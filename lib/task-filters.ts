@@ -1,4 +1,5 @@
 import type { Task } from "@/lib/schemas";
+import { dateOf, isLate } from "@/lib/task-dates";
 import type { TaskStatus, TaskPriority } from "@/lib/types";
 
 export const TASK_STATUSES: TaskStatus[] = ["todo", "doing", "done"];
@@ -19,7 +20,7 @@ export const PRIORITY_LABELS: Record<TaskPriority, string> = {
 /**
  * The due facet asks about the deadline rather than the task: is it past, or
  * missing entirely? "Overdue" is the one slice the tabs cannot make — Today
- * and Upcoming both exclude the past by construction — and "No due date" is
+ * and Upcoming both exclude the past by construction, and "No date" is
  * its complement at the other end: the tasks that can never become overdue
  * because nobody gave them a chance to.
  */
@@ -28,7 +29,7 @@ export type TaskDueFilter = (typeof TASK_DUE_FILTERS)[number];
 
 export const DUE_LABELS: Record<TaskDueFilter, string> = {
   overdue: "Overdue",
-  undated: "No due date",
+  undated: "No date",
 };
 
 export type TaskFilters = {
@@ -44,17 +45,6 @@ export const NO_FILTERS: TaskFilters = {
   tagIds: [],
   due: [],
 };
-
-/**
- * Overdue means the deadline is in the past AND the task is still open. A
- * done task with an old date is history, not a debt; showing it under
- * "overdue" would make finishing late indistinguishable from not finishing.
- */
-export function isOverdue(task: Task, today: string): boolean {
-  if (task.status === "done") return false;
-  const d = (task.due ?? "").slice(0, 10);
-  return d.length > 0 && d < today;
-}
 
 /**
  * Filter tasks by status, priority and tags.
@@ -86,8 +76,8 @@ export function applyTaskFilters(
     }
     if (due.length) {
       const matches =
-        (due.includes("overdue") && isOverdue(task, today)) ||
-        (due.includes("undated") && !task.due);
+        (due.includes("overdue") && isLate(task, today)) ||
+        (due.includes("undated") && !dateOf(task));
       if (!matches) return false;
     }
     return true;

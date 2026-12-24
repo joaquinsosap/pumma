@@ -12,6 +12,7 @@
 
 import type { AgendaItem, Task } from "@/lib/schemas";
 import { parseTimeToMinutes } from "@/lib/date";
+import { hourIn, isOn, planOf } from "@/lib/task-dates";
 import { utcForLocalTime } from "@/lib/timezone";
 import { expandMeetings, meetingTimeRange } from "@/lib/meetings";
 import { ALL_DAY_LABEL } from "@/lib/linked-agenda";
@@ -264,36 +265,47 @@ export function planNotifications(input: {
   if (settings.tasksEnabled) {
     for (const t of input.tasks) {
       if (t.status === "done") continue;
-      // Only tasks with a TIME. A task due "today" has no moment either, and
+      // Only dates with an HOUR. A task due "today" has no moment either, and
       // firing at midnight for it is how notifications get turned off.
-      if (!t.due?.includes("T")) continue;
-      const date = t.due.slice(0, 10);
-      if (date < today || date > horizonEnd) continue;
-      const mins = parseTimeToMinutes(t.due.slice(11, 16));
-      if (!Number.isFinite(mins)) continue;
+      const { start } = planOf(t);
+      const moments = [
+        // Somebody on it already does not need to hear that it starts.
+        t.status === "todo" && start !== t.due
+          ? { at: start, word: "Starts", mark: ":start" }
+          : null,
+        { at: t.due, word: "Due", mark: "" },
+      ];
+      for (const moment of moments) {
+        const hour = hourIn(moment?.at);
+        if (!moment?.at || !hour) continue;
+        const date = moment.at.slice(0, 10);
+        if (date < today || date > horizonEnd) continue;
+        const mins = parseTimeToMinutes(hour);
+        if (!Number.isFinite(mins)) continue;
 
-      const dueAt = utcForLocalTime(
-        date,
-        Math.floor(mins / 60),
-        mins % 60,
-        timeZone,
-      ).toISOString();
-      const lead = Math.max(0, settings.taskLeadMins);
-      const fireAt = shiftIso(dueAt, lead);
-      // Same rule as meetings: the deadline is the thing, not the warning.
-      if (new Date(dueAt).getTime() < nowMs) continue;
-      out.push({
-        id: notificationId(userId, "task", t.id, date, lead),
-        kind: "task",
-        entityId: t.id,
-        entityDate: date,
-        leadMins: lead,
-        fireAt,
-        title: t.title,
-        body: `Due ${t.due.slice(11, 16)}`,
-        url: `/tasks?task=${t.id}`,
-        joinUrl: "",
-      });
+        const happensAt = utcForLocalTime(
+          date,
+          Math.floor(mins / 60),
+          mins % 60,
+          timeZone,
+        ).toISOString();
+        const lead = Math.max(0, settings.taskLeadMins);
+        // Same rule as meetings: the moment is the thing, not the warning.
+        if (new Date(happensAt).getTime() < nowMs) continue;
+        out.push({
+          // The start and the due date can fall on one day, and are two reminders.
+          id: notificationId(userId, "task", t.id, date, lead) + moment.mark,
+          kind: "task",
+          entityId: t.id,
+          entityDate: date,
+          leadMins: lead,
+          fireAt: shiftIso(happensAt, lead),
+          title: t.title,
+          body: `${moment.word} ${hour}`,
+          url: `/tasks?task=${t.id}`,
+          joinUrl: "",
+        });
+      }
     }
   }
 
@@ -310,7 +322,7 @@ export function planNotifications(input: {
         // The digest has no event behind it: the moment IS the thing, so a
         // small tolerance is right here.
         if (new Date(fireAt).getTime() < nowMs - LATE_TOLERANCE_MS) continue;
-        const count = countDueOn(input.tasks, date);
+        const count = countOn(input.tasks, date);
         // Nothing to say. A daily "you have 0 tasks" is the fastest way to
         // teach somebody to ignore the app.
         if (count === 0) continue;
@@ -340,10 +352,8 @@ function dedupeLeads(leads: number[]): number[] {
   );
 }
 
-function countDueOn(tasks: Task[], date: string): number {
-  return tasks.filter(
-    (t) => t.status !== "done" && (t.due ?? "").slice(0, 10) === date,
-  ).length;
+function countOn(tasks: Task[], date: string): number {
+  return tasks.filter((t) => t.status !== "done" && isOn(t, date)).length;
 }
 
 /** Every calendar day from `from` to `to`, inclusive. Both are ISO dates. */

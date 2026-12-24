@@ -1,5 +1,7 @@
 "use client";
 
+import { sortCalendarDayTasks } from "@/lib/calendar-tasks";
+import { hoursOn, isOn } from "@/lib/task-dates";
 import { useContentMotion } from "@/components/ui/use-content-motion";
 import { DeleteButton } from "@/components/ui/delete-button";
 
@@ -12,7 +14,6 @@ import {
   iso,
   weekDates,
   dowLetters,
-  parseTimeToMinutes,
   type WeekStart,
 } from "@/lib/date";
 import type { AgendaItem, Task } from "@/lib/schemas";
@@ -46,29 +47,18 @@ const PRIO_COLOR = {
   low: "var(--prio-low)",
 } as const;
 
-function taskTimeLabel(due: string | null): string {
-  if (!due) return "-";
-  if (due.includes("T")) return due.split("T")[1]?.slice(0, 5) ?? "-";
-  return "all day";
-}
-
-function taskSortKey(due: string | null): number {
-  if (!due?.includes("T")) return 9999;
-  return parseTimeToMinutes(due.split("T")[1] ?? "00:00");
-}
-
 function AgendaDayTasks({
   tasks,
+  day,
   lifeView,
   today,
 }: {
   tasks: Task[];
+  day: string;
   lifeView: LifeView;
   today: string;
 }) {
-  const sorted = [...tasks].sort(
-    (a, b) => taskSortKey(a.due) - taskSortKey(b.due),
-  );
+  const sorted = sortCalendarDayTasks(tasks, day);
 
   if (!sorted.length) {
     return (
@@ -95,7 +85,7 @@ function AgendaDayTasks({
           >
             <div className="flex gap-2">
               <span className="w-10 shrink-0 pt-px font-mono text-[11px] text-faint2">
-                {taskTimeLabel(task.due)}
+                {hoursOn(task, day)?.from ?? "all day"}
               </span>
               <div
                 className="flex-1 border-l-2 py-0 pl-[11px]"
@@ -203,8 +193,7 @@ export function AgendaPanel({
 
   const dayTasks = tasks.filter(
     (t) =>
-      (t.due ?? "").slice(0, 10) === selectedDay &&
-      !gone.has(removalKey.task(t.id)),
+      isOn(t, selectedDay) && !gone.has(removalKey.task(t.id)),
   );
 
   return (
@@ -286,7 +275,12 @@ export function AgendaPanel({
               onDelete={(id) => deleteOccurrence(id, selectedDay)}
               onEdit={(item) => setEditing({ item, date: selectedDay })}
             />
-            <AgendaDayTasks tasks={dayTasks} lifeView={lifeView} today={td} />
+            <AgendaDayTasks
+              tasks={dayTasks}
+              day={selectedDay}
+              lifeView={lifeView}
+              today={td}
+            />
           </>
         )}
       </div>

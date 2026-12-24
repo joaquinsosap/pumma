@@ -62,6 +62,7 @@ import { BulkEditPanel } from "@/components/tasks/BulkEditPanel";
 import { SelectionBar } from "@/components/tasks/SelectionBar";
 import { BottomSheet } from "@/components/ui/bottom-sheet";
 import { iso } from "@/lib/date";
+import { isAfter, isOn } from "@/lib/task-dates";
 import { cn } from "@/lib/utils";
 import { useTagMenu } from "@/components/tags/TagMenuProvider";
 import { Topbar } from "@/components/shell/Topbar";
@@ -326,9 +327,8 @@ export function TasksView({
       items = searchTasks(pool, trimmedQuery, { tags, projects });
     } else {
       items = tasks.filter((t) => {
-        const d = (t.due ?? "").slice(0, 10);
-        if (tab === "today") return d === td;
-        if (tab === "upcoming") return d > td;
+        if (tab === "today") return isOn(t, td);
+        if (tab === "upcoming") return isAfter(t, td);
         return true;
       });
     }
@@ -361,7 +361,7 @@ export function TasksView({
   }, [carryover, projectFilter, filters, sort]);
 
   const todayTasks = useMemo(() => {
-    let items = tasks.filter((t) => (t.due ?? "").slice(0, 10) === td);
+    let items = tasks.filter((t) => isOn(t, td));
     if (projectFilter) {
       items = items.filter((t) => t.projectId === projectFilter);
     }
@@ -540,6 +540,8 @@ export function TasksView({
         selectedTask.status,
         selectedTask.priority,
         selectedTask.due,
+        selectedTask.start,
+        selectedTask.end,
         selectedTask.projectId,
         selectedTask.title,
         ...selectedTask.tagIds,

@@ -87,7 +87,9 @@ const settingsPatchSchema = z
       .max(3)
       .optional(),
     defaultHabitFrequency: z.enum(["daily", "weekly", "monthly"]).optional(),
-    taskSort: z.enum(["priority", "due", "created", "alpha"]).optional(),
+    taskSort: z
+      .enum(["priority", "due", "start", "created", "alpha"])
+      .optional(),
     sortReversed: z
       .array(z.enum(["task", "projectTask", "project", "note", "tag"]))
       .max(5)
@@ -161,7 +163,7 @@ export async function updateSettingsAction(patch: {
   defaultTasksStatus?: ("todo" | "doing" | "done")[];
   defaultTasksPriority?: ("low" | "med" | "high")[];
   defaultHabitFrequency?: "daily" | "weekly" | "monthly";
-  taskSort?: "priority" | "due" | "created" | "alpha";
+  taskSort?: "priority" | "due" | "start" | "created" | "alpha";
   sortReversed?: ("task" | "projectTask" | "project" | "note" | "tag")[];
   notifications?: {
     meetingsEnabled: boolean;

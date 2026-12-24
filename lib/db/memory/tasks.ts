@@ -1,3 +1,4 @@
+import { isLate, isOn, touches } from "@/lib/task-dates";
 import { getStore, newId } from "@/lib/store/memory";
 import { toDto, type Task, taskSchema } from "@/lib/schemas";
 import type { Subtask, TaskDoc } from "@/lib/schemas";
@@ -74,16 +75,13 @@ export async function listTasksForPlanning(
   projectId?: string,
 ): Promise<Task[]> {
   return getStore()
-    .tasks.filter((t) => {
-      const day = (t.due ?? "").slice(0, 10);
-      return (
+    .tasks.filter(
+      (t) =>
         t.userId === userId &&
         (!projectId || t.projectId === projectId) &&
         t.status !== "done" &&
-        day >= from &&
-        day <= to
-      );
-    })
+        touches(t, from, to),
+    )
     .map((t) =>
       toDto(taskSchema.parse({ ...t, description: "", subtasks: [] })),
     );
@@ -103,7 +101,7 @@ export async function getTasksByDue(
   date: string,
 ): Promise<Task[]> {
   const tasks = await listTasks(userId);
-  return tasks.filter((t) => (t.due ?? "").slice(0, 10) === date);
+  return tasks.filter((t) => isOn(t, date));
 }
 
 export async function getCarryoverTasks(
@@ -111,12 +109,7 @@ export async function getCarryoverTasks(
   today: string,
 ): Promise<Task[]> {
   const tasks = await listTasks(userId);
-  return tasks.filter(
-    (t) =>
-      t.status !== "done" &&
-      (t.due ?? "").slice(0, 10) < today &&
-      (t.due ?? "") !== "",
-  );
+  return tasks.filter((t) => isLate(t, today));
 }
 
 export async function getTasksByProject(

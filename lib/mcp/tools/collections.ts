@@ -9,6 +9,7 @@
  */
 import "server-only";
 import * as z from "zod/v4";
+import { planOf } from "@/lib/task-dates";
 import { defineTool } from "@/lib/mcp/registry";
 import { listGoals } from "@/lib/db/goals";
 import { listHabits } from "@/lib/db/habits";
@@ -79,8 +80,11 @@ export const getTaskTool = defineTool({
     const tagNames = task.tagIds.map((id) => names.get(id)).filter(Boolean);
     if (tagNames.length) words.push("", `Tags: ${tagNames.join(", ")}`);
 
+    const { start, end } = planOf(task);
     const facts = [
       `id ${task.id} - ${task.status} - ${task.priority} priority`,
+      ...(start ? [`start ${start}`] : []),
+      ...(end ? [`end ${end}`] : []),
       task.due ? `due ${task.due}` : "no due date",
     ];
     const lines = hasOthersWords(task)
@@ -108,6 +112,8 @@ export const getTaskTool = defineTool({
         description: task.description,
         status: task.status,
         priority: task.priority,
+        start,
+        end,
         due: task.due,
         projectId: task.projectId,
         goalId: task.goalId,
@@ -171,6 +177,8 @@ export const listProjectsTool = defineTool({
         `${projectProgress(p.id, tasks).progress}%`,
         `${c.open}/${c.total} tasks open`,
       ];
+      if (p.start) facts.push(`starts ${p.start}`);
+      if (p.due) facts.push(`due ${p.due}`);
       if (p.sharing?.role === "viewer") facts.push("view only");
       const others = othersCount(p);
       if (others) facts.push(`shared with ${otherPeople(others)}`);
@@ -194,6 +202,8 @@ export const listProjectsTool = defineTool({
           description: p.description,
           progress: projectProgress(p.id, tasks).progress,
           goalId: p.goalId,
+          start: p.start ?? null,
+          due: p.due ?? null,
           lifeArea: p.lifeArea,
           openTasks: counts.get(p.id)?.open ?? 0,
           totalTasks: counts.get(p.id)?.total ?? 0,

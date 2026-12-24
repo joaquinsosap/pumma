@@ -23,7 +23,14 @@ import {
   CATEGORY_NAME_MAX,
   NOT_YOURS_TO_SORT,
 } from "@/lib/project-categories";
-import type { TaskDoc } from "@/lib/schemas";
+import type { Task, TaskDoc } from "@/lib/schemas";
+import {
+  inOrder,
+  planOf,
+  planPatch,
+  statusChange,
+  type DatesPatch,
+} from "@/lib/task-dates";
 import {
   ensureTags,
   getProject,
@@ -42,6 +49,8 @@ import {
   tagName,
 } from "@/lib/validation";
 
+const day = isoDateTime.refine((date) => Number.isFinite(Date.parse(date)));
+
 const cardSchema = z.object({
   id: entityId,
   order: z.number().finite().optional(),
@@ -50,10 +59,10 @@ const cardSchema = z.object({
   /** Only with "done", from an undo: the day it had been finished. Today otherwise. */
   completedAt: isoDate.nullable().optional(),
   /** The whole value, with its hour when it has one. */
-  due: isoDateTime
-    .refine((date) => Number.isFinite(Date.parse(date)))
-    .nullable()
-    .optional(),
+  due: day.nullable().optional(),
+  start: day.nullable().optional(),
+  end: day.nullable().optional(),
+  /** From a page opened before there were two dates: how many days it takes, `due` the last. */
   days: z.number().int().min(1).max(DAYS_MAX).optional(),
   after: z.array(entityId).max(AFTER_MAX).optional(),
   /** Its tags that make boxes, all of them, the one it stands in first. */
@@ -77,6 +86,25 @@ export type SavedCards = {
   /** The tag that was made. */
   tagId?: string;
 };
+
+/** The planned days as they are kept, whichever way the page said them. */
+function plannedDays(
+  task: Task,
+  said: Pick<CardPatch, "start" | "end" | "due" | "days">,
+): DatesPatch {
+  if (said.start !== undefined || said.end !== undefined) {
+    const { start, end } = { ...planOf(task), ...said };
+    return planPatch(
+      task,
+      inOrder({ start: start ?? null, end: end ?? null }, "start"),
+    );
+  }
+  if (said.days === undefined || !(task.start || task.end)) return {};
+  const old = { due: said.due ?? task.due, days: said.days };
+  return old.due
+    ? { ...planOf({ ...old, days: Math.max(2, old.days) }), days: 1 }
+    : {};
+}
 
 /**
  * Save cards moved on a project's page. One gesture is one call and one write,
@@ -146,13 +174,18 @@ export async function saveCardsAction(
       continue;
     }
     const patch: Partial<TaskDoc> = { ...plain };
+    Object.assign(patch, plannedDays(task, plain));
     // An arrow only ever joins two tasks of this project.
     if (after) {
       patch.after = [...new Set(after)].filter((o) => o !== id && here.has(o));
     }
     if (moves) {
-      patch.status = status;
-      patch.completedAt = status === "done" ? (completedAt ?? today) : null;
+      Object.assign(patch, {
+        ...statusChange(task, status, today, completedAt ?? today),
+        // An undo says what the dates were.
+        ...plain,
+        ...plannedDays(task, plain),
+      });
       counts = true;
     }
     if (labels || tagId) {

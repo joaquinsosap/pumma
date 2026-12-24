@@ -24,7 +24,7 @@ import * as access from "@/lib/sharing/access";
 import { othersIn } from "@/lib/sharing/rules";
 import { getSettings, updateSettings } from "@/lib/db/settings";
 import { reorderWithin, sortProjects } from "@/lib/collection-sort";
-import { cssColor, entityId, refusal } from "@/lib/validation";
+import { cssColor, entityId, isoDate, refusal } from "@/lib/validation";
 import { syncGoalProgress, syncGoalsForProject } from "@/lib/goal-sync-server";
 import { setProjectLifeArea } from "@/lib/project-life-server";
 import { fileTaggedTasksIntoProject } from "@/lib/project-filing-server";
@@ -162,6 +162,9 @@ const updateProjectDetailSchema = z.object({
   description: z.string().optional(),
   lifeArea: z.enum(["personal", "work", "both"]).optional(),
   color: cssColor.optional(),
+  /** Null takes it off. */
+  start: isoDate.nullable().optional(),
+  due: isoDate.nullable().optional(),
 });
 
 export async function updateProjectDetail(
@@ -188,6 +191,13 @@ export async function updateProjectDetail(
       lifeArea,
       await listTags(userId),
     );
+  }
+
+  // A project is not ready before it starts: the one just picked stays, the other goes along.
+  const { start = existing.start, due = existing.due } = patch;
+  if (start && due && due < start) {
+    if (patch.start) patch.due = start;
+    else patch.start = due;
   }
 
   const updated = await updateProject(userId, id, patch);

@@ -57,6 +57,19 @@ describe("The Daily", () => {
       [r.plan, r.late, r.backlog].map((list) => list.map((t) => t.id)),
     ).toEqual([["t"], ["l"], ["b"]]);
   });
+  it("puts work on every day it runs, and calls it late once its days are over", () => {
+    const run = { ...task, due: null, start: "2026-12-15" };
+    const r = report({
+      tasks: [
+        { ...run, id: "running", end: "2026-12-19" },
+        { ...run, id: "over", end: "2026-12-16" },
+        { ...run, id: "ahead", start: "2026-12-18", end: "2026-12-19" },
+      ],
+    });
+    expect(
+      [r.plan, r.late, r.backlog].map((list) => list.map((t) => t.id)),
+    ).toEqual([["running"], ["over"], []]);
+  });
   it("counts completions by local day, not deadline, excluding reopened tasks", () => {
     const t = { ...task, completedAt: "2026-12-17T00:30:00Z" };
     const r = report({

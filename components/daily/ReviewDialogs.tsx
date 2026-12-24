@@ -63,7 +63,7 @@ export function PickDate({
       <Head title="Reschedule" />
       <div className="px-5 pt-3">
         <label htmlFor={id} className={label}>
-          New due date
+          New day
         </label>
         <input
           id={id}

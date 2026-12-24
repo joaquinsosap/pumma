@@ -3,6 +3,7 @@
 import type { Task } from "@/lib/schemas";
 import type { ReviewPick, ReviewRow } from "@/lib/schemas/daily-review";
 import { GONE, taskRefusal } from "@/lib/sharing/rules";
+import { hasPlan, isOn, onDay, planOf } from "@/lib/task-dates";
 
 export const PICKS: Record<ReviewRow["kind"], readonly ReviewPick[]> = {
   match: ["done", "still_open", "wrong"],
@@ -72,6 +73,17 @@ export function coveredBy(
   );
 }
 
+/** The date a task has to meet. Its start is left out: starting the work gives it one, and that is no new date. */
+const meets = (task: Task) => task.due ?? planOf(task).end;
+
+/** Where a task put on another day lands: its due date keeps its hour, days of work are just that day. */
+export const landing = (task: Task | null | undefined, day: string): string =>
+  task?.due && !hasPlan(task) ? onDay(day, task.due) : day;
+
+/** Whether it is there. */
+export const landed = (task: Task, on: string): boolean =>
+  task.due === on || (hasPlan(task) && isOn(task, on.slice(0, 10)));
+
 const openItems = (task: Task) =>
   task.subtasks.filter((s) => !s.done).map((s) => s.id);
 
@@ -124,7 +136,7 @@ export function withAnswer(
       pick && task
         ? {
             status: task.status,
-            due: task.due,
+            due: meets(task),
             updatedAt: task.updatedAt ?? null,
           }
         : null,
@@ -137,5 +149,5 @@ export function withAnswer(
  * meanwhile is no clash: there is nothing left to do then.
  */
 export function movedOn(row: Pick<ReviewRow, "seen">, task: Task): boolean {
-  return row.seen !== null && row.seen.due !== task.due;
+  return row.seen !== null && row.seen.due !== meets(task);
 }

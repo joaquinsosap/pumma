@@ -1,9 +1,8 @@
 // The rules of a project's timeline: how long a task runs, what comes after what,
 // and what moves along when one of them moves.
 //
-// Pure, no drawing. Days are whole numbers here and 0 is today. A task's day is
-// the last one it runs, and it keeps how many days it takes. So a day changed
-// anywhere else in the app moves the whole bar, and no bar ends before it starts.
+// Pure, no drawing. Days are whole numbers here and 0 is today. Which days a
+// task has is said by barOf in lib/task-dates.ts.
 
 /** The first and the last day, both of them in it. */
 export type Span = { a: number; b: number };
@@ -11,16 +10,10 @@ export type Span = { a: number; b: number };
 /** An arrow: the second comes after the first. */
 export type Link = readonly [before: string, then: string];
 
-/** The most days one task can take. */
+/** The most days a task could take when they were kept as a number. */
 export const DAYS_MAX = 366;
 /** The most tasks one can wait for. */
 export const AFTER_MAX = 50;
-
-/** The days of a task whose last one is known. */
-export const spanEnding = (last: number, days = 1): Span => ({
-  a: last - Math.max(1, days) + 1,
-  b: last,
-});
 
 export const daysIn = ({ a, b }: Span): number => b - a + 1;
 

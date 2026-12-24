@@ -144,3 +144,14 @@ describe("patch validation", () => {
     expect(checkPatch("note", { priority: null }).ok).toBe(true);
   });
 });
+
+describe("the dates of many tasks", () => {
+  it("sets the days of work apart from the due date", () => {
+    const built = build({ patch: { startDate: "2026-12-28", date: "2027-01-05" } });
+    const op = built.ops[0] as { fields: object; before: object };
+    expect(op.fields).toMatchObject({
+      startDate: "2026-12-28",
+      date: "2027-01-05",
+    });
+  });
+});

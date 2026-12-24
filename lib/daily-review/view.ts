@@ -26,6 +26,7 @@ import {
   othersIn,
   taskRefusal,
 } from "@/lib/sharing/rules";
+import { dateOf, dateWord, dayIn, isLate, shiftDays } from "@/lib/task-dates";
 import { ticketFromUrl } from "@/lib/ticket-link";
 import { dayOfStamp } from "@/lib/timezone";
 import type { LifeView } from "@/lib/types";
@@ -53,7 +54,9 @@ export type ViewRow = Pick<
   title: string;
   /** What the helper called the work, to start a new task from when the match is wrong. */
   work: string;
+  /** The date it goes by, and which one that is. */
   due: string | null;
+  dueWord: string;
   projectId: string | null;
   tagIds: string[];
   project: { title: string; color: string } | null;
@@ -162,11 +165,13 @@ export const dueRow = (taskId: string): ReviewRow => ({
   taskId,
 });
 
-const dueDay = (task: Task) => task.due?.slice(0, 10) ?? null;
+/** Its day has come by the end of this one, and it is still open. */
+export const dueBy = (task: Task, date: string): boolean =>
+  isLate(task, shiftDays(date, 1));
 const rank = { high: 0, med: 1, low: 2 };
 const byPriority = (a: Task, b: Task) =>
   rank[a.priority] - rank[b.priority] ||
-  (a.due ?? "").localeCompare(b.due ?? "");
+  (dateOf(a) ?? "").localeCompare(dateOf(b) ?? "");
 
 export function reviewView(input: ReviewInput): ReviewView {
   const { date, today, now, timezone, life, review, projects, tags } = input;
@@ -215,10 +220,7 @@ export function reviewView(input: ReviewInput): ReviewView {
     [...saved, ...found].flatMap((r) => r.taskId ?? []),
   );
   const late = plate
-    .filter((t) => {
-      const day = dueDay(t);
-      return t.status !== "done" && day !== null && day <= date;
-    })
+    .filter((t) => dueBy(t, date))
     .filter((t) => !settledTasks.has(t.id))
     .sort(byPriority)
     .map((t) => answered.get(t.id) ?? dueRow(t.id));
@@ -251,7 +253,8 @@ export function reviewView(input: ReviewInput): ReviewView {
       problem: row.problem,
       title: task?.title ?? row.title,
       work: row.title,
-      due: task?.due ?? null,
+      due: task && dateOf(task),
+      dueWord: task ? dateWord(task) : "Due",
       projectId: filing.projectId,
       tagIds: filing.tagIds,
       project: project && { title: project.title, color: project.color },
@@ -297,7 +300,7 @@ export function reviewView(input: ReviewInput): ReviewView {
   const finished = matches.filter((r) => r.likely === "done");
   const worked = matches.filter((r) => r.likely !== "done");
   const missing = list(found.filter((r) => r.kind === "new"));
-  const onDay = (r: ReviewRow) => dueDay(taskOf(r)!) === date;
+  const onDay = (r: ReviewRow) => dayIn(dateOf(taskOf(r)!)) === date;
   const due = list(late.filter(onDay));
   const older = list(late.filter((r) => !onDay(r)));
 

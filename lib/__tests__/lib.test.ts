@@ -295,7 +295,11 @@ describe("parseOmni", () => {
       expect(read("dentist 5/12 at 5").due).toBe("2026-12-05T17:00");
       expect(read("call 10.30 5/12").due).toBe("2026-12-05T10:30");
       expect(read("call at 9.30 on 12/5").due).toBe("2027-05-12T09:30");
-      expect(read("call at 2-3 on 5/12").due?.slice(0, 10)).toBe("2026-12-05");
+      expect(read("call at 2-3 on 5/12")).toMatchObject({
+        start: "2026-12-05T14:00",
+        end: "2026-12-05T15:00",
+        due: null,
+      });
       expect(read("dentist 5/12").title).toBe("dentist");
       const mdy = (text: string) =>
         parseOmni(text, tags, ref, { dateOrder: "mdy" }, TZ).due;

@@ -12,7 +12,10 @@ import { SpaceLink } from "@/components/shell/NavigationPending";
 import { cn } from "@/lib/utils";
 import { hrefWithLife, type LifeView } from "@/lib/life-area";
 import type { LifeArea } from "@/lib/types";
+import { iso } from "@/lib/date";
 import { isViewOnly } from "@/lib/sharing/rules";
+import { projectSaid } from "@/lib/task-dates";
+import { useTimezone } from "@/components/shell/TimeZoneProvider";
 import { paint } from "@/lib/themes";
 import { useIsDesktop } from "@/lib/use-media-query";
 import { useWheelSideways } from "@/lib/use-wheel-sideways";
@@ -179,6 +182,8 @@ function ProjectRailCard({
     somethingOver && projectDrag && dragged?.data.current?.projectId !== p.id;
 
   const isDesktop = useIsDesktop();
+  const timeZone = useTimezone();
+  const left = projectSaid(p, iso(new Date(), timeZone), prog.progress === 100);
 
   // Two or more once somebody else is in it; a link nobody used yet does not count.
   const people = p.sharing?.people.length ?? 1;
@@ -304,6 +309,11 @@ function ProjectRailCard({
               ? "you can only view it"
               : "drop to move here"}
         </span>
+        {left && !isOver && (
+          <span className={left.late ? "text-[color:var(--prio-high-ink)]" : ""}>
+            {left.text.toLowerCase()}
+          </span>
+        )}
         <span>{prog.progress}%</span>
       </div>
     </div>

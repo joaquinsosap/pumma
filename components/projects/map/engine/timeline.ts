@@ -1,6 +1,9 @@
 // The timeline: the same cards as bars, a lane for each tag, step or priority,
 // or for each group of them joined by arrows.
 //
+// A bar is the days a task is worked on. The day it is due is a flag beside it,
+// in timeline-flags.ts, and neither moves the other.
+//
 // This file says where everything goes and which days show. What a hand does
 // on it is in timeline-hand.ts, the arrows in timeline-arrows.ts and the strip
 // of busy days under it in timeline-strip.ts.
@@ -10,12 +13,12 @@ import {
   linksOf,
   pushed,
   rowsOf,
-  spanEnding,
   daysIn,
   type Link,
   type Span,
 } from "@/lib/project-timeline";
 import { PRIORITIES, STEPS, type CardChange } from "@/lib/project-map";
+import { barOf, daysLate, isLate, onDay, type BarDays } from "@/lib/task-dates";
 import type {
   Box,
   BoxRect,
@@ -38,6 +41,7 @@ import {
 } from "./stage";
 import { around, Tip } from "./tip";
 import { Arrows } from "./timeline-arrows";
+import { Flags, FLAG_W } from "./timeline-flags";
 import { TimelineHand } from "./timeline-hand";
 import { Strip } from "./timeline-strip";
 import type { MapTask, Zoom } from "./types";
@@ -78,6 +82,7 @@ export class Timeline implements View {
   readonly cover = HEAD;
   readonly tip: Tip;
   readonly arrows: Arrows;
+  readonly flags: Flags;
   private readonly hand: TimelineHand;
   private readonly strip: Strip;
   private off = new AbortController();
@@ -107,6 +112,7 @@ export class Timeline implements View {
   );
   private readonly grid = make("tg", '<div class="tt-in"></div>');
   private readonly now = make("nowl");
+  private readonly projectDue = make("pdue");
   private readonly guide = make("guide");
   private readonly empty = make(
     "no-bars",
@@ -117,6 +123,7 @@ export class Timeline implements View {
   constructor(readonly stage: Stage) {
     this.tip = new Tip(stage.air);
     this.arrows = new Arrows(this);
+    this.flags = new Flags(this);
     this.hand = new TimelineHand(this);
     this.strip = new Strip(this);
   }
@@ -174,8 +181,13 @@ export class Timeline implements View {
   }
 
   savedSpan(task: MapTask): Span | null {
-    if (!task.due) return null;
-    return spanEnding(this.stage.away(task.due), task.days);
+    const { stage } = this;
+    const bar = barOf(task, stage.data.today);
+    return bar && { a: stage.away(bar.first), b: stage.away(bar.last) };
+  }
+
+  kindOf(task: MapTask): BarDays["kind"] | null {
+    return barOf(task, this.stage.data.today)?.kind ?? null;
   }
 
   private linked: { tasks: MapTask[]; links: Link[] } | null = null;
@@ -188,7 +200,7 @@ export class Timeline implements View {
     return this.linked.links;
   }
 
-  /** What these push along. A finished task holds nobody back, and nothing moves that this person may not move. */
+  /** What these push along. A finished task holds nobody back, one that was started stays where it is, and nothing moves that this person may not move. */
   pushedBy(
     moved: string[],
     to: ReadonlyMap<string, Span | null>,
@@ -204,8 +216,10 @@ export class Timeline implements View {
       const next = stage.byId.get(then);
       return (
         stage.byId.get(before)?.status !== "done" &&
-        next?.status !== "done" &&
-        !next?.refused
+        next &&
+        next.status !== "done" &&
+        this.kindOf(next) !== "running" &&
+        !next.refused
       );
     });
     return pushed(spans, counts, moved);
@@ -214,18 +228,27 @@ export class Timeline implements View {
   /** The save that gives a card these days. */
   toSpan(id: string, span: Span | null): CardChange {
     const { stage } = this;
-    if (!span) return { id, due: null };
-    const due = stage.withTime(id, stage.dayAt(span.b));
-    const days = daysIn(span);
-    return days === stage.byId.get(id)?.days ? { id, due } : { id, due, days };
+    const task = stage.byId.get(id)!;
+    if (!span) return { id, start: null, end: null, due: null };
+    const start = onDay(stage.dayAt(span.a), task.start);
+    const end = onDay(stage.dayAt(span.b), task.end);
+    const kind = this.kindOf(task);
+    // Its last day is today, or the day it was finished: not one somebody picked.
+    const open = kind === "running" || kind === "done";
+    if (open && span.b === this.savedSpan(task)!.b) return { id, start };
+    if (kind === "plan" && span.a === span.b) {
+      if (!task.end) return { id, start };
+      if (!task.start) return { id, end };
+    }
+    return { id, start, end };
   }
 
   along(changes: CardChange[]): CardChange[] {
     const { stage } = this;
     const to = new Map(
-      changes.map(({ id, due }) => {
-        const task = stage.byId.get(id)!;
-        return [id, this.savedSpan({ ...task, due: due ?? null })];
+      changes.map((change) => {
+        const task = stage.byId.get(change.id)!;
+        return [change.id, this.savedSpan({ ...task, ...change })];
       }),
     );
     const moved = this.pushedBy([...to.keys()], to);
@@ -241,7 +264,9 @@ export class Timeline implements View {
       this.grid,
       this.hand.slots,
       this.arrows.el,
+      this.flags.el,
       this.now,
+      this.projectDue,
       this.guide,
       this.empty,
       this.head,
@@ -274,7 +299,7 @@ export class Timeline implements View {
       },
       { signal },
     );
-    stage.loop.after = () => this.arrows.draw();
+    stage.loop.after = () => this.drawOver();
     this.rows.clear();
   }
 
@@ -288,10 +313,17 @@ export class Timeline implements View {
     this.leaveIt();
     stage.loop.after = null;
     this.arrows.clear();
+    this.flags.clear();
     this.strip.leave();
-    for (const el of [this.grid, this.now, this.guide, this.head]) el.remove();
-    this.empty.remove();
+    const { grid, now, projectDue, guide, head, empty } = this;
+    for (const el of [grid, now, projectDue, guide, head, empty]) el.remove();
     this.hand.slots.remove();
+  }
+
+  /** What stands between and over the bars, as they are on this frame. */
+  private drawOver(): void {
+    this.arrows.draw();
+    this.flags.draw();
   }
 
   // ── Which lane ──────────────────────────────────────────────────────────
@@ -318,7 +350,7 @@ export class Timeline implements View {
   }
 
   hotOf(draft: MapTask): string {
-    return draft.due ? this.stage.keyOf(draft) : NO_DAYS;
+    return this.savedSpan(draft) ? this.stage.keyOf(draft) : NO_DAYS;
   }
 
   open(key: string): void {
@@ -427,13 +459,14 @@ export class Timeline implements View {
 
     const height = Math.max(H, y);
     stage.at = { width: W, height, used: y, size: 0, boxes, cards, runs: {} };
-    for (const el of [this.grid, this.now, this.guide]) {
+    for (const el of [this.grid, this.now, this.projectDue, this.guide]) {
       el.style.height = `${(tray ? lanesEnd : height) - HEAD}px`;
     }
     this.grid.style.clipPath = `inset(0 0 0 ${left}px)`;
     this.empty.hidden = packed.length > 0;
     this.empty.style.left = `${left}px`;
     this.arrows.size(W, height, HEAD, left);
+    this.flags.size(W, height, left);
     this.writeDays();
     stage.draw(
       list,
@@ -446,14 +479,25 @@ export class Timeline implements View {
     this.strip.draw();
     this.hand.drawSlots();
     this.light(this.lit);
-    if (!stage.loop.live.size) this.arrows.draw();
+    if (!stage.loop.live.size) this.drawOver();
   }
 
   /** How far back and ahead the days go: a little further than the tasks. */
   private reach(dated: { task: MapTask; span: Span }[]): void {
     const open = dated.filter(({ task }) => task.status !== "done");
-    const low = Math.min(-8, ...open.map(({ span }) => span.a - 4));
-    const high = Math.max(40, ...open.map(({ span }) => span.b + 9));
+    const { due } = this.stage.data;
+    const flags = open.flatMap(({ task }) => this.flags.dayOf(task.id) ?? []);
+    if (due) flags.push(this.stage.away(due));
+    const low = Math.min(
+      -8,
+      ...open.map(({ span }) => span.a - 4),
+      ...flags.map((day) => day - 3),
+    );
+    const high = Math.max(
+      40,
+      ...open.map(({ span }) => span.b + 9),
+      ...flags.map((day) => day + 6),
+    );
     this.low = Math.max(PAST, low);
     this.high = Math.min(AHEAD, high);
   }
@@ -488,15 +532,54 @@ export class Timeline implements View {
     return lanes;
   }
 
-  /** From where to where a bar takes room in its row. Its words can be longer than it is. */
-  private takes({ title }: MapTask, { a, b }: Span, words: number) {
+  /** From where to where a bar takes room in its row. Its words can be longer than it is, and its flag can be far from it. */
+  private takes({ id, title }: MapTask, { a, b }: Span, words: number) {
     const { dayW } = this;
     const x0 = a * dayW;
     const end = (b + 1) * dayW;
     if (!words) return { x0, x1: end };
+    const { at, room } = this.wordsOf(id, { a, b }, words);
+    const w = Math.min(room, this.letters(title) + 6);
+    const wide = Math.max(end - 6, x0 + at + w);
+    const due = this.flags.dayOf(id);
+    if (due === null) return { x0, x1: wide };
+    const flag = (due + 1) * dayW;
+    return {
+      x0: Math.min(x0, flag),
+      x1: Math.max(wide, due > b ? flag + FLAG_W : 0),
+    };
+  }
+
+  /** Where a bar with its words ends, from where it begins. */
+  wordsEnd(id: string): number {
+    const bar = this.bars.get(id)!;
+    const { at, room } = this.wordsOf(id, bar, this.dayW < THIN ? 128 : 158);
+    return at + Math.min(room, this.letters(this.stage.byId.get(id)!.title));
+  }
+
+  private letters(title: string): number {
     const { letters } = this.stage;
-    const w = Math.min(words, letters.width(title, letters.font(500, 12)) + 6);
-    return { x0, x1: Math.max(end - 6, x0 + (dayW < THIN ? 8 : 27) + w) };
+    return letters.width(title, letters.font(500, 12));
+  }
+
+  /** Where a bar's words begin and how long they can be. They never run into its flag: a long bar cuts them, a short one has them after it. */
+  private wordsOf(
+    id: string,
+    { a, b }: Span,
+    words: number,
+  ): { at: number; room: number } {
+    const { dayW } = this;
+    const at = dayW < THIN ? 8 : 27;
+    const room = Math.max(words, (b - a + 1) * dayW - 32);
+    const due = this.flags.dayOf(id);
+    const flag = due === null ? -1 : (due + 1 - a) * dayW;
+    const { title } = this.stage.byId.get(id)!;
+    if (flag <= 0 || flag > at + Math.min(room, this.letters(title)) + 4) {
+      return { at, room };
+    }
+    return flag > at + 64
+      ? { at, room: flag - at - 6 }
+      : { at: flag + FLAG_W, room: words };
   }
 
   /** Where these days are on the screen. A bar that began before them is cut at the first one. */
@@ -537,12 +620,17 @@ export class Timeline implements View {
       const el = stage.cards.get(id)?.el;
       if (!el) continue;
       const bar = this.bars.get(id);
-      const room = bar
-        ? Math.max(words, daysIn(bar) * this.dayW - 32)
-        : r.w - 34;
+      const { at, room } = bar
+        ? this.wordsOf(id, bar, words)
+        : { at: 0, room: r.w - 34 };
       el.style.setProperty("--tw", `${room.toFixed(0)}px`);
+      const after = Math.max(0, at - (this.dayW < THIN ? 8 : 27));
+      el.style.setProperty("--ta", `${after.toFixed(0)}px`);
       const { classList: cl } = el;
+      const kind = bar ? this.kindOf(stage.byId.get(id)!) : null;
       cl.toggle("undated", !bar);
+      cl.toggle("running", kind === "running");
+      cl.toggle("no-plan", kind === "due");
       cl.toggle("flat", r.h < 15);
       cl.toggle("cut", Boolean(bar?.cut));
       cl.toggle("near", this.near === id);
@@ -565,7 +653,9 @@ export class Timeline implements View {
     const { dayW, low, high } = this;
     const kind = dayW < 15 ? "far" : dayW < 29 ? "mid" : "near";
     const { today } = this.stage.data;
-    const headed = [low, high, kind, today].join();
+    const { due } = this.stage.data;
+    const last = due ? this.stage.away(due) : null;
+    const headed = [low, high, kind, today, due].join();
     if (this.headed === headed) return;
     this.headed = headed;
     let head = "";
@@ -575,13 +665,15 @@ export class Timeline implements View {
       const weekday = date.getUTCDay();
       const day = date.getUTCDate();
       const over =
-        day === 1
-          ? `<u class="mo">${MONTHS[date.getUTCMonth()]}</u>`
-          : kind === "near"
-            ? `<u>${WEEKDAYS[weekday]}</u>`
-            : "";
-      const cls = `${n ? "" : "now"} ${weekday % 6 ? "" : "off"}`;
-      const said = kind === "far" && weekday !== 1 ? "" : day;
+        n === last
+          ? "<u>Due</u>"
+          : day === 1
+            ? `<u class="mo">${MONTHS[date.getUTCMonth()]}</u>`
+            : kind === "near"
+              ? `<u>${WEEKDAYS[weekday]}</u>`
+              : "";
+      const cls = `${n ? "" : "now"} ${weekday % 6 ? "" : "off"} ${n === last ? "last" : ""}`;
+      const said = kind === "far" && weekday !== 1 && n !== last ? "" : day;
       head += `<i style="--i:${n}" data-n="${n}" class="${cls}">${over}${said}</i>`;
       if (weekday === 6) grid += `<i style="--i:${n}"></i>`;
       if (weekday === 1) grid += `<s style="--i:${n}"></s>`;
@@ -606,6 +698,10 @@ export class Timeline implements View {
     const x = this.x((clock.getHours() + clock.getMinutes() / 60) / 24);
     this.now.style.transform = `translateX(${x.toFixed(1)}px)`;
     this.now.style.opacity = x < left || x > W ? "0" : "1";
+    const { due } = stage.data;
+    const end = due ? this.x(stage.away(due) + 1) : -1;
+    this.projectDue.style.transform = `translateX(${end.toFixed(1)}px)`;
+    this.projectDue.style.opacity = end < left || end > W ? "0" : "1";
     const first = this.date(Math.ceil(from));
     const month = `${MONTHS[first.getUTCMonth()]} ${first.getUTCFullYear()}`;
     write(one(this.head, "b"), month);
@@ -619,13 +715,14 @@ export class Timeline implements View {
     const lanes = new Map<string, Before>();
     for (const [id, bar] of this.bars) {
       if (bar.b + 1 >= this.from + 0.2) continue;
-      if (stage.byId.get(id)?.status === "done") continue;
+      const task = stage.byId.get(id)!;
+      if (task.status === "done") continue;
       const key = stage.at.cards[id].box;
       const was = lanes.get(key);
       lanes.set(key, {
         n: (was?.n ?? 0) + 1,
         last: Math.max(was?.last ?? -Infinity, bar.b),
-        late: was?.late || bar.b < 0,
+        late: was?.late || isLate(task, stage.data.today),
       });
     }
     for (const key of Object.keys(stage.at.boxes)) {
@@ -679,7 +776,7 @@ export class Timeline implements View {
     }
     stage.places.world.classList.toggle("thin", this.dayW < THIN);
     this.hand.drawSlots();
-    this.arrows.draw();
+    this.drawOver();
   }
 
   private zoomed(zoom: Zoom): { from: number; dayW: number } {
@@ -792,6 +889,7 @@ export class Timeline implements View {
       el.classList.toggle("on", Boolean(ids?.has(id)));
     }
     this.arrows.light(ids);
+    this.flags.light(ids);
   }
 
   /** Nothing is pointed at any more. */
@@ -821,7 +919,10 @@ export class Timeline implements View {
     }
     this.head.classList.toggle("at", on && !day);
 
-    const card = target.closest<HTMLElement>(".mc");
+    const flag = target.closest<HTMLElement>("[data-flag]")?.dataset.flag;
+    const card = flag
+      ? stage.cards.get(flag)?.el
+      : target.closest<HTMLElement>(".mc");
     const arrow = target.closest<HTMLElement>(".wire");
     const what =
       card?.dataset.id ??
@@ -866,10 +967,7 @@ export class Timeline implements View {
     const span = this.spanOf(task);
     const { labels, title, subs, subsDone, id } = task;
     const tags = labels.map((label) => stage.tagName(label)).join(", ");
-    const days = !span
-      ? "No days yet. Drag it onto the timeline."
-      : this.spanName(span) +
-        (span.a < span.b ? `, ${daysSaid(daysIn(span))}` : "");
+    const days = this.daysHtml(task, span);
     const steps = subs ? `<em>${subsDone} of ${subs} steps</em>` : "";
     const line = (other: string) => {
       const o = stage.byId.get(other)!;
@@ -887,8 +985,43 @@ export class Timeline implements View {
     const hangs = part("Waits for", before) + part("Then", then);
     return (
       `<small>${esc(tags || "To sort")}</small><b>${esc(title)}</b>` +
-      `<p>${days}${steps}</p>${hangs && `<dl>${hangs}</dl>`}`
+      `<p>${days}${steps}</p>${this.dueHtml(task, span)}${hangs && `<dl>${hangs}</dl>`}`
     );
+  }
+
+  private daysHtml(task: MapTask, span: Span | null): string {
+    if (!span) return "No days yet. Drag it onto the timeline.";
+    const kind = this.kindOf(task);
+    if (kind === "due") return "No days to work on it yet.";
+    const long = span.a < span.b ? `, ${daysSaid(daysIn(span))}` : "";
+    return kind === "running" && span.b === 0
+      ? `Since ${this.dayName(span.a).replace(/^To/, "to")}${long}`
+      : this.spanName(span) + long;
+  }
+
+  private dueHtml(task: MapTask, span: Span | null): string {
+    const { stage } = this;
+    const { today, due } = stage.data;
+    const day = this.flags.dayOf(task.id);
+    const late = daysLate(task, today);
+    let html = "";
+    if (day !== null) {
+      const over = span && span.b > day ? span.b - day : 0;
+      const left = day ? `, ${daysSaid(day)} left` : "";
+      const said = late
+        ? `, ${daysSaid(late)} late`
+        : over
+          ? `, and it runs ${daysSaid(over)} past that`
+          : left;
+      const name = this.dayName(day).replace(/^To/, "to");
+      html += `<p class="${late || over ? "bad" : ""}">Due ${name}${said}</p>`;
+    } else if (late) {
+      html += `<p class="bad">${daysSaid(late)} late</p>`;
+    }
+    if (due && span && task.status !== "done" && span.b > stage.away(due)) {
+      html += `<p class="bad">Ends after the project is due</p>`;
+    }
+    return html;
   }
 
   stood(id: string): void {
@@ -897,7 +1030,12 @@ export class Timeline implements View {
   }
 
   /** A finger shows a bar first, and opens it with a second tap. */
-  clicked({ id, touch }: Press): boolean {
+  clicked({ el, id, touch }: Press): boolean {
+    const flag = el.closest<HTMLElement>("[data-flag]");
+    if (flag) {
+      this.stage.host.open(flag.dataset.flag!);
+      return true;
+    }
     if (!touch || !id) return false;
     if (this.near === id) {
       this.near = null;
@@ -936,6 +1074,9 @@ export class Timeline implements View {
     const task = stage.byId.get(id);
     const span = task && this.savedSpan(task);
     if (!dx || !span || !stage.allowed([id]).length) return;
+    if (task.status === "done") {
+      return stage.host.say("It is finished. Its days are set in its window.");
+    }
     const to = {
       a: stretch ? span.a : span.a + dx,
       b: Math.max(stretch ? span.a : -Infinity, span.b + dx),

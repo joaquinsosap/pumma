@@ -14,7 +14,7 @@ import { CloseButton } from "@/components/ui/close-button";
 import { ArrowLeft, Check, Maximize2, Plus } from "@/components/icons";
 import { Dialog, DialogContent, DialogTitle } from "@/components/ui/dialog";
 import type { Project, Subtask, Tag, Task } from "@/lib/schemas";
-import { oid, taskDueDateInput } from "@/lib/date";
+import { oid } from "@/lib/date";
 import {
   changeTaskSubtask,
   saveTaskWords,
@@ -24,10 +24,10 @@ import {
 } from "@/lib/actions/tasks";
 import { toggleEntityTag } from "@/lib/actions/tags";
 import { TagPicker } from "@/components/tags/TagPicker";
+import { TaskDates } from "@/components/tasks/TaskDates";
 import { TaskTimer } from "@/components/tasks/TaskTimer";
 import { TicketBlock } from "@/components/tasks/TicketBlock";
 import { useSendToJira, useStatusLock } from "@/components/tasks/JiraLinkProvider";
-import { DueQuickPick } from "@/components/shell/DueQuickPick";
 import { ScrollHint } from "@/components/ui/scroll-hint";
 import { EditableTitle } from "@/components/ui/editable-title";
 import { cn } from "@/lib/utils";
@@ -92,10 +92,6 @@ function fitToWords(el: HTMLTextAreaElement) {
   const most = Math.round(window.innerHeight * 0.6);
   el.style.height = `${Math.min(el.scrollHeight + edges, most)}px`;
   frame.style.minHeight = "";
-}
-
-function dueTimeOf(due: string | null): string {
-  return due?.includes("T") ? due.slice(11, 16) : "";
 }
 
 /** One checklist row. Its title draft lives only while the input has focus, so a title changed elsewhere still shows. */
@@ -223,11 +219,6 @@ export function TaskDetailPanel({
   const [newSubtask, setNewSubtask] = useState("");
   const [status, setStatus] = useSyncedDraft(task.status, task.id);
   const [priority, setPriority] = useSyncedDraft(task.priority, task.id);
-  const [dueDate, setDueDate] = useSyncedDraft(
-    taskDueDateInput(task.due),
-    task.id,
-  );
-  const [dueTime, setDueTime] = useSyncedDraft(dueTimeOf(task.due), task.id);
   const [pending, startTransition] = useTransition();
   const sendToJira = useSendToJira();
   // Somebody else's ticket in Jira, or somebody else's project: the status is not set here.
@@ -254,12 +245,7 @@ export function TaskDetailPanel({
 
   const persist = useCallback(
     (
-      patch: {
-        priority?: Task["priority"];
-        due?: null;
-        dueDate?: string;
-        dueTime?: string | null;
-      },
+      patch: { priority?: Task["priority"] },
       onFail: () => void,
     ) => {
       startTransition(async () => {
@@ -362,28 +348,6 @@ export function TaskDetailPanel({
   const setTaskPriority = (next: Task["priority"]) => {
     setPriority(next);
     persist({ priority: next }, () => setPriority(task.priority));
-  };
-
-  const revertDue = () => {
-    setDueDate(taskDueDateInput(task.due));
-    setDueTime(dueTimeOf(task.due));
-  };
-
-  const clearDueDate = () => {
-    if (!dueDate) return;
-    setDueDate("");
-    setDueTime("");
-    persist({ due: null }, revertDue);
-  };
-
-  // A time only means anything once there's a date it belongs to, and the
-  // omnibar deliberately never sets one (see lib/parse.ts). This is the only
-  // place a task picks up a time of day, and it can always be cleared back
-  // to a plain due date.
-  const setTaskTime = (next: string) => {
-    if (!dueDate || next === dueTime) return;
-    setDueTime(next);
-    persist({ dueTime: next || null }, revertDue);
   };
 
   const doneSubtasks = subtasks.filter((s) => s.done).length;
@@ -514,51 +478,7 @@ export function TaskDetailPanel({
           )}
         </div>
 
-        <section className="mb-4">
-          <h4 className="mb-2 font-mono text-[10px] font-semibold uppercase tracking-widest text-faint2">
-            Due date
-          </h4>
-          <DueQuickPick
-            mode="due-optional"
-            value={dueDate || null}
-            onChange={(next) => {
-              if (!next) {
-                clearDueDate();
-                return;
-              }
-              if (next === dueDate) return;
-              setDueDate(next);
-              persist({ dueDate: next }, revertDue);
-            }}
-          />
-          <div className="mt-2 flex items-center gap-2">
-            <span className="font-mono text-[10px] uppercase tracking-wide text-faint2">
-              Time
-            </span>
-            <input
-              type="time"
-              value={dueTime}
-              disabled={!dueDate}
-              onChange={(e) => setTaskTime(e.target.value)}
-              aria-label="Due time"
-              className="rounded-lg border border-border bg-surface px-2 py-1 font-mono text-[11px] text-ink outline-none transition-colors focus:border-faint disabled:opacity-50"
-            />
-            {dueTime && (
-              <button
-                type="button"
-                onClick={() => setTaskTime("")}
-                className="font-mono text-[10px] text-faint hover:text-ink"
-              >
-                Clear
-              </button>
-            )}
-          </div>
-          {!dueDate && (
-            <p className="mt-1.5 font-mono text-[10px] text-faint">
-              Set a due date to add a time
-            </p>
-          )}
-        </section>
+        <TaskDates task={task} status={status} />
 
         <section className="mb-4">
           <h4 className="mb-2 font-mono text-[10px] font-semibold uppercase tracking-widest text-faint2">

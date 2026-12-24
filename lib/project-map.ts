@@ -112,10 +112,11 @@ export type Card = {
   order: number;
   status: (typeof STEPS)[number];
   priority: (typeof PRIORITIES)[number];
-  /** Its day, with the hour when it has one. */
+  /** The day it has to be ready, with the hour when it has one. */
   due: string | null;
-  /** How many days it takes, that one the last of them. */
-  days: number;
+  /** The days it is worked on. See lib/task-dates.ts. */
+  start: string | null;
+  end: string | null;
   /** The cards it comes after. */
   after: string[];
   /** The day it was finished. */
@@ -132,13 +133,17 @@ export function takenBack(card: Card, change: CardChange): CardChange {
   if (change.order !== undefined) back.order = card.order;
   if (change.priority !== undefined) back.priority = card.priority;
   if (change.due !== undefined) back.due = card.due;
-  if (change.days !== undefined) back.days = card.days;
   if (change.after !== undefined) back.after = card.after;
   if (change.labels !== undefined) back.labels = card.labels;
   if (change.status !== undefined) {
     back.status = card.status;
     // Ticked again by an undo, it was still finished on the day it was finished.
     if (card.status === "done") back.completedAt = card.completedAt;
+  }
+  // Starting a task gives it a start, so its dates go back with its status.
+  if ([change.start, change.end, change.status].some((v) => v !== undefined)) {
+    back.start = card.start;
+    back.end = card.end;
   }
   return back;
 }

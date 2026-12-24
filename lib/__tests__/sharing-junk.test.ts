@@ -65,7 +65,14 @@ async function troubleFor(who: Account): Promise<string | null> {
       access.listNotes(who.id),
     ]);
     const dates = [
-      ...taskList.flatMap((t) => [t.due, t.createdAt, t.completedAt]),
+      ...taskList.flatMap((t) => [
+        t.due,
+        t.start ?? null,
+        t.end ?? null,
+        t.createdAt,
+        t.completedAt,
+      ]),
+      ...projectList.flatMap((p) => [p.start ?? null, p.due ?? null]),
       ...noteList.flatMap((n) => [n.createdAt, n.updatedAt]),
     ];
     if (!dates.every(isDate)) return "a date no page can draw";
@@ -136,6 +143,8 @@ it("holds for every action, whoever sends the junk", async () => {
     priority: "low",
     status: "doing",
     date: DAY,
+    startDate: DAY,
+    endDate: DAY,
     tagNames: ["bugs"],
     lifeArea: "work",
   };
@@ -182,6 +191,8 @@ it("holds for every action, whoever sends the junk", async () => {
       priority: "low",
       status: "doing",
       due: DAY,
+      start: DAY,
+      end: DAY,
       addTagIds: [bugs.id],
     }),
     call("saveCardsAction", projectMap.saveCardsAction, {
@@ -193,7 +204,8 @@ it("holds for every action, whoever sends the junk", async () => {
           status: "doing",
           priority: "low",
           due: DAY,
-          days: 3,
+          start: DAY,
+          end: DAY,
           after: [added.id],
           labels: [bugs.id],
         },
@@ -215,6 +227,17 @@ it("holds for every action, whoever sends the junk", async () => {
     call("updateTaskDetail, the time", tasks.updateTaskDetail, {
       id: task.id,
       dueTime: "10:30",
+    }),
+    call("updateTaskDetail, its days", tasks.updateTaskDetail, {
+      id: task.id,
+      startDate: DAY,
+      startTime: "09:00",
+      endDate: DAY,
+      endTime: "10:00",
+    }),
+    call("updateTaskDetail, another day", tasks.updateTaskDetail, {
+      id: task.id,
+      day: DAY,
     }),
     call("saveTaskWords", tasks.saveTaskWords, {
       id: task.id,
@@ -268,6 +291,8 @@ it("holds for every action, whoever sends the junk", async () => {
         status: "done",
         completedAt: DAY,
         due: DAY,
+        start: DAY,
+        end: DAY,
         tagIds: [tagId],
       }) as never,
     ),
@@ -298,11 +323,18 @@ it("holds for every action, whoever sends the junk", async () => {
           ...words,
           lifeArea: "work",
           color: "oklch(0.6 0.1 20)",
+          start: DAY,
+          due: DAY,
         }),
         call(
           "undoChangesetAction, the project",
           changeset.undoChangesetAction,
-          undo("project", shared.id, { ...words, color: "#ff0000" }) as never,
+          undo("project", shared.id, {
+            ...words,
+            color: "#ff0000",
+            start: DAY,
+            due: DAY,
+          }) as never,
         ),
         call(
           "setProjectCategoriesAction",

@@ -684,6 +684,11 @@ export function OmniBox({
     agendaDay ??
     (defaultDueToday ? iso(new Date(), timeZone) : null);
 
+  // Days of work typed and no due date: it has none, unless one is picked.
+  const planned = Boolean(parsed.start || parsed.end);
+  const taskDue =
+    parsed.due ?? pickedDue ?? (planned ? null : defaultTaskDue);
+
   useEffect(() => {
     if (!isTask) {
       setPickedDue(null);
@@ -701,7 +706,9 @@ export function OmniBox({
           projectId: capture.projectId,
           title: parsed.title,
           tagIds: [...new Set([...selectedTagIds, ...parsed.tagIds])],
-          due: parsed.due ?? pickedDue ?? defaultTaskDue,
+          due: taskDue,
+          start: parsed.start,
+          end: parsed.end,
           priority: parsed.hasPriorityToken ? parsed.priority : pickedPriority,
         })
       : null;
@@ -769,7 +776,6 @@ export function OmniBox({
       if (!pending) submitProject(trimmed);
       return;
     }
-    const taskDue = parsed.due ?? pickedDue ?? defaultTaskDue;
     // Where the bar is now: a board showing the new task flies its card in from here.
     const typedAt = inputRef.current?.getBoundingClientRect() ?? null;
 
@@ -818,6 +824,7 @@ export function OmniBox({
       if (
         type === "task" &&
         !parsed.due &&
+        !planned &&
         !capture.presetToday &&
         !capture.noDay
       ) {
@@ -1110,17 +1117,17 @@ export function OmniBox({
                   onClick={() => setType("note")}
                 />
               </div>
-              {taskFields && !parsed.dateLabel && (
+              {taskFields && !parsed.due && (
                 <>
                   <span className="h-3.5 w-px shrink-0 bg-border" aria-hidden />
                   <DueQuickPick
                     mode="capture"
-                    value={pickedDue ?? defaultTaskDue}
+                    value={taskDue}
                     onChange={setPickedDue}
                     // With the setting off, nothing is due by default — so the picker
                     // must be able to render "no date" instead of highlighting Today.
-                    nullable={!defaultDueToday}
-                    clearable={!defaultDueToday}
+                    nullable={planned || !defaultDueToday}
+                    clearable={planned || !defaultDueToday}
                     clearLabel="No date"
                   />
                 </>

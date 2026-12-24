@@ -2,26 +2,25 @@
 // tested on its own. The plan holds ids, dates and states, never words.
 import type { DayPlan, PlannedTask } from "@/lib/schemas/daily-review";
 import type { Task } from "@/lib/schemas";
+import { dateOf, isOn } from "@/lib/task-dates";
 import { dayOfStamp } from "@/lib/timezone";
 
 export type PlanTask = Pick<
   Task,
-  "id" | "due" | "status" | "completedAt" | "updatedAt"
+  "id" | "due" | "start" | "end" | "days" | "status" | "completedAt" | "updatedAt"
 >;
 
-const dueDay = (task: { due: string | null }) => task.due?.slice(0, 10) ?? null;
-
-/** On that day's plan: due then, and still to do or finished that same day. */
+/** On that day's plan: due or worked on then, and still to do or finished that same day. */
 function isPlanned(task: PlanTask, date: string, timezone: string): boolean {
   return (
-    dueDay(task) === date &&
+    isOn(task, date) &&
     (task.status !== "done" || dayOfStamp(task.completedAt, timezone) === date)
   );
 }
 
 const planned = (task: PlanTask, from: PlannedTask["from"]): PlannedTask => ({
   taskId: task.id,
-  due: task.due ?? "",
+  due: dateOf(task) ?? "",
   status: task.status,
   from,
   now: task.status === "done" ? "done" : "open",
@@ -55,7 +54,7 @@ function became(
   date: string,
   timezone: string,
 ): "open" | "done" | "moved" {
-  const here = dueDay(task) === date;
+  const here = isOn(task, date);
   if (task.status !== "done") return here ? "open" : "moved";
   const finished = dayOfStamp(task.completedAt, timezone);
   return here || (finished !== null && finished <= date) ? "done" : "moved";
@@ -82,7 +81,7 @@ export function followPlan(
       : p.now === "done"
         ? "done"
         : "gone";
-    const movedTo = now === "moved" ? (task?.due ?? null) : null;
+    const movedTo = now === "moved" ? (task ? dateOf(task) : null) : null;
     if (now === p.now && movedTo === p.movedTo) return p;
     changed = true;
     return { ...p, now, movedTo } satisfies PlannedTask;

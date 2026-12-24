@@ -2,6 +2,7 @@
 
 import { daysGuessed, daysIn, type Span } from "@/lib/project-timeline";
 import { boxChange, type CardChange } from "@/lib/project-map";
+import { onDay } from "@/lib/task-dates";
 import { esc, make } from "./dom";
 import { clamp } from "./spring";
 import {
@@ -83,6 +84,8 @@ export class TimelineHand {
   take(press: Press): boolean {
     const { stage } = this.time;
     const { el, id, box, touch, x, y } = press;
+    const flag = el.closest<HTMLElement>("[data-flag]")?.dataset.flag;
+    if (flag) return this.holdFlag(flag, x, y);
     if (!id && box === undefined) return this.pan(press);
     if (!stage.data.canEdit) {
       if (!id) return this.pan(press);
@@ -266,8 +269,11 @@ export class TimelineHand {
   private spanUnder(drag: Bars, id: string, i: number, x: number): Span | null {
     const { time } = this;
     const { part, lane, was, by } = drag;
-    if (part === "both" && lane === NO_DAYS) return null;
     const span = was.get(id);
+    // The day it was finished is not moved by hand.
+    const done = time.stage.byId.get(id)!.status === "done";
+    if (done && span && part !== "first") return span;
+    if (part === "both" && lane === NO_DAYS) return null;
     if (!span) {
       // Several with no day yet go one after the other.
       const a = Math.round(time.dayAtX(x)) + i;
@@ -435,6 +441,55 @@ export class TimelineHand {
       // Once they are drawn where they landed.
       requestAnimationFrame(() => ids.forEach((id) => stage.land(id)));
     }
+  }
+
+  // ── The day it is due ──────────────────────────────────────────────────
+
+  /** Only the flag moves: the days it is worked on stay. */
+  private holdFlag(id: string, x: number, y: number): boolean {
+    const { time } = this;
+    const { stage, flags } = time;
+    const day = flags.dayOf(id);
+    if (day === null || !stage.allowed([id]).length) return false;
+    const { body } = document;
+    const { from } = time;
+    time.stopGliding();
+    const end = () => {
+      flags.held = null;
+      stage.drag = null;
+      body.classList.remove("map-bars");
+      time.leaveIt();
+      stage.relayout();
+      stage.catchUp();
+    };
+    const drag: Drag = {
+      ...{ kind: "flag", x, y, held: new Set<string>(), keeps: [] },
+      move: (mx, my) => {
+        const by = Math.round((mx - x) / time.dayW + time.from - from);
+        flags.held = { id, day: day + by };
+        flags.draw();
+        const { title } = stage.byId.get(id)!;
+        const name = time.dayName(day + by).replace(/^To/, "to");
+        time.sayAt(`<b>Due ${name}</b><p>${esc(short(title))}</p>`, mx, my);
+      },
+      drop: () => {
+        const to = flags.held?.day ?? day;
+        flags.held = null;
+        if (to !== day) {
+          const { due } = stage.byId.get(id)!;
+          const name = time.dayName(to).replace(/^To/, "to");
+          stage.change(
+            [{ id, due: onDay(stage.dayAt(to), due) }],
+            `Due ${name}`,
+          );
+        }
+        end();
+      },
+      cancel: end,
+    };
+    stage.drag = drag;
+    body.classList.add("map-bars");
+    return true;
   }
 
   // ── A new arrow ─────────────────────────────────────────────────────────

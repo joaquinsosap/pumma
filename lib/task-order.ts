@@ -1,12 +1,13 @@
 import type { Task } from "@/lib/schemas";
 import type { TaskPriority } from "@/lib/types";
-import { meetingSortKey } from "@/lib/calendar-tasks";
+import { dateOf, dayIn, hourIn } from "@/lib/task-dates";
 
 const PRIORITY_RANK: Record<TaskPriority, number> = { high: 0, med: 1, low: 2 };
 
-/** The due day as a sortable string; undated sorts after every real date. */
-function dayKey(due: string | null): string {
-  return due ? due.slice(0, 10) : "\uffff";
+/** Its date as strings that sort: no date after every real one, no hour after every hour. */
+function dateKeys(task: Task): [day: string, hour: string] {
+  const date = dateOf(task);
+  return [dayIn(date) ?? "\uffff", hourIn(date) ?? "\uffff"];
 }
 
 /**
@@ -30,12 +31,10 @@ export function sortTasksByPriority(tasks: Task[]): Task[] {
         PRIORITY_RANK[a.task.priority] - PRIORITY_RANK[b.task.priority];
       if (rankDelta) return rankDelta;
 
-      const dayA = dayKey(a.task.due);
-      const dayB = dayKey(b.task.due);
+      const [dayA, hourA] = dateKeys(a.task);
+      const [dayB, hourB] = dateKeys(b.task);
       if (dayA !== dayB) return dayA < dayB ? -1 : 1;
-
-      const timeDelta = meetingSortKey(a.task.due) - meetingSortKey(b.task.due);
-      if (timeDelta) return timeDelta;
+      if (hourA !== hourB) return hourA < hourB ? -1 : 1;
 
       return a.index - b.index;
     })

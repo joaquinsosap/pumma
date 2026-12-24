@@ -4,12 +4,16 @@
 //
 // Pure functions over plain rows. No db, no AI, unit-testable.
 import { streakOf, bestStreak } from "@/lib/date";
+import { isLate, isOn } from "@/lib/task-dates";
 import { addDaysToIsoDate } from "@/lib/timezone";
 
 type TaskRow = {
   status: "todo" | "doing" | "done";
   priority: "low" | "med" | "high";
   due: string | null;
+  start?: string | null;
+  end?: string | null;
+  days?: number;
   lifeArea: string;
   projectId: string | null;
   tagIds: string[];
@@ -79,8 +83,8 @@ export function buildAggregates(input: {
     if (t.status !== "done") {
       byPriority[t.priority]++;
       byLife[t.lifeArea] = (byLife[t.lifeArea] ?? 0) + 1;
-      if (t.due && t.due < today) overdue++;
-      if (t.due === today) dueToday++;
+      if (isLate(t, today)) overdue++;
+      if (isOn(t, today)) dueToday++;
       if (t.projectId) {
         const key = projectTitle.get(t.projectId) ?? "unknown";
         openByProject[key] = (openByProject[key] ?? 0) + 1;

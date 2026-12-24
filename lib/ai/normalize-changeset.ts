@@ -16,14 +16,23 @@ const FIELD_KEYS = [
   "description",
   "lifeArea",
   "priority",
+  "status",
   "frequency",
   "date",
+  "startDate",
+  "endDate",
   "projectId",
   "goalId",
   "goalIds",
   "tagNames",
   "archived",
 ] as const;
+
+/** A date the model wrote as "2026-08-02T00:01" is the day we store as "2026-08-02", not an edit. A real hour is one. */
+const written = (value: unknown): unknown =>
+  typeof value === "string" && /^\d{4}-\d{2}-\d{2}(T|$)/.test(value)
+    ? value.slice(0, 16).replace(/T00:0\d$/, "")
+    : value;
 
 function same(a: unknown, b: unknown): boolean {
   if (Array.isArray(a) && Array.isArray(b)) {
@@ -32,12 +41,7 @@ function same(a: unknown, b: unknown): boolean {
     const y = [...b].sort();
     return x.every((v, i) => v === y[i]);
   }
-  // A date the model wrote as "2026-08-02T00:01" and we store as "2026-08-02"
-  // is the same day, not an edit.
-  if (typeof a === "string" && typeof b === "string") {
-    return a === b || a.slice(0, 10) === b.slice(0, 10);
-  }
-  return a === b;
+  return written(a) === written(b);
 }
 
 /**

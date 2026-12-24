@@ -21,7 +21,7 @@ const entity = z.enum(["goal", "project", "habit", "task", "note", "meeting"]);
  * "unchanged" on an update.
  *
  * Per entity: `title` is a habit's name; `description` is a note's body;
- * `date` is a task's due or a goal's targetDate; `projectId`/`goalId` file
+ * `date` is a task's or project's due or a goal's targetDate; `startDate` and `endDate` are the days of work; `projectId`/`goalId` file
  * things where they belong — named exactly as the snapshot names them.
  */
 export const opFieldsSchema = z.object({
@@ -54,7 +54,19 @@ export const opFieldsSchema = z.object({
     .string()
     .nullish()
     .describe(
-      "YYYY-MM-DD. A task's due date, a goal's target date, or a meeting's date (the START date when it repeats).",
+      "YYYY-MM-DD. The day a task or a project is due (its deadline), a goal's target date, or a meeting's date (the START date when it repeats).",
+    ),
+  startDate: z
+    .string()
+    .nullish()
+    .describe(
+      "YYYY-MM-DD, or YYYY-MM-DDTHH:MM for a task with an hour. The day work on a task or a project starts. Separate from when it is due.",
+    ),
+  endDate: z
+    .string()
+    .nullish()
+    .describe(
+      "YYYY-MM-DD, or YYYY-MM-DDTHH:MM with an hour. For a task: the last day it is worked on. Not its deadline, which is `date`.",
     ),
   // These carry the same names the snapshot uses for the same links. The model
   // reads tasks with a projectId and projects with a goalId, and reaches for

@@ -43,6 +43,14 @@ describe("the plan a day begins with", () => {
     ]);
   });
 
+  it("holds what was being worked on that day", () => {
+    const plan = start([
+      task("running", { due: null, start: "2026-12-20", end: "2026-12-22" }),
+      task("ahead", { due: null, start: "2026-12-22", end: "2026-12-23" }),
+    ]);
+    expect(plan.tasks.map((t) => t.taskId)).toEqual(["running"]);
+  });
+
   it("leaves out what was already finished before the day", () => {
     const plan = start([
       task("early", { status: "done", completedAt: "2026-12-19" }),

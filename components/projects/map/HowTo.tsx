@@ -40,9 +40,17 @@ const HOW: Record<ViewName, [what: string, how: string][]> = {
     ],
     [
       "Drag a task",
-      "To other days, or to another tag. What comes after it moves along. At the bottom it has no days.",
+      "To other days, or to another tag. What comes after it moves along. At the bottom it has no days at all.",
     ],
     ["Drag its ends", "It starts or ends on another day."],
+    [
+      "Drag its flag",
+      "The day it is due. The bar stays, and moving the bar leaves the flag. Red stripes are the days past it.",
+    ],
+    [
+      "A dashed bar",
+      "It has a due date and no days to work on it yet. Drag it to give it some.",
+    ],
     [
       "Drag its round dot",
       "Onto another task: that one comes after it. Click an arrow to cut it.",

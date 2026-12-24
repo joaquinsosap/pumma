@@ -67,8 +67,17 @@ import {
   projectAfterRetag,
   projectIdFromTags,
 } from "@/lib/project-tags";
-import { entityId, isoDate, noteBody, refusal, shortText, title as titleField } from "@/lib/validation";
-import { mergeTaskDueDate, mergeTaskDueTime } from "@/lib/date";
+import { entityId, isoDate, isoDateTime, noteBody, refusal, shortText, title as titleField } from "@/lib/validation";
+import {
+  dayIn,
+  hourIn,
+  movedTo as movedToDay,
+  onDay,
+  planOf,
+  setDate,
+  statusChange,
+  type DatesPatch,
+} from "@/lib/task-dates";
 import { TICKET_URL_MAX, cleanTicketUrl } from "@/lib/ticket-link";
 import { ticketUrlFromInput } from "@/lib/jira/connection-server";
 import { statusLockOf } from "@/lib/jira/status-lock-server";
@@ -196,7 +205,10 @@ export async function createFromOmni(
     const due =
       p.due ??
       (dueOverride === undefined
-        ? defaultDue(null, settings?.defaultDueToday ?? true, td)
+        ? // Days of work were typed and no due date: it has none.
+          p.start || p.end
+          ? null
+          : defaultDue(null, settings?.defaultDueToday ?? true, td)
         : dueOverride);
     const named = autoTaskTitle(title, p.description);
 
@@ -248,6 +260,8 @@ export async function createFromOmni(
           : (priorityOverride ?? p.priority),
         status: "todo",
         due,
+        start: p.start,
+        end: p.end,
         projectId: target?.id ?? null,
         goalId: null,
         lifeArea: deriveLifeAreaFromTags(bucketTags, tags),
@@ -371,7 +385,7 @@ export async function createFromOmni(
     metricLabel: "",
     progress: 0,
     // A goal has a day, never an hour: "by friday 5pm" is due Friday.
-    targetDate: p.due?.slice(0, 10) ?? null,
+    targetDate: (p.due ?? p.end ?? p.start)?.slice(0, 10) ?? null,
     trackTagIds: [],
     tagIds: goalTagIds,
     lifeArea: goalLife,
@@ -451,7 +465,11 @@ export async function addTask(
     // the setting off changed nothing.
     due:
       parsed.data.due ??
-      defaultDue(p.due, settings?.defaultDueToday ?? true, td),
+      (p.start || p.end
+        ? p.due
+        : defaultDue(p.due, settings?.defaultDueToday ?? true, td)),
+    start: p.start,
+    end: p.end,
     projectId: project?.id ?? null,
     goalId: null,
     lifeArea: deriveLifeAreaFromTags(finalTagIds, tags),
@@ -493,10 +511,11 @@ export async function toggleTask(
   // A click on an old screen says which way it wanted the task. Already there: keep the date, and send the real state.
   if (done !== isDone) {
     const { today: td } = await userToday();
-    const saved = await updateTask(userId, id, {
-      status: done ? "done" : "todo",
-      completedAt: done ? td : null,
-    });
+    const saved = await updateTask(
+      userId,
+      id,
+      statusChange(task, done ? "done" : "todo", td),
+    );
     if (!saved) return { ok: false, error: GONE };
     if (task.projectId) await syncGoalsForProject(userId, task.projectId);
   }
@@ -553,10 +572,7 @@ export async function moveTaskStatus(
   // A click on an old screen: already there keeps the date, and still repairs the goal above it.
   if (task.status !== status) {
     const { today: td } = await userToday();
-    const saved = await updateTask(userId, id, {
-      status,
-      completedAt: status === "done" ? td : null,
-    });
+    const saved = await updateTask(userId, id, statusChange(task, status, td));
     if (!saved) return { ok: false, error: GONE };
   }
   if (task.projectId) await syncGoalsForProject(userId, task.projectId);
@@ -610,10 +626,7 @@ export async function moveTaskOnBoard(input: {
 
   if (task.status !== status) {
     const { today: td } = await userToday();
-    const saved = await updateTask(userId, id, {
-      status,
-      completedAt: status === "done" ? td : null,
-    });
+    const saved = await updateTask(userId, id, statusChange(task, status, td));
     if (!saved) return { ok: false, error: GONE };
   }
 
@@ -708,14 +721,20 @@ export async function undoDeleteTask(snapshot: string): Promise<ActionResult> {
 // tags the same way dragging one task does, or the two ways of doing the same
 // thing would disagree.
 
+const DATES = ["due", "start", "end"] as const;
+
 const bulkUpdateSchema = z.object({
   ids: z.array(entityId).min(1).max(200),
   priority: z.enum(["low", "med", "high"]).optional(),
   status: z.enum(["todo", "doing", "done"]).optional(),
   /** null moves them out of every project. */
   projectId: entityId.nullable().optional(),
-  /** null clears the due date. */
-  due: z.string().max(40).nullable().optional(),
+  /** null clears it. A day alone keeps the hour each task has. */
+  due: isoDateTime.nullable().optional(),
+  start: isoDateTime.nullable().optional(),
+  end: isoDateTime.nullable().optional(),
+  /** Puts them on this day, plan and all. See movedTo in lib/task-dates.ts. */
+  day: isoDate.optional(),
   addTagIds: z.array(entityId).max(50).optional(),
   removeTagIds: z.array(entityId).max(50).optional(),
 });
@@ -736,13 +755,15 @@ export async function bulkUpdateTasks(input: BulkTaskPatch): Promise<
   const parsed = bulkUpdateSchema.safeParse(input);
   if (!parsed.success) return { ok: false, error: "Invalid input" };
 
-  const { ids, priority, status, projectId, due, addTagIds, removeTagIds } =
+  const { ids, priority, status, projectId, day, addTagIds, removeTagIds } =
     parsed.data;
+  const dates = DATES.filter((which) => parsed.data[which] !== undefined);
   const touchesSomething =
     priority !== undefined ||
     status !== undefined ||
     projectId !== undefined ||
-    due !== undefined ||
+    day !== undefined ||
+    dates.length > 0 ||
     addTagIds?.length ||
     removeTagIds?.length;
   if (!touchesSomething) return { ok: false, error: "Nothing to update" };
@@ -805,13 +826,21 @@ export async function bulkUpdateTasks(input: BulkTaskPatch): Promise<
 
     const patch: Parameters<typeof updateTask>[2] = {};
     if (priority !== undefined) patch.priority = priority;
-    if (due !== undefined) patch.due = due === "" ? null : due;
+    if (day) Object.assign(patch, movedToDay(task, day));
+    for (const which of dates) {
+      const now = { ...task, ...patch };
+      const had = which === "due" ? now.due : planOf(now)[which];
+      const date = parsed.data[which]!;
+      Object.assign(
+        patch,
+        setDate(now, which, date?.length === 10 ? onDay(date, had) : date),
+      );
+    }
     const locked =
       status !== undefined && status !== task.status && (await statusLockOf(userId, task));
     if (locked) leftToJira += 1;
     else if (status !== undefined && status !== task.status) {
-      patch.status = status;
-      patch.completedAt = status === "done" ? td : null;
+      Object.assign(patch, statusChange({ ...task, ...patch }, status, td));
     }
 
     const retagging = add.length > 0 || remove.size > 0;
@@ -1083,20 +1112,26 @@ export async function setTaskProject(
   };
 }
 
+const hour = z.string().regex(/^([01]\d|2[0-3]):[0-5]\d$/);
+
 const updateTaskDetailSchema = z.object({
   id: entityId,
   title: titleField.optional(),
   description: noteBody.optional(),
   tagIds: z.array(z.string()).max(50).optional(),
   priority: z.enum(["low", "med", "high"]).optional(),
-  due: z.string().max(40).nullable().optional(),
+  due: isoDateTime.nullable().optional(),
   // Only the part clicked, laid on what is stored now, so an old panel can't write back an old date or time.
   dueDate: isoDate.optional(),
-  dueTime: z
-    .string()
-    .regex(/^\d{2}:\d{2}$/)
-    .nullable()
-    .optional(),
+  dueTime: hour.nullable().optional(),
+  startDate: isoDate.nullable().optional(),
+  startTime: hour.nullable().optional(),
+  endDate: isoDate.nullable().optional(),
+  endTime: hour.nullable().optional(),
+  /** The day it was finished, of a task that is. */
+  finishedDate: isoDate.optional(),
+  /** Puts it on this day, plan and all. See movedTo in lib/task-dates.ts. */
+  day: isoDate.optional(),
   // A pasted link to the task's ticket; null or blank takes it off.
   ticketUrl: z.string().max(TICKET_URL_MAX).nullable().optional(),
 });
@@ -1107,12 +1142,20 @@ export async function updateTaskDetail(
   const parsed = updateTaskDetailSchema.safeParse(input);
   if (!parsed.success) return { ok: false, error: refusal(parsed.error) };
 
-  const { id, dueDate, dueTime, ...patch } = parsed.data;
-  if (
-    !Object.keys(patch).length &&
-    dueDate === undefined &&
-    dueTime === undefined
-  )
+  const {
+    id,
+    day,
+    due,
+    dueDate,
+    dueTime,
+    startDate,
+    startTime,
+    endDate,
+    endTime,
+    finishedDate,
+    ...patch
+  } = parsed.data;
+  if (Object.keys(parsed.data).length < 2)
     return { ok: false, error: "Nothing to update" };
 
   const userId = await requireUserId();
@@ -1136,17 +1179,35 @@ export async function updateTaskDetail(
     };
   }
 
-  let duePatch: { due: string | null } | undefined;
-  if (dueDate !== undefined || dueTime !== undefined) {
-    let due =
-      dueDate !== undefined
-        ? mergeTaskDueDate(dueDate, existing.due)
-        : existing.due;
-    if (dueTime !== undefined) {
-      if (!due) return { ok: false, error: "Set a due date first" };
-      due = mergeTaskDueTime(due, dueTime);
+  // One date at a time, each laid on what the ones before it left.
+  let datePatch: DatesPatch = day ? movedToDay(existing, day) : {};
+  for (const [which, date, time] of [
+    ["due", due === null ? null : dueDate, dueTime],
+    ["start", startDate, startTime],
+    ["end", endDate, endTime],
+  ] as const) {
+    if (date === undefined && time === undefined) continue;
+    const now = { ...existing, ...datePatch };
+    const had = which === "due" ? now.due : planOf(now)[which];
+    const on = date === undefined ? dayIn(had) : date;
+    if (!on && time) {
+      const error = which === "due" ? "Set a due date first" : "Pick a day first";
+      return { ok: false, error };
     }
-    duePatch = { due };
+    const at = time === undefined ? hourIn(had) : time;
+    const next = on && (at ? `${on}T${at}` : on);
+    datePatch = { ...datePatch, ...setDate(now, which, next) };
+  }
+  if (due) datePatch = { ...datePatch, ...setDate(existing, "due", due) };
+
+  if (finishedDate) {
+    const { today } = await userToday();
+    if (existing.status !== "done") {
+      return { ok: false, error: "It is not finished yet" };
+    }
+    if (finishedDate > today) {
+      return { ok: false, error: "That day is still to come" };
+    }
   }
 
   // Drop tag ids that no longer exist (deleted since the client last rendered).
@@ -1162,10 +1223,8 @@ export async function updateTaskDetail(
 
   const normalized = {
     ...patch,
-    ...(patch.due !== undefined
-      ? { due: patch.due === "" ? null : patch.due }
-      : {}),
-    ...(duePatch ?? {}),
+    ...datePatch,
+    ...(finishedDate ? { completedAt: finishedDate } : {}),
     ...(tagPatch ?? {}),
     // Another ticket, or none: whose it is is not known until it is read.
     ...(patch.ticketUrl !== undefined && patch.ticketUrl !== existing.ticketUrl

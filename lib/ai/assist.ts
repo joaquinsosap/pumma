@@ -9,6 +9,7 @@ import type { Changeset, OpFields } from "@/lib/ai/changeset-schema";
 import type { ResolvedScope, Scope } from "@/lib/ai/scope-schema";
 import { resolveScope } from "@/lib/scope-resolver";
 import { getSettings } from "@/lib/db/settings";
+import { planOf } from "@/lib/task-dates";
 import { isoDateInTz, normalizeTimezone } from "@/lib/timezone";
 import { schemaForMode, type AssistantMode } from "@/lib/ai/assistant-schema";
 import { generateStructured } from "@/lib/ai/generate";
@@ -213,6 +214,8 @@ async function currentFields(
       description: p.description,
       lifeArea: p.lifeArea === "work" ? "work" : "personal",
       goalId: p.goalId ?? undefined,
+      date: p.due ?? undefined,
+      startDate: p.start ?? undefined,
     });
   }
   for (const h of habits) {
@@ -229,7 +232,10 @@ async function currentFields(
       title: t.title,
       description: t.description,
       priority: t.priority,
+      status: t.status,
       date: t.due ?? undefined,
+      startDate: planOf(t).start ?? undefined,
+      endDate: planOf(t).end ?? undefined,
       lifeArea: t.lifeArea === "work" ? "work" : "personal",
       projectId: t.projectId ?? undefined,
       tagNames: names(t.tagIds),

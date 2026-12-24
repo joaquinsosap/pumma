@@ -158,7 +158,7 @@ export function planSaid(plan: ReviewView["plan"]): string | null {
   const line = `${set}: ${parts.join(", ")}.`;
   return plan.whole
     ? line
-    : `${line} Pieced together from due dates, so something may be missing.`;
+    : `${line} Pieced together from the dates on your tasks, so something may be missing.`;
 }
 
 const inPart = { partial: "in part", none: "missing", full: "" };

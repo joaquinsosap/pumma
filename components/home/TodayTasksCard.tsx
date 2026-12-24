@@ -12,6 +12,7 @@ import { WidgetHeader } from "@/components/home/WidgetLink";
 import { CaptureButton } from "@/components/shell/CaptureButton";
 import { addDaysToIsoDate } from "@/lib/timezone";
 import { addDays, iso } from "@/lib/date";
+import { dateOf, isOn } from "@/lib/task-dates";
 import { type LifeView } from "@/lib/life-area";
 import { taskDetailHref, tasksListHref } from "@/lib/task-links";
 import { sortTasksByPriority } from "@/lib/task-order";
@@ -31,7 +32,7 @@ type View = "today" | "pending" | "yesterday";
 /**
  * The Home tasks card, in three views picked from its title.
  *
- * Today: what is due, with a day pager (‹ › + Today) to peek at other days,
+ * Today: what is due or worked on, with a day pager (‹ › + Today) to peek at other days,
  * and last week's unfinished carryover on the real today. Pending: what you
  * are on, then what you jotted down with no date (see lib/home-lists). It is
  * where Home opens when nothing is due, since an empty Today told you nothing.
@@ -73,7 +74,7 @@ export function TodayTasksCard({
   // Highest priority first: this is the "what should I do next" glance, so
   // the answer belongs at the top rather than wherever capture order put it.
   const dayTasks = sortTasksByPriority(
-    allTasks.filter((t) => (t.due ?? "").slice(0, 10) === day),
+    allTasks.filter((t) => isOn(t, day)),
   );
   const done = dayTasks.filter((t) => t.status === "done").length;
   const pct = dayTasks.length ? Math.round((done / dayTasks.length) * 100) : 0;
@@ -83,14 +84,14 @@ export function TodayTasksCard({
     timeZone,
   );
   const recentCarryover = sortTasksByPriority(
-    carryover.filter((t) => (t.due ?? "").slice(0, 10) >= carryoverCutoff),
+    carryover.filter((t) => (dateOf(t) ?? "") >= carryoverCutoff),
   );
 
   const pending = pendingTasks(allTasks, projects, allProjectIds);
   const summary = dayTaskSummary(allTasks, yesterday);
 
   const todayHasAnything =
-    allTasks.some((t) => (t.due ?? "").slice(0, 10) === td) ||
+    allTasks.some((t) => isOn(t, td)) ||
     recentCarryover.length > 0;
   const [view, setView] = useState<View>(
     todayHasAnything ? "today" : "pending",
@@ -255,7 +256,7 @@ export function TodayTasksCard({
             />
           ) : (
             <Empty>
-              {onToday ? "Nothing due today" : "Nothing was due this day"}
+              {onToday ? "Nothing for today" : "Nothing on this day"}
             </Empty>
           ))}
         {view === "pending" &&

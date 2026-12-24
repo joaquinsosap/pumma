@@ -11,6 +11,7 @@ import {
 import { useSearchParams } from "next/navigation";
 import { parseAsStringLiteral, useQueryState } from "nuqs";
 import { toast } from "sonner";
+import { ProjectDatesButton } from "@/components/projects/ProjectDates";
 import { CaptureButton } from "@/components/shell/CaptureButton";
 import { SpaceLink } from "@/components/shell/NavigationPending";
 import { removalKey, useRemoval } from "@/components/shell/RemovalProvider";
@@ -23,6 +24,7 @@ import { onNewTask } from "@/lib/new-task-arrival";
 import { boxTagIds, DIVIDES, labelsOf, type Divide } from "@/lib/project-map";
 import type { Project, Tag, Task } from "@/lib/schemas";
 import { isViewOnly, taskRefusal } from "@/lib/sharing/rules";
+import { dateOf, dayIn, planOf } from "@/lib/task-dates";
 import { paint } from "@/lib/themes";
 import { useIsDesktop } from "@/lib/use-media-query";
 import { EditCategory, NameCategory, NameTag, PickDay } from "./Beside";
@@ -147,7 +149,7 @@ export function ProjectMap({
       status: t.status,
       priority: t.priority,
       due: t.due ?? null,
-      days: t.days ?? 1,
+      ...planOf(t),
       after: t.after ?? [],
       completedAt: t.completedAt ?? null,
       labels: labelsOf(t.tagIds, boxes),
@@ -165,6 +167,7 @@ export function ProjectMap({
       layout: project.layout ?? { order: [], folded: [] },
       categories: project.categories ?? [],
       today,
+      due: project.due ?? null,
       canEdit: !isViewOnly(project),
       canTag: !project.sharing || project.sharing.role === "owner",
     };
@@ -284,6 +287,8 @@ export function ProjectMap({
           title: mine.title,
           labels: mine.tagIds.filter((id) => boxes.some((t) => t.id === id)),
           due: mine.due,
+          start: mine.start ?? null,
+          end: mine.end ?? null,
           priority: mine.priority,
         },
       );
@@ -357,6 +362,7 @@ export function ProjectMap({
             {done}/{all}
           </span>
         </div>
+        <ProjectDatesButton project={project} tasks={tasks} />
         <div className="map-tools">
           <Segments
             label="View"
@@ -515,8 +521,8 @@ export function ProjectMap({
           rect={asksDay.rect}
           value={
             shown.tasks
-              .find((t) => t.id === asksDay.ids[0])
-              ?.due?.slice(0, 10) ?? null
+              .filter((t) => t.id === asksDay.ids[0])
+              .map((t) => dayIn(dateOf(t)))[0] ?? null
           }
           today={today}
           onPick={(day) => engine.current?.setDay(asksDay.ids, day)}

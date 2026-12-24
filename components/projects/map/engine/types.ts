@@ -27,6 +27,8 @@ export type MapData = {
   categories: ProjectCategory[];
   /** The day it is for this person, from the server. */
   today: string;
+  /** The day the whole project has to be ready. */
+  due: string | null;
   /** May move cards, and may make, join and sort tags. */
   canEdit: boolean;
   canTag: boolean;
@@ -67,6 +69,8 @@ export type Draft = {
   title: string;
   labels: string[];
   due: string | null;
+  start: string | null;
+  end: string | null;
   priority: Card["priority"];
 };
 

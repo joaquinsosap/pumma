@@ -5,6 +5,7 @@ import { useRouter } from "next/navigation";
 import type { LifeDay, LifeMood, Task } from "@/lib/schemas";
 import { saveLifeDay } from "@/lib/actions/life-calendar";
 import { formatDay } from "@/lib/date";
+import { isOn } from "@/lib/task-dates";
 import { LIFE_MOODS } from "@/lib/life-calendar";
 import {
   Dialog,
@@ -62,7 +63,7 @@ export function LifeDayDialog({
   if (!date) return null;
 
   const label = formatDay(date);
-  const dayTasks = tasks.filter((t) => (t.due ?? "").slice(0, 10) === date);
+  const dayTasks = tasks.filter((t) => isOn(t, date));
 
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>

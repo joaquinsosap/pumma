@@ -24,6 +24,7 @@ import {
   topStreak,
 } from "@/lib/metrics";
 import { iso } from "@/lib/date";
+import { isLate, isOn } from "@/lib/task-dates";
 import { habitStreak, normalizeHabitFrequency } from "@/lib/habit-visibility";
 import { resolveTimezoneFromSettings } from "@/lib/timezone-server";
 import { withLiveProgress } from "@/lib/goal-sync";
@@ -252,9 +253,9 @@ const loadAppDataForView = cache(async (lifeView: LifeView) => {
     core.allTasks.filter(
       (t) =>
         isOnMyPlate(t) &&
-        t.status !== "done" &&
-        (t.due ?? "") !== "" &&
-        (t.due ?? "").slice(0, 10) < td,
+        isLate(t, td) &&
+        // Worked on today: it is on today's list already.
+        !isOn(t, td),
     ),
     lifeView,
   );
@@ -263,7 +264,7 @@ const loadAppDataForView = cache(async (lifeView: LifeView) => {
     ...shell,
     habitEntries,
     today: td,
-    todayTasks: tasks.filter((t) => (t.due ?? "").slice(0, 10) === td),
+    todayTasks: tasks.filter((t) => isOn(t, td)),
     carryover,
     stats: {
       dayPct: dayDonePercent(tasks, habits, habitEntries, td),

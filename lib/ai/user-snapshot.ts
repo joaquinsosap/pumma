@@ -13,6 +13,8 @@ import { listTags } from "@/lib/db/tags";
 import { listAgenda } from "@/lib/db/agenda";
 import { getUser } from "@/lib/db/users";
 import { getSettings } from "@/lib/db/settings";
+import type { Task } from "@/lib/schemas";
+import { hasPlan, planOf } from "@/lib/task-dates";
 import { iso, addDays } from "@/lib/date";
 import { buildAggregates } from "@/lib/ai/aggregates";
 import { pickTimezone, readTimezoneCookie } from "@/lib/timezone-server";
@@ -59,9 +61,11 @@ export type SnapshotData = {
   tasks: {
     id: string;
     title: string;
-    status: string;
+    status: Task["status"];
     priority: string;
     due: string | null;
+    start?: string | null;
+    end?: string | null;
     lifeArea: import("@/lib/types").EntityLifeArea;
     projectId: string | null;
     goalId: string | null;
@@ -188,6 +192,8 @@ export async function buildUserSnapshot(
         title: p.title,
         lifeArea: p.lifeArea,
         goalId: p.goalId,
+        start: p.start ?? null,
+        due: p.due ?? null,
         progress: p.progress,
         label: p.label,
       })),
@@ -209,6 +215,7 @@ export async function buildUserSnapshot(
         status: t.status,
         priority: t.priority,
         due: t.due,
+        ...(hasPlan(t) && planOf(t)),
         lifeArea: t.lifeArea,
         projectId: t.projectId,
         goalId: t.goalId,

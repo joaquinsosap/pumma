@@ -1,3 +1,4 @@
+import { isLate, isOn, touches } from "@/lib/task-dates";
 import type { Filter, UpdateFilter } from "mongodb";
 import { getDb } from "@/lib/mongodb";
 import { changesTo } from "@/lib/db/checked";
@@ -61,10 +62,10 @@ export async function listTasks(userId: string): Promise<Task[]> {
 }
 
 /**
- * The open tasks due in a span of days, for the reminder planner, without the
+ * The open tasks worked on or due in a span of days, for the reminder planner, without the
  * long text. The planner runs every minute for every open tab, and reading
  * whole tasks for it was most of what PUMMA downloaded. Ends inclusive;
- * `due` is "YYYY-MM-DD" with or without a time, and is not encrypted.
+ * The dates are "YYYY-MM-DD" with or without a time, and are not encrypted.
  */
 export async function listTasksForPlanning(
   userId: string,
@@ -73,17 +74,27 @@ export async function listTasksForPlanning(
   /** Only this project's. */
   projectId?: string,
 ): Promise<Task[]> {
+  const within = { $gte: from, $lte: `${to}\uffff` };
   const docs = await (await col())
     .find({
       userId,
       ...(projectId ? { projectId } : {}),
       status: { $ne: "done" },
-      due: { $gte: from, $lte: `${to}\uffff` },
+      $or: [
+        { due: within },
+        { start: within },
+        { end: within },
+        { start: { $lt: from }, end: { $gte: from } },
+        // Stretched before there were two dates: its days end on `due`.
+        { days: { $gt: 1 }, due: { $gte: from } },
+      ],
     })
     .project<TaskDoc>({ description: 0, subtasks: 0 })
     .toArray();
   const plain = await decryptAllFor("tasks", userId, docs);
-  return plain.map((t) => toDto(taskSchema.parse(t)));
+  return plain
+    .map((t) => toDto(taskSchema.parse(t)))
+    .filter((t) => touches(t, from, to));
 }
 
 export async function getTask(
@@ -101,7 +112,7 @@ export async function getTasksByDue(
   date: string,
 ): Promise<Task[]> {
   const tasks = await listTasks(userId);
-  return tasks.filter((t) => (t.due ?? "").slice(0, 10) === date);
+  return tasks.filter((t) => isOn(t, date));
 }
 
 export async function getCarryoverTasks(
@@ -109,12 +120,7 @@ export async function getCarryoverTasks(
   today: string,
 ): Promise<Task[]> {
   const tasks = await listTasks(userId);
-  return tasks.filter(
-    (t) =>
-      t.status !== "done" &&
-      (t.due ?? "").slice(0, 10) < today &&
-      (t.due ?? "") !== "",
-  );
+  return tasks.filter((t) => isLate(t, today));
 }
 
 export async function getTasksByProject(

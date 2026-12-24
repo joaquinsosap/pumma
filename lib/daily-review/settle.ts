@@ -3,6 +3,7 @@
 // doing it again: what is not there is offered to the person to apply again.
 import type { Task } from "@/lib/schemas";
 import type { ReviewRow } from "@/lib/schemas/daily-review";
+import { landed } from "@/lib/daily-review/answer";
 
 /** A save still running after this long is not running any more. */
 export const SAVE_MS = 60_000;
@@ -24,7 +25,7 @@ function outcome(
     return task.status === "done" ? { taskId: task.id, result: "done" } : null;
   }
   if (row.to) {
-    return task.due === row.dueAfter
+    return row.dueAfter && landed(task, row.dueAfter)
       ? { taskId: task.id, result: "moved" }
       : null;
   }

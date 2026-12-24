@@ -1,11 +1,11 @@
 import "server-only";
 
 import { changeReview } from "@/lib/db/daily-reviews";
-import { movedOn, withoutAnswer, writes } from "@/lib/daily-review/answer";
+import { landing, movedOn, withoutAnswer, writes } from "@/lib/daily-review/answer";
 import { fileNewTask } from "@/lib/daily-review/filing";
 import { startPlan } from "@/lib/daily-review/plan";
 import { settled } from "@/lib/daily-review/settle";
-import { mergeTaskDueDate, oid } from "@/lib/date";
+import { oid } from "@/lib/date";
 import { syncGoalsForProjects } from "@/lib/goal-sync-server";
 import { statusLockOf } from "@/lib/jira/status-lock-server";
 import type { Task, TaskDoc } from "@/lib/schemas";
@@ -26,6 +26,7 @@ import {
   isOnMyPlate,
   taskRefusal,
 } from "@/lib/sharing/rules";
+import { dateOf, movedTo } from "@/lib/task-dates";
 import type { LifeView } from "@/lib/types";
 
 // Applying a review: the answers become changes to tasks, once each.
@@ -115,7 +116,7 @@ export async function applyRows(
         opId: row.opId ?? oid(),
         triedAt: now,
         // Where it is going, so a save that never answered can be recognised.
-        dueAfter: to && mergeTaskDueDate(to, row.seen?.due ?? null),
+        dueAfter: to && landing(byId.get(row.taskId ?? ""), to),
       };
       claimed.push(claim);
       return claim;
@@ -278,8 +279,8 @@ async function changeTask(ask: Ask, row: ReviewRow): Promise<Came> {
   const over: Came = {
     result: "already",
     taskId,
-    dueBefore: first.due,
-    dueAfter: first.due,
+    dueBefore: dateOf(first),
+    dueAfter: dateOf(first),
     projectId: null,
   };
   if (first.status === "done") return over;
@@ -306,11 +307,10 @@ async function changeTask(ask: Ask, row: ReviewRow): Promise<Came> {
     if (task.status === "done") return over;
     const halt = await stop(task);
     if (halt) return halt;
-    const due = to ? mergeTaskDueDate(to, task.due) : task.due;
     // The day under review gets the credit. The date it had stays on it.
     const patch: Partial<TaskDoc> = done
       ? { status: "done", completedAt: date }
-      : { due };
+      : movedTo(task, to!);
     const saved = await updateTask(userId, taskId, patch, {
       updatedAt: task.updatedAt ?? null,
     });
@@ -318,8 +318,8 @@ async function changeTask(ask: Ask, row: ReviewRow): Promise<Came> {
       return {
         result: done ? "done" : "moved",
         taskId,
-        dueBefore: task.due,
-        dueAfter: saved.due,
+        dueBefore: dateOf(task),
+        dueAfter: done ? dateOf(saved) : landing(task, to!),
         projectId: saved.projectId,
       };
     }

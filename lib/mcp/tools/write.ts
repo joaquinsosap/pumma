@@ -39,6 +39,7 @@ import {
   listTags,
   listTasks,
   rewriteSubtasks,
+  updateTask as updateSharedTask,
   updateTasks,
 } from "@/lib/sharing/access";
 import { noteReadIn } from "@/lib/sharing/draft-check";
@@ -59,6 +60,12 @@ import { TICKET_URL_MAX, ticketFromUrl } from "@/lib/ticket-link";
 import { ticketUrlFromInput } from "@/lib/jira/connection-server";
 import { statusLockOf } from "@/lib/jira/status-lock-server";
 import { syncGoalsForProject } from "@/lib/goal-sync-server";
+import {
+  dayIn,
+  planOf,
+  setDates,
+  type AskedDates,
+} from "@/lib/task-dates";
 import { isoDateInTz } from "@/lib/timezone";
 import {
   assertMcpAllowed,
@@ -95,6 +102,30 @@ const isoDate = z
   .string()
   .regex(/^\d{4}-\d{2}-\d{2}$/, "Use YYYY-MM-DD")
   .describe("YYYY-MM-DD");
+
+/** A day, with its hour or without. Null takes the date off. */
+const taskDate = z
+  .string()
+  .regex(
+    /^\d{4}-\d{2}-\d{2}(T([01]\d|2[0-3]):[0-5]\d)?$/,
+    "Use YYYY-MM-DD, or YYYY-MM-DDTHH:MM",
+  );
+const START = "The first day it is worked on. YYYY-MM-DD, or YYYY-MM-DDTHH:MM with an hour, in the user's time zone.";
+const END = "The last day it is worked on, written the same way. Not the deadline: that is due.";
+const DUE = "The day it has to be ready, its deadline, written the same way. Apart from start and end.";
+const OFF = " null takes it off.";
+const dateFields = {
+  start: taskDate.nullable().optional().describe(START + OFF),
+  end: taskDate.nullable().optional().describe(END + OFF),
+  due: taskDate.nullable().optional().describe(DUE + OFF),
+};
+const DATE_KEYS = ["start", "end", "due"] as const;
+
+/** An end before its start, said instead of put right: the caller mixed something up. */
+const wrongWayRound = (dates: AskedDates): string | null =>
+  dates.start && dates.end && dates.end < dates.start.slice(0, dates.end.length)
+    ? `The end ${dates.end} is before the start ${dates.start}.`
+    : null;
 
 // Same limits as the app's own task editor, which also trims and keeps a title to one line.
 const subtasksField = z
@@ -186,7 +217,9 @@ export const createTask = defineTool({
   inputSchema: z.object({
     title: z.string().min(1).max(200),
     description: z.string().max(5000).optional(),
-    due: isoDate.optional(),
+    start: taskDate.optional().describe(START),
+    end: taskDate.optional().describe(END),
+    due: taskDate.optional().describe(DUE),
     priority: z.enum(["low", "med", "high"]).optional().describe("Defaults to med."),
     projectId: z.string().optional(),
     lifeArea: lifeArea.optional().describe("Defaults to personal."),
@@ -205,6 +238,8 @@ export const createTask = defineTool({
       ),
   }),
   handler: async (input, caller) => {
+    const mixed = wrongWayRound(input);
+    if (mixed) return refuse(mixed);
     // Sent at all, it has to name a ticket: a blank one is a mistake to report, not "no ticket".
     let ticketUrl: string | null = null;
     if (input.ticketUrl !== undefined) {
@@ -236,6 +271,8 @@ export const createTask = defineTool({
         title: input.title,
         description: input.description,
         date: input.due,
+        startDate: input.start,
+        endDate: input.end,
         priority: input.priority,
         projectId: input.projectId,
         lifeArea: input.lifeArea,
@@ -336,6 +373,8 @@ export const createProject = defineTool({
     title: z.string().min(1).max(200),
     description: z.string().max(5000).optional(),
     goalId: z.string().optional().describe("Link it to a goal, from list_goals."),
+    start: isoDate.optional().describe("The day it starts. YYYY-MM-DD"),
+    due: isoDate.optional().describe("The day the whole project is due. YYYY-MM-DD"),
     lifeArea: lifeArea.optional(),
   }),
   handler: async (input, caller) => {
@@ -350,6 +389,8 @@ export const createProject = defineTool({
           title: input.title,
           description: input.description,
           goalId: input.goalId,
+          startDate: input.start,
+          date: input.due,
           lifeArea: input.lifeArea,
         }),
       } as CreateOp,
@@ -504,6 +545,15 @@ async function runUpdate(
     add: [...retag.add, ...(await ensureTags(caller.userId, retag.create))],
     remove: retag.remove,
   };
+  // The dates go beside the fields, where null can say "take it off".
+  const said = { ...patch };
+  const dates: AskedDates = {};
+  if (entity === "task" || entity === "project") {
+    for (const key of DATE_KEYS) {
+      if (key in said) dates[key] = said[key] as string | null;
+      delete said[key];
+    }
+  }
   const before = await applyUpdate(
     caller.userId,
     {
@@ -511,7 +561,7 @@ async function runUpdate(
       entity,
       id,
       label: what,
-      fields: patch,
+      fields: said,
       // The assistant fills `before` so its diff view can render old to new
       // without a re-fetch. Nothing renders a diff here, and applyUpdate reads
       // the current row itself to build the reversing patch, so an empty one
@@ -519,7 +569,7 @@ async function runUpdate(
       before: {},
     } as UpdateOp,
     ctx,
-    { retag: tagIds },
+    { retag: tagIds, dates },
   );
   await settle(caller, ctx);
   if (!before) {
@@ -791,7 +841,7 @@ export const updateTask = defineTool({
   name: "update_task",
   title: "Update a task",
   description:
-    "Change a task. Only the fields you pass are touched. Setting status to done stamps the completion date unless the task is already closed, and updates the project's progress. Subtasks only change when you send a list. Tags change through addTags and removeTags, and the ones you don't name stay. " +
+    "Change a task. Only the fields you pass are touched. Setting status to doing gives it a start, today, unless it has one; to done stamps the completion date unless the task is already closed, and updates the project's progress. Subtasks only change when you send a list. Tags change through addTags and removeTags, and the ones you don't name stay. " +
     "In a project shared with other people, all of them see the change, and a task can't be moved into one from here.",
   opClass: "update",
   inputSchema: z.object({
@@ -800,7 +850,7 @@ export const updateTask = defineTool({
     description: z.string().max(5000).optional(),
     status: z.enum(["todo", "doing", "done"]).optional(),
     priority: z.enum(["low", "med", "high"]).optional(),
-    due: isoDate.optional(),
+    ...dateFields,
     projectId: z.string().optional(),
     lifeArea: lifeArea.optional(),
     addTags: tagNamesField
@@ -820,13 +870,95 @@ export const updateTask = defineTool({
       ),
   }),
   handler: async (input, caller) => {
-    const { id, due, subtasks, addTags = [], removeTags = [], ...rest } = input;
-    return runTaskUpdate(caller, id, fields({ ...rest, date: due }), {
+    const { id, subtasks, addTags = [], removeTags = [], ...rest } = input;
+    const mixed = wrongWayRound(input);
+    if (mixed) return refuse(`${mixed} Nothing changed.`);
+    return runTaskUpdate(caller, id, fields(rest), {
       given: subtasks,
       ...((addTags.length || removeTags.length) && {
         tagNames: { add: addTags, remove: removeTags },
       }),
     });
+  },
+});
+
+/** The dates of a task as they stand, for a reply that says what they were. */
+const datesNow = (task: Task) => ({
+  ...planOf(task),
+  due: task.due,
+  finished: task.status === "done" ? dayIn(task.completedAt) : null,
+});
+
+export const setTaskDates = defineTool({
+  name: "set_task_dates",
+  title: "Set the dates of many tasks",
+  description:
+    "Set when up to 100 tasks start, end and are due, in one call, and the day a done one was finished. " +
+    "Only the dates you pass change. The reply gives, for each task, the dates it had before, so keep it to put them back. " +
+    "A task that can't take its dates is left alone and named in the reply; the rest are saved.",
+  opClass: "update",
+  inputSchema: z.object({
+    tasks: z
+      .array(
+        z.strictObject({
+          id: z.string(),
+          ...dateFields,
+          finished: isoDate
+            .optional()
+            .describe("The day it was finished. Only for a task that is done."),
+        }),
+      )
+      .min(1)
+      .max(100),
+  }),
+  handler: async ({ tasks: asked }, caller) => {
+    const today = isoDateInTz(new Date(), caller.timeZone);
+    const byId = new Map(
+      (await listTasks(caller.userId)).map((t) => [t.id, t]),
+    );
+    const saved: { id: string; before: object; after: object }[] = [];
+    const left: { id: string; why: string }[] = [];
+    for (const { id, finished, ...dates } of asked) {
+      const task = byId.get(id);
+      const why = !task
+        ? "No task with that id."
+        : (taskRefused(task, "edit") ??
+          wrongWayRound(dates) ??
+          (finished && task.status !== "done"
+            ? "It is not done, so it has no day it was finished."
+            : finished && finished > today
+              ? "The day it was finished is still to come."
+              : null));
+      if (why || !task) {
+        left.push({ id, why: why ?? "" });
+        continue;
+      }
+      const patch = {
+        ...setDates(task, dates),
+        ...(finished ? { completedAt: finished } : {}),
+      };
+      const after = Object.keys(patch).length
+        ? await updateSharedTask(caller.userId, id, patch)
+        : task;
+      if (!after) {
+        left.push({ id, why: "It was deleted meanwhile." });
+        continue;
+      }
+      saved.push({ id, before: datesNow(task), after: datesNow(after) });
+      byId.set(id, after);
+    }
+    return {
+      text: [
+        `Set the dates of ${saved.length} of ${asked.length} tasks.`,
+        ...saved.map(
+          (s) =>
+            `  ${s.id}  had ${JSON.stringify(s.before)}  has ${JSON.stringify(s.after)}`,
+        ),
+        ...left.map((l) => `  ${l.id}  not changed: ${l.why}`),
+      ].join("\n"),
+      data: { ok: saved.length > 0, saved, left },
+      entityIds: saved.map((s) => s.id),
+    };
   },
 });
 
@@ -994,19 +1126,32 @@ export const updateNote = defineTool({
 export const updateProject = defineTool({
   name: "update_project",
   title: "Update a project",
-  description: "Change a project's title, description, or the goal above it.",
+  description:
+    "Change a project's title, description, the days it starts and is due, or the goal above it.",
   opClass: "update",
   inputSchema: z.object({
     id: z.string(),
     title: z.string().min(1).max(200).optional(),
     description: z.string().max(5000).optional(),
     goalId: z.string().optional(),
+    start: isoDate.nullable().optional().describe("The day it starts." + OFF),
+    due: isoDate
+      .nullable()
+      .optional()
+      .describe("The day the whole project is due." + OFF),
     lifeArea: lifeArea.optional(),
   }),
   handler: async (input, caller) => {
     const { id, ...rest } = input;
     const project = await getProject(caller.userId, id);
     if (project?.sharing?.owner) return refuse(NOT_THEIR_PROJECT);
+    const start = input.start === undefined ? project?.start : input.start;
+    const due = input.due === undefined ? project?.due : input.due;
+    if (start && due && due < start) {
+      return refuse(
+        `It would be due ${due}, before it starts on ${start}. Nothing changed.`,
+      );
+    }
     return runUpdate(caller, "project", id, fields(rest), "project");
   },
 });

@@ -27,7 +27,7 @@ import {
 import { isOnMyPlate } from "@/lib/sharing/rules";
 import { hasOthersWords, originOf, othersSection } from "@/lib/mcp/shared";
 import { columnPositions } from "@/lib/mcp/task-position";
-import { isOverdue } from "@/lib/task-filters";
+import { dayIn, isLate, isOn, planOf } from "@/lib/task-dates";
 import { dayOfStamp, isoDateInTz } from "@/lib/timezone";
 import type { Tag, Task } from "@/lib/schemas";
 
@@ -48,7 +48,11 @@ function taskLine(t: Task, today: string): string {
   const bits = [t.title];
   if (t.status !== "todo") bits.push(`[${t.status}]`);
   if (t.priority !== "med") bits.push(`(${t.priority} priority)`);
-  if (t.due) bits.push(isOverdue(t, today) ? `due ${t.due} OVERDUE` : `due ${t.due}`);
+  const { start, end } = planOf(t);
+  if (start) bits.push(`start ${start}`);
+  if (end) bits.push(`end ${end}`);
+  if (t.due) bits.push(`due ${t.due}`);
+  if (isLate(t, today)) bits.push("OVERDUE");
   return `${t.id}  ${bits.join(" ")}`;
 }
 
@@ -113,12 +117,12 @@ export const getOverview = defineTool({
     ]);
 
     const open = tasks.filter((t) => t.status !== "done");
-    const overdue = open.filter((t) => isOverdue(t, today));
-    const dueToday = open.filter((t) => (t.due ?? "").slice(0, 10) === today);
+    const overdue = open.filter((t) => isLate(t, today));
+    const dueToday = open.filter((t) => isOn(t, today));
 
     const lines = [
       `PUMMA workspace (timezone ${caller.timeZone}, today is ${today})`,
-      `Tasks: ${tasks.length} total, ${open.length} open, ${overdue.length} overdue, ${dueToday.length} due today`,
+      `Tasks: ${tasks.length} total, ${open.length} open, ${overdue.length} overdue, ${dueToday.length} for today`,
       `Projects: ${projects.length}   Goals: ${goals.length}   Habits: ${habits.length}   Notes: ${notes.length}`,
     ];
     if (overdue.length) {
@@ -171,7 +175,12 @@ export const listTasksTool = defineTool({
     priority: z
       .array(z.enum(["low", "med", "high"]))
       .optional(),
-    overdue: z.boolean().optional().describe("Only tasks past their due date and not done."),
+    overdue: z.boolean().optional().describe("Only tasks that are late and not done: past their due date, or past their last day of work when they have none."),
+    on: z
+      .string()
+      .regex(/^\d{4}-\d{2}-\d{2}$/)
+      .optional()
+      .describe("ISO date. Only tasks worked on or due that day."),
     dueBefore: z
       .string()
       .regex(/^\d{4}-\d{2}-\d{2}$/)
@@ -207,11 +216,12 @@ export const listTasksTool = defineTool({
     if (input.priority?.length) {
       rows = rows.filter((t) => input.priority!.includes(t.priority));
     }
-    if (input.overdue) rows = rows.filter((t) => isOverdue(t, today));
+    if (input.overdue) rows = rows.filter((t) => isLate(t, today));
+    if (input.on) rows = rows.filter((t) => isOn(t, input.on!));
     if (input.dueBefore) {
       rows = rows.filter((t) => {
-        const d = (t.due ?? "").slice(0, 10);
-        return d.length > 0 && d < input.dueBefore!;
+        const d = dayIn(t.due);
+        return d !== null && d < input.dueBefore!;
       });
     }
     if (input.projectId) rows = rows.filter((t) => t.projectId === input.projectId);
@@ -258,10 +268,11 @@ export const listTasksTool = defineTool({
           title: t.title,
           status: t.status,
           priority: t.priority,
+          ...planOf(t),
           due: t.due ?? null,
           projectId: t.projectId ?? null,
           position: positions.get(t.id) ?? null,
-          overdue: isOverdue(t, today),
+          overdue: isLate(t, today),
           ...detail(t),
           ...originOf(t),
         })),

@@ -20,7 +20,7 @@ import {
 } from "@/lib/mcp/tools/daily-review";
 import {
   createTask, createNote, createProject, createGoal, createHabit, createMeeting,
-  updateTask, completeTask, moveTask, updateNote, updateProject, updateGoal, updateHabit,
+  updateTask, setTaskDates, completeTask, moveTask, updateNote, updateProject, updateGoal, updateHabit,
   updateMeeting, logHabit, setGoalProgress, setTaskTicket,
 } from "@/lib/mcp/tools/write";
 import {
@@ -45,6 +45,7 @@ export const MCP_TOOLS = [
   createHabit,
   createMeeting,
   updateTask,
+  setTaskDates,
   completeTask,
   setTaskTicket,
   moveTask,

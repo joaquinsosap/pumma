@@ -1,6 +1,7 @@
 import type { Habit, HabitEntry, Project, Task } from "@/lib/schemas";
 import { habitAppliesOn, normalizeHabitFrequency } from "@/lib/habit-visibility";
 import { lifeSideOfProject } from "@/lib/project-tags";
+import { dateOf, dayIn } from "@/lib/task-dates";
 import { sortTasksByPriority } from "@/lib/task-order";
 
 /**
@@ -30,7 +31,7 @@ export function pendingTasks(
     !projectId || !existing.has(projectId) || lifeProjects.has(projectId);
   const doing = sortTasksByPriority(tasks.filter((t) => t.status === "doing"));
   const loose = tasks
-    .filter((t) => t.status === "todo" && !t.due && isLoose(t.projectId))
+    .filter((t) => t.status === "todo" && !dateOf(t) && isLoose(t.projectId))
     // createdAt is a day, so two tasks from one day go by `order`, which a
     // capture sets lower than everything before it.
     .sort((a, b) =>
@@ -46,7 +47,7 @@ export function pendingTasks(
 export type DayTaskSummary = {
   /** Finished on that day, whatever day they were due. */
   done: Task[];
-  /** Due that day and still not done. */
+  /** Due that day, or its work ended then, and still not done. */
   leftOpen: Task[];
 };
 
@@ -61,7 +62,7 @@ export function dayTaskSummary(tasks: Task[], day: string): DayTaskSummary {
     ),
     leftOpen: sortTasksByPriority(
       tasks.filter(
-        (t) => t.status !== "done" && (t.due ?? "").slice(0, 10) === day,
+        (t) => t.status !== "done" && dayIn(dateOf(t)) === day,
       ),
     ),
   };

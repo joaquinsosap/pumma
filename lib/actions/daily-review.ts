@@ -17,7 +17,7 @@ import { smallIn, togetherOf } from "@/lib/daily-review/known";
 import { smallTitle } from "@/lib/daily-review/said";
 import { settled } from "@/lib/daily-review/settle";
 import { reviewIsOn } from "@/lib/daily-review/switch";
-import { PROJECT_GONE, dueRow } from "@/lib/daily-review/view";
+import { PROJECT_GONE, dueBy, dueRow } from "@/lib/daily-review/view";
 import { changeReview } from "@/lib/db/daily-reviews";
 import { statusLockOf } from "@/lib/jira/status-lock-server";
 import type { Task } from "@/lib/schemas";
@@ -173,7 +173,7 @@ export async function answerReviewRow(
       if (row.kind === "due") {
         if (!answer.pick) return null;
         // Only what was due by that day is asked about in its review.
-        if (!task?.due || task.due.slice(0, 10) > date) return ROW_GONE;
+        if (!task || !dueBy(task, date)) return ROW_GONE;
       }
       // Skipping what they added themselves takes it out.
       if (answer.pick === "skip" && id.startsWith("m:")) return null;

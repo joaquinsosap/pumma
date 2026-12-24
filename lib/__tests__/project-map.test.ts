@@ -200,11 +200,21 @@ describe("taking a change back", () => {
     status: "todo",
     priority: "med",
     due: "2026-12-24T09:30",
-    days: 1,
+    start: null,
+    end: null,
     after: ["z"],
     completedAt: null,
     labels: ["bug", "idea"],
   };
+
+  it("puts the days of work back with the step, which can give it a start", () => {
+    expect(takenBack(card, { id: "a", status: "doing" })).toEqual({
+      id: "a",
+      status: "todo",
+      start: null,
+      end: null,
+    });
+  });
 
   it("holds the changed fields as they were, and no others", () => {
     const change = { id: "a", labels: ["idea"], order: 1.5 };
@@ -227,11 +237,15 @@ describe("taking a change back", () => {
     expect(takenBack(done, { id: "a", status: "todo" })).toEqual({
       id: "a",
       status: "done",
+      start: null,
+      end: null,
       completedAt: "2026-12-20",
     });
     expect(takenBack(card, { id: "a", status: "done" })).toEqual({
       id: "a",
       status: "todo",
+      start: null,
+      end: null,
     });
   });
 

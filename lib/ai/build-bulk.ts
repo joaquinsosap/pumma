@@ -16,6 +16,7 @@ import type {
   OpFields,
 } from "@/lib/ai/changeset-schema";
 import type { ScopeEntity } from "@/lib/ai/scope-schema";
+import { planOf } from "@/lib/task-dates";
 import type { Goal, Habit, Note, Project, Task } from "@/lib/schemas";
 
 /** Which patch keys mean anything for which entity. */
@@ -32,12 +33,14 @@ const PATCHABLE: Record<ScopeEntity, readonly (keyof OpFields)[]> = {
     "priority",
     "status",
     "date",
+    "startDate",
+    "endDate",
     "projectId",
     "goalId",
   ],
   habit: ["title", "lifeArea", "frequency", "archived", "goalIds"],
   goal: ["title", "lifeArea", "date"],
-  project: ["title", "description", "lifeArea", "goalId"],
+  project: ["title", "description", "lifeArea", "goalId", "date", "startDate"],
   note: ["title", "description", "lifeArea"],
 };
 
@@ -116,6 +119,8 @@ function currentFor(
         lifeArea: t.lifeArea,
         priority: t.priority,
         date: t.due,
+        startDate: planOf(t).start,
+        endDate: planOf(t).end,
         projectId: t.projectId,
         goalId: t.goalId,
       });
@@ -151,6 +156,8 @@ function currentFor(
         description: p.description,
         lifeArea: p.lifeArea,
         goalId: p.goalId,
+        date: p.due,
+        startDate: p.start,
       });
       break;
     }

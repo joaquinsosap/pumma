@@ -400,3 +400,23 @@ describe("the prune must not re-arm what it deletes", () => {
     expect(second.map((n) => n.id)).toEqual(first.map((n) => n.id));
   });
 });
+
+describe("planNotifications, the hour a task starts", () => {
+  const plan = (over: Partial<Task>) =>
+    planNotifications(base({ tasks: [task({ id: "t1", ...over })] }));
+
+  it("reminds of the start and of the due hour, each on its own", () => {
+    const got = plan({ start: "2026-08-25T14:00", due: "2026-08-25T18:00" });
+    expect(got.map((n) => n.fireAt)).toEqual([
+      "2026-08-25T17:00:00.000Z",
+      "2026-08-25T21:00:00.000Z",
+    ]);
+    expect(new Set(got.map((n) => n.id)).size).toBe(2);
+    expect(got.every((n) => n.entityId === "t1")).toBe(true);
+  });
+
+  it("says nothing of a start already made, or of the hour it ends", () => {
+    expect(plan({ start: "2026-08-25T14:00", status: "doing" })).toEqual([]);
+    expect(plan({ start: "2026-08-25", end: "2026-08-25T16:00" })).toEqual([]);
+  });
+});

@@ -147,6 +147,7 @@ const viewRow: ViewRow = {
   title: "Write the watering guide",
   work: "Write the watering guide",
   due: null,
+    dueWord: "Due",
   projectId: null,
   tagIds: [],
   project: null,

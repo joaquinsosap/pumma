@@ -927,6 +927,8 @@ function fieldLabel(field: string, entity: ChangeEntity): string {
   if (field === "title") return entity === "habit" ? "Name" : "Title";
   if (field === "description") return entity === "note" ? "Body" : "Details";
   if (field === "date") return entity === "goal" ? "Target date" : "Due";
+  if (field === "startDate") return "Start";
+  if (field === "endDate") return "End";
   if (field === "projectId") return "Project";
   if (field === "goalId" || field === "goalIds") return "Goal";
   if (field === "tagNames") return "Tags";
@@ -998,8 +1000,10 @@ function display(value: unknown, names: Record<string, string>): string {
   const str = String(value);
   // Ids mean nothing to a reader; show what they point at.
   if (names[str]) return names[str];
-  // Timestamps: the day is the part anyone cares about.
-  if (/^\d{4}-\d{2}-\d{2}T/.test(str)) return str.slice(0, 10);
+  // The seconds are noise, and so is midnight.
+  if (/^\d{4}-\d{2}-\d{2}T/.test(str)) {
+    return str.slice(0, 16).replace(/T00:0\d$/, "").replace("T", " ");
+  }
   return str;
 }
 

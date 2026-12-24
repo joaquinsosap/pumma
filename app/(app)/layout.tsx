@@ -1,3 +1,4 @@
+import { dateOf, hourIn } from "@/lib/task-dates";
 import { after } from "next/server";
 import { TagMenuProvider } from "@/components/tags/TagMenuProvider";
 import { SidebarWithTag } from "@/components/shell/SidebarWithTag";
@@ -42,7 +43,7 @@ export const dynamic = "force-dynamic";
 // React can reference it again instead of sending another copy.
 function slimTasks(tasks: Task[]): ShellTask[] {
   return tasks.map((t) => ({
-    id: t.id, title: t.title, status: t.status, due: t.due,
+    id: t.id, title: t.title, status: t.status, due: dateOf(t),
     projectId: t.projectId, tagIds: t.tagIds,
     createdAt: t.createdAt, updatedAt: t.updatedAt,
     timerStartedAt: t.timerStartedAt, timeSpentSec: t.timeSpentSec,
@@ -158,7 +159,7 @@ export default async function AppLayout({
                   // Reminders fire for timed tasks and meetings; own meetings are not in the shell's batch, feeds are.
                   hasReason={
                     plateTasks.some(
-                      (t) => t.status !== "done" && t.due?.includes("T"),
+                      (t) => t.status !== "done" && hourIn(t.due),
                     ) || data.calendarFeeds.some((f) => f.enabled)
                   }
                   pushPublicKey={vapidPublicKey()}

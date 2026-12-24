@@ -1,5 +1,6 @@
 import type { Note, Project, Tag, Task } from "@/lib/schemas";
 import { projectProgress } from "@/lib/metrics";
+import { dateOf, planOf } from "@/lib/task-dates";
 import { sortTasksByPriority } from "@/lib/task-order";
 
 /**
@@ -18,7 +19,7 @@ import { sortTasksByPriority } from "@/lib/task-order";
  * caller passed, so switching sorts never shuffles rows it has no opinion on.
  */
 
-export const TASK_SORTS = ["priority", "due", "created", "alpha"] as const;
+export const TASK_SORTS = ["priority", "due", "start", "created", "alpha"] as const;
 export const PROJECT_TASK_SORTS = [
   "priority",
   "custom",
@@ -46,6 +47,7 @@ export const SORT_LABELS: Record<string, string> = {
   priority: "Priority",
   custom: "Custom",
   due: "Due date",
+  start: "Start",
   created: "Newest",
   edited: "Last edited",
   alpha: "A to Z",
@@ -131,16 +133,21 @@ export function sortTasks(
       // The order the user made by dragging — what the kanban drop writes.
       return stable(tasks, turned((a, b) => a.order - b.order, reversed));
     case "due":
+    case "start": {
+      // By due, one with only days of work goes by when they end.
+      const date = (t: Task) => (sort === "due" ? dateOf(t) : planOf(t).start);
       // Soonest first; the undated sink to the bottom rather than pretending
       // to be due before everything — and they stay at the bottom reversed,
       // because "latest first" is a question about dates and they have none.
       return stable(tasks, (a, b) => {
-        if (!a.due && !b.due) return 0;
-        if (!a.due) return 1;
-        if (!b.due) return -1;
-        const c = a.due < b.due ? -1 : a.due > b.due ? 1 : 0;
+        const [x, y] = [date(a), date(b)];
+        if (!x && !y) return 0;
+        if (!x) return 1;
+        if (!y) return -1;
+        const c = x < y ? -1 : x > y ? 1 : 0;
         return reversed ? -c : c;
       });
+    }
     case "created":
       return stable(tasks, turned(newest, reversed));
     case "alpha":

@@ -11,6 +11,8 @@ import {
 } from "@/lib/db/tasks";
 import { requireUserId } from "@/lib/auth/session";
 import { statusLockOf } from "@/lib/jira/status-lock-server";
+import { statusChange } from "@/lib/task-dates";
+import { userToday } from "@/lib/timezone-server";
 
 export async function startTaskTimer(taskId: string): Promise<ActionResult> {
   const userId = await requireUserId();
@@ -25,9 +27,10 @@ export async function startTaskTimer(taskId: string): Promise<ActionResult> {
   const now = new Date().toISOString();
   // Starting the clock moves a To do task to Doing, unless its ticket is somebody else's: that status follows Jira.
   const moves = task.status === "todo" && !(await statusLockOf(userId, task));
+  const { today } = await userToday();
   await updateTask(userId, taskId, {
     timerStartedAt: now,
-    status: moves ? "doing" : task.status,
+    ...(moves ? statusChange(task, "doing", today) : {}),
   });
   revalidatePath("/", "layout");
   return { ok: true };

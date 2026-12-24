@@ -138,7 +138,7 @@ function Row({
   const when =
     row.kind === "due" && dueOn === ask.date
       ? dueAt?.slice(0, 5)
-      : dueOn && `Due ${shortDay(dueOn)}`;
+      : dueOn && `${row.dueWord} ${shortDay(dueOn)}`;
 
   const choice = (
     label: string,

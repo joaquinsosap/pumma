@@ -12,6 +12,7 @@
 import type { Goal, Habit, Note, Project, Task } from "@/lib/schemas";
 import { applyTaskFilters, NO_FILTERS } from "@/lib/task-filters";
 import { sortTasks, sortNotes, sortProjects } from "@/lib/collection-sort";
+import { dateOf, isLate, isOn } from "@/lib/task-dates";
 import { addDaysToIsoDate } from "@/lib/timezone";
 import type {
   DateWindow,
@@ -70,6 +71,18 @@ export function inWindow(
     case "thisMonth":
       return date >= today && date <= addDaysToIsoDate(today, 30, timeZone);
   }
+}
+
+/** A task's own days: late and today mean what they mean on every screen. */
+function taskInWindow(
+  task: Task,
+  window: DateWindow,
+  today: string,
+  timeZone: string,
+): boolean {
+  if (window === "overdue") return isLate(task, today);
+  if (window === "today") return isOn(task, today);
+  return inWindow(dateOf(task), window, today, timeZone);
 }
 
 /**
@@ -168,7 +181,7 @@ export function resolveScope(scope: Scope, input: ScopeInput): ResolvedScope {
             shared(t, t.title, f, today, timeZone) &&
             (f.projectId == null || t.projectId === f.projectId) &&
             (f.goalId == null || t.goalId === f.goalId) &&
-            inWindow(t.due, f.due ?? "any", today, timeZone),
+            taskInWindow(t, f.due ?? "any", today, timeZone),
         ),
         {
           ...NO_FILTERS,

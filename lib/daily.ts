@@ -7,6 +7,7 @@ import {
   habitStreak,
 } from "@/lib/habit-visibility";
 import type { WeekStart } from "@/lib/date";
+import { dateOf, isLate, isOn } from "@/lib/task-dates";
 
 export function showEdition(
   today: string,
@@ -28,6 +29,9 @@ type Work = Pick<
   | "title"
   | "priority"
   | "due"
+  | "start"
+  | "end"
+  | "days"
   | "status"
   | "completedAt"
   | "ticketUrl"
@@ -48,7 +52,7 @@ const rank = { high: 0, med: 1, low: 2 };
 function byPriority(a: Work, b: Work) {
   return (
     rank[a.priority] - rank[b.priority] ||
-    (a.due ?? "").localeCompare(b.due ?? "")
+    (dateOf(a) ?? "").localeCompare(dateOf(b) ?? "")
   );
 }
 
@@ -69,6 +73,9 @@ export function dailyReport(input: {
       id,
       title,
       due,
+      start,
+      end,
+      days,
       priority,
       status,
       ticketMine,
@@ -78,6 +85,9 @@ export function dailyReport(input: {
       id,
       title,
       due,
+      start,
+      end,
+      days,
       priority,
       status,
       ticketMine,
@@ -87,16 +97,17 @@ export function dailyReport(input: {
   );
   const open = work.filter((t) => t.status !== "done");
   const plan = work
-    .filter((t) => t.due?.slice(0, 10) === today)
+    .filter((t) => isOn(t, today))
     .sort(
       (a, b) =>
         Number(a.status === "done") - Number(b.status === "done") ||
         byPriority(a, b),
     );
+  // One worked on today is in the plan, late or not.
   const late = open
-    .filter((t) => t.due && t.due.slice(0, 10) < today)
+    .filter((t) => isLate(t, today) && !isOn(t, today))
     .sort(byPriority);
-  const backlog = open.filter((t) => !t.due).sort(byPriority);
+  const backlog = open.filter((t) => !dateOf(t)).sort(byPriority);
   const completed = work.filter(
     (t) => t.status === "done" && dayOf(t.completedAt) === yesterday,
   );

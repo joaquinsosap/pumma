@@ -23,11 +23,10 @@ import {
   CALENDAR_PRIO,
   calendarMonth,
   calendarPrioBg,
-  isMeetingPast,
-  isMeetingTask,
-  meetingTimeLabel,
+  isHourPast,
   sortCalendarDayTasks,
 } from "@/lib/calendar-tasks";
+import { hoursOn, isOn } from "@/lib/task-dates";
 import { TaskList } from "@/components/tasks/TaskList";
 import type { Tag } from "@/lib/schemas";
 import { Topbar } from "@/components/shell/Topbar";
@@ -175,7 +174,8 @@ export function CalendarView({
   const { label: monthLabel, days } = calendarMonth(td, offset);
   const cells = days.map(({ ds, day, inM }) => {
     const dts = sortCalendarDayTasks(
-      tasks.filter((t) => (t.due ?? "").slice(0, 10) === ds),
+      tasks.filter((t) => isOn(t, ds)),
+      ds,
     );
     const meetings = meetingsFor(ds);
     // Cells fit ~3 rows: meetings first (max 2), tasks fill the rest.
@@ -200,7 +200,7 @@ export function CalendarView({
     };
   });
 
-  const selTasks = tasks.filter((t) => (t.due ?? "").slice(0, 10) === selected);
+  const selTasks = tasks.filter((t) => isOn(t, selected));
   const selLabel = new Date(selected + "T00:00").toLocaleDateString("en-US", {
     weekday: "long",
     month: "long",
@@ -305,7 +305,8 @@ export function CalendarView({
                 day,
                 meetings: meetingsFor(ds),
                 tasks: sortCalendarDayTasks(
-                  tasks.filter((t) => (t.due ?? "").slice(0, 10) === ds),
+                  tasks.filter((t) => isOn(t, ds)),
+                  ds,
                 ),
                 habits: habitEntries.filter((e) => e.date === ds).length,
               }))}
@@ -399,9 +400,10 @@ export function CalendarView({
                     </span>
                   ))}
                   {c.dts.slice(0, c.shownTasks).map((t) => {
-                    if (isMeetingTask(t) && t.due) {
-                      const past = isMeetingPast(
-                        t.due,
+                    const hours = hoursOn(t, c.ds);
+                    if (hours) {
+                      const past = isHourPast(
+                        hours.to ?? hours.from,
                         c.ds,
                         new Date(),
                         timeZone,
@@ -417,7 +419,7 @@ export function CalendarView({
                           }}
                         >
                           <span className="shrink-0 font-mono text-[8px] text-faint2">
-                            {meetingTimeLabel(t.due)}
+                            {hours.from}
                           </span>
                           <span
                             className={cn(

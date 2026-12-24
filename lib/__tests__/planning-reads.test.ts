@@ -57,6 +57,20 @@ describe("listTasksForPlanning", () => {
     ]);
   });
 
+  it("keeps a task that starts or runs inside the window, whenever it is due", async () => {
+    const long = await task("long one", "2026-12-20");
+    const { updateTask } = await import("@/lib/db/memory/tasks");
+    const inWindow = async (start: string, end: string | null) => {
+      await updateTask(userId, long.id, { start, end });
+      return (await listTasksForPlanning(userId, FROM, TO)).some(
+        (t) => t.id === long.id,
+      );
+    };
+    expect(await inWindow("2026-12-02T09:00", null)).toBe(true);
+    expect(await inWindow("2026-11-20", "2026-12-10")).toBe(true);
+    expect(await inWindow("2026-12-05", "2026-12-10")).toBe(false);
+  });
+
   it("leaves the long text behind", async () => {
     for (const t of await listTasksForPlanning(userId, FROM, TO)) {
       expect(t.description).toBe("");

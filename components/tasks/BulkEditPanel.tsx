@@ -9,7 +9,9 @@ import {
   bulkUpdateTasks,
   undoDeleteTasks,
 } from "@/lib/actions/tasks";
-import { DueQuickPick } from "@/components/shell/DueQuickPick";
+import { DateLine } from "@/components/ui/date-line";
+import { formatDay } from "@/lib/date";
+import { dayIn, planOf } from "@/lib/task-dates";
 import { AddTagButton, useTagSearch } from "@/components/tags/TagSearchBox";
 import { tagBg } from "@/lib/parse";
 import { isLifeTag } from "@/lib/life-area-sync";
@@ -42,6 +44,8 @@ type BulkPatch = {
   status?: Task["status"];
   projectId?: string | null;
   due?: string | null;
+  start?: string | null;
+  end?: string | null;
   addTagIds?: string[];
   removeTagIds?: string[];
 };
@@ -298,22 +302,38 @@ export function BulkEditPanel({
           </div>
         </Section>
 
-        <Section label="Due date">
-          <DueQuickPick
-            mode="due-optional"
-            value={null}
-            disabled={pending}
-            onChange={(next) => {
-              if (!next) {
-                apply({ due: null }, "cleared of a due date");
-                return;
-              }
-              // One date for the whole batch, with no time of day: the tasks
-              // may each have had a different one, and there's no single time
-              // that would be right for all of them.
-              apply({ due: next }, `due ${next}`);
-            }}
-          />
+        <Section label="Dates">
+          {/* One day for the whole batch. Each task keeps the hour it has. */}
+          <div className="flex flex-col gap-1.5">
+            {(
+              [
+                ["start", "Start", "starting"],
+                ["end", "End", "ending"],
+                ["due", "Due date", "due"],
+              ] as const
+            ).map(([which, name, said]) => {
+              const all = tasks.map((t) =>
+                dayIn(which === "due" ? t.due : planOf(t)[which]),
+              );
+              const mixed = all.some((d) => d !== all[0]);
+              return (
+                <DateLine
+                  key={which}
+                  label={name}
+                  value={mixed ? null : all[0]}
+                  mixed={mixed}
+                  onChange={(next) =>
+                    apply(
+                      { [which]: next },
+                      next
+                        ? `${said} ${formatDay(next)}`
+                        : `with no ${name.toLowerCase()}`,
+                    )
+                  }
+                />
+              );
+            })}
+          </div>
         </Section>
 
         <Section label="Project">

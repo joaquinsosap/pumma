@@ -1,5 +1,6 @@
 import type { Habit, HabitEntry, Task } from "@/lib/schemas";
 import { iso } from "@/lib/date";
+import { isOn } from "@/lib/task-dates";
 
 /** A habit switched off on the Habits page is kept there, and counts nowhere else. */
 const switchedOn = (habits: Habit[]) => habits.filter((h) => !h.archived);
@@ -10,7 +11,7 @@ export function dayDonePercent(
   habitEntries: HabitEntry[],
   today: string = iso(),
 ): number {
-  const todayTasks = tasks.filter((t) => (t.due ?? "").slice(0, 10) === today);
+  const todayTasks = tasks.filter((t) => isOn(t, today));
   const tasksDone = todayTasks.filter((t) => t.status === "done").length;
   const live = switchedOn(habits);
   const habitsDone = live.filter((h) =>

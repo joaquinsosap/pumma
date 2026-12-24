@@ -2,7 +2,7 @@ import { iso } from "@/lib/date";
 
 export const DEFAULT_BIRTH_DATE = "1999-01-01";
 
-export type DatePickMode = "capture" | "due-optional" | "goal" | "birth";
+export type DatePickMode = "capture" | "goal" | "birth";
 
 export type DatePickConfig = {
   quickPicks: boolean;
@@ -32,19 +32,6 @@ export const DATE_PICK_PRESETS: Record<DatePickMode, DatePickConfig> = {
     fallbackValue: iso(),
     minYear: CURRENT_YEAR - 1,
     maxYear: CURRENT_YEAR + 5,
-    displayFormat: "short",
-  },
-  "due-optional": {
-    quickPicks: true,
-    clearable: true,
-    clearLabel: "Clear",
-    nullable: true,
-    layout: "field",
-    navigation: "month-year",
-    showJumpToday: true,
-    fallbackValue: iso(),
-    minYear: CURRENT_YEAR - 5,
-    maxYear: CURRENT_YEAR + 10,
     displayFormat: "short",
   },
   goal: {

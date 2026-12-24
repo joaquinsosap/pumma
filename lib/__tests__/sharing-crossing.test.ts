@@ -151,6 +151,14 @@ describe("a task going out to somebody who joined", () => {
     });
   });
 
+  it("carries its days of work and the project's own dates", () => {
+    const days = { start: "2026-12-20T09:00", end: "2026-12-22" };
+    expect(taskForMember(plain(days), door())).toMatchObject(days);
+    const dates = { start: "2026-12-01", due: "2027-01-15" };
+    const from = { ...door(), project: { ...project, ...dates } };
+    expect(projectForMember(from)).toMatchObject(dates);
+  });
+
   it("holds nothing of the owner's account anywhere in it", () => {
     const text = JSON.stringify(seen);
     for (const secret of ["olga-id", "secret-id", "goal-id", "jira", "A-1"]) {
@@ -276,6 +284,8 @@ describe("a value that would spoil somebody else's page", () => {
         seen({ due: date, completedAt: date, updatedAt: date }),
         date,
       ).toMatchObject({ due: null, completedAt: null, updatedAt: null });
+      const { start, end } = seen({ start: date, end: date });
+      expect([start ?? null, end ?? null], date).toEqual([null, null]);
       expect(seen({ createdAt: date }).createdAt).toBe("1970-01-01");
     }
   });
@@ -363,6 +373,8 @@ describe("a member's edit coming in", () => {
       { due: "tomorrow" },
       { due: "2026-99-99" },
       { due: 5 },
+      { start: "tomorrow" },
+      { end: "2026-99-99" },
       { completedAt: "2026-12-22T99:99" },
       { order: Number.NaN },
       { status: "gone" },

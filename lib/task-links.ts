@@ -3,6 +3,7 @@ import { entityHref } from "@/lib/entity-href";
 import { hrefWithLife, type LifeView } from "@/lib/life-area";
 import type { Task } from "@/lib/schemas";
 import { isOnMyPlate } from "@/lib/sharing/rules";
+import { isAfter, isLate, isOn, type DatedTask } from "@/lib/task-dates";
 
 export type TasksTab = "today" | "upcoming" | "all";
 
@@ -16,19 +17,16 @@ export function tasksListHref(
 }
 
 export function taskDetailHref(
-  task: Task,
+  task: DatedTask & Pick<Task, "id">,
   lifeView: LifeView,
   today = iso(),
 ): string {
-  const d = (task.due ?? "").slice(0, 10);
   const tab: TasksTab =
-    d && d < today
+    isOn(task, today) || isLate(task, today)
       ? "today"
-      : d === today
-        ? "today"
-        : d > today
-          ? "upcoming"
-          : "all";
+      : isAfter(task, today)
+        ? "upcoming"
+        : "all";
   return hrefWithLife(`/tasks?tab=${tab}&task=${task.id}`, lifeView);
 }
 

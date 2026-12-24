@@ -28,6 +28,15 @@ import {
   type Rect,
 } from "@/lib/project-map-layout";
 import type { ProjectCategory } from "@/lib/schemas";
+import {
+  dateOf,
+  dayIn,
+  hourIn,
+  isLate,
+  isOn,
+  movedTo,
+  statusChange,
+} from "@/lib/task-dates";
 import { paint } from "@/lib/themes";
 import { burst, esc, ICON, make, one } from "./dom";
 import { Letters } from "./letters";
@@ -72,6 +81,7 @@ export type Drag = {
     | "bars"
     | "days"
     | "arrow"
+    | "flag"
     | "tag"
     | "circle";
   x: number;
@@ -383,10 +393,21 @@ export class Stage {
     this.index();
   }
 
-  change(cards: CardChange[], said: string | null): void {
-    if (!cards.length) return;
+  change(moved: CardChange[], said: string | null): void {
+    if (!moved.length) return;
+    const cards = this.withDates(moved);
     this.save(cards, said);
     this.apply(cards);
+  }
+
+  /** What another step says about a card's dates, so its bar is right before the server answers. */
+  private withDates(cards: CardChange[]): CardChange[] {
+    return cards.map((card) => {
+      const task = this.byId.get(card.id);
+      if (!task || !card.status || card.status === task.status) return card;
+      const { today } = this.data;
+      return { ...statusChange(task, card.status, today), ...card };
+    });
   }
 
   /** Sort the tags another way. */
@@ -400,7 +421,9 @@ export class Stage {
     if (!ok.length) return;
     const changes: CardChange[] = ok.map((id) => ({
       id,
-      due: day && this.withTime(id, day),
+      ...(day
+        ? movedTo(this.byId.get(id)!, day)
+        : { due: null, start: null, end: null }),
     }));
     const more = this.view?.along(changes) ?? [];
     this.change(
@@ -410,12 +433,6 @@ export class Stage {
     this.letPickedGo();
     this.relayout();
     ok.forEach((id) => this.land(id));
-  }
-
-  /** This day, with the hour the card already has. */
-  withTime(id: string, day: string): string {
-    const time = this.byId.get(id)?.due?.split("T")[1];
-    return time ? `${day}T${time}` : day;
   }
 
   setStep(id: string, status: MapTask["status"]): void {
@@ -434,7 +451,7 @@ export class Stage {
       (id) => this.byId.get(id)?.status !== "done",
     );
     if (!ok.length) return;
-    const changes = ok.map((id) => ({ id, status: "done" as const }));
+    const changes = this.withDates(ok.map((id) => ({ id, status: "done" })));
     const done = () => {
       ok.forEach((id) => this.picked.delete(id));
       if (!this.choices.done) ok.forEach((id) => this.flyToRing(id));
@@ -494,7 +511,6 @@ export class Stage {
       id: DRAFT_ID,
       status: "todo",
       order: -Infinity,
-      days: 1,
       after: [],
       completedAt: null,
       subs: 0,
@@ -507,7 +523,8 @@ export class Stage {
       this.draft &&
       (this.view?.hotOf(this.draft) ?? boxOf(this.draft, this.divide));
     this.relayout({ from: () => this.fromBar() });
-    const elsewhere = hot !== this.hot || was?.due !== draft?.due;
+    const day = (one: Draft | null) => one && dateOf(one);
+    const elsewhere = hot !== this.hot || day(was) !== day(draft);
     if (draft && (!was || elsewhere)) this.reveal(DRAFT_ID);
   }
 
@@ -542,11 +559,21 @@ export class Stage {
     return `${MONTHS[date.getUTCMonth()]} ${date.getUTCDate()}`;
   }
 
-  /** As a card writes it, with the hour when it has one. */
+  /** The day it goes by, as a card writes it: when it is due, else until when or from when it is worked on. */
   dueName(task: MapTask): string {
-    if (!task.due) return "";
-    const time = task.due.split("T")[1]?.slice(0, 5);
-    return this.dayName(task.due) + (time ? ` ${time}` : "");
+    const date = dateOf(task);
+    if (!date) return "";
+    const time = hourIn(date);
+    const day = this.dayName(date) + (time ? ` ${time}` : "");
+    if (task.due) return day;
+    const how = task.end ? "until" : "from";
+    return `${how} ${day.replace(/^To/, "to").replace(/^Tm/, "tm")}`;
+  }
+
+  /** It waits under today: it is on today's list, or late. */
+  isNow(task: MapTask): boolean {
+    const { today } = this.data;
+    return isOn(task, today) || isLate(task, today);
   }
 
   /** What the boxes on the page are now. */
@@ -980,18 +1007,18 @@ export class Stage {
     const { el } = card;
     const { size } = this.at;
     const color = this.colorOf(task.labels[0]);
-    const { title, status, due, days, labels, subs, subsDone } = task;
+    const { title, status, due, start, end, labels, subs, subsDone } = task;
     const others = labels.map((id) => this.tagName(id) + this.colorOf(id));
     const { today } = this.data;
-    const drawn = [this.view?.name, size, title, status, due, days, today]
-      .concat([subs, subsDone, ...others])
-      .join("|");
+    const dates = [due, start, end, task.completedAt, today];
+    const said = [title, status, ...dates, subs, subsDone, ...others];
+    const drawn = [this.view?.name, size, ...said].join("|");
     if (card.drawn !== drawn) {
       card.drawn = drawn;
       el.innerHTML = this.cardHtml(task, size);
       el.style.setProperty("--tc", color);
-      const long = days > 1 ? `, ${days} days` : "";
-      const day = due ? `, ${this.dayName(due, true)}${long}` : "";
+      const date = this.dueName(task);
+      const day = date && `, ${due ? "due " : ""}${date}`;
       el.setAttribute(
         "aria-label",
         `${title}. ${this.tagName(labels[0])}, ${STEP_NAMES[status]}${day}`,
@@ -1016,17 +1043,20 @@ export class Stage {
   }
 
   private inLens(task: MapTask): boolean {
-    if (!task.due || task.status === "done") return false;
-    const n = this.away(task.due);
-    return this.lens === 0 ? n <= 0 : n === this.lens;
+    if (task.status === "done") return false;
+    return this.lens === 0
+      ? this.isNow(task)
+      : isOn(task, this.dayAt(this.lens!));
   }
 
   private cardHtml(task: MapTask, size: CardSize): string {
     const { subs, subsDone, status, title } = task;
     let meta = "";
-    if (task.due) {
-      const n = this.away(task.due);
-      const how = status === "done" ? "" : n < 0 ? "late" : n ? "" : "now";
+    if (dateOf(task)) {
+      const { today } = this.data;
+      const now = dayIn(dateOf(task)) === today || isOn(task, today);
+      const open = status !== "done";
+      const how = !open ? "" : isLate(task, today) ? "late" : now ? "now" : "";
       meta += `<span class="due ${how}">${this.dueName(task)}</span>`;
     }
     for (const id of task.labels.slice(1, size === 2 ? 9 : 4)) {

@@ -13,6 +13,7 @@ import { finishedDay } from "@/lib/jira/pull-plan";
 import { myJiraIds } from "@/lib/jira/pull-read";
 import { columnOfStatus, planMove } from "@/lib/jira/status-map";
 import { syncGoalsForProject } from "@/lib/goal-sync-server";
+import { statusChange } from "@/lib/task-dates";
 import { userToday } from "@/lib/timezone-server";
 import { seenLine, stepSeenFor } from "@/lib/jira/status-sync";
 
@@ -158,11 +159,12 @@ async function send(userId: string, taskId: string, now: number): Promise<JiraMo
       ticketSeen: seenLine(key, current.name),
       ticketMine: false,
       ...(back
-        ? {
-            status: back,
-            completedAt:
-              back === "done" ? finishedDay(moves.data.finished, today, timeZone) : null,
-          }
+        ? statusChange(
+            latest,
+            back,
+            today,
+            finishedDay(moves.data.finished, today, timeZone),
+          )
         : { updatedAt: latest.updatedAt ?? null }),
     });
     if (back && latest.projectId) await syncGoalsForProject(userId, latest.projectId);
