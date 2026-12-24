@@ -54,7 +54,7 @@ export class Week {
     (el as HTMLButtonElement).type = "button";
     el.dataset.day = String(n);
     this.strip.append(el);
-    const draw = ({ el: day, p }: Thing) => {
+    const draw = ({ el: day, p }: Pick<Thing, "el" | "p">) => {
       day.style.transform = `translateX(${p.x.toFixed(1)}px)`;
       day.style.width = `${Math.max(0, p.w).toFixed(1)}px`;
       day.style.opacity = String(clamp(p.o, 0, 1));

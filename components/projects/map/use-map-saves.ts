@@ -5,17 +5,21 @@ import { toast } from "sonner";
 import { useSendToJira } from "@/components/tasks/JiraLinkProvider";
 import {
   saveCardsAction,
+  setProjectCategoriesAction,
   setProjectLayoutAction,
 } from "@/lib/actions/project-map";
 import { joinTagsAction } from "@/lib/actions/tags";
 import { withChanges, type CardChange } from "@/lib/project-map";
-import type { Task } from "@/lib/schemas";
+import type { ProjectCategory, Task } from "@/lib/schemas";
 import { tryAsk, trySave } from "@/lib/try-save";
 import { useConfirm } from "@/components/ui/confirm-dialog";
 import { NEW_TAG_COLOR, newTagKey } from "./engine/stage";
 import type { MapData, Save } from "./engine/types";
 
-type Step = Pick<Save, "cards" | "back">;
+/** What was done, and what there was before: cards that moved, or tags sorted another way. */
+type Step =
+  | Pick<Save, "cards" | "back">
+  | { sorted: ProjectCategory[]; before: ProjectCategory[] };
 
 /** As many as anybody goes back by hand. */
 const UNDO_MAX = 40;
@@ -97,10 +101,39 @@ export function useMapSaves(base: MapData, tasks: Task[]) {
     });
   };
 
+  const sendSorted = (categories: ProjectCategory[], onFail: () => void) => {
+    start(async () => {
+      change((data) => ({ ...data, categories }));
+      const list = await Promise.all(
+        categories.map(async (c) => ({ ...c, tagIds: await real(c.tagIds) })),
+      );
+      await trySave(
+        () => setProjectCategoriesAction({ projectId, categories: list }),
+        onFail,
+      );
+    });
+  };
+
   const takeBack = (step: Step) => {
     forget(step);
     toast.dismiss(TOAST);
-    send({ cards: step.back, back: step.cards, said: null }, () => {});
+    if ("sorted" in step) sendSorted(step.before, () => {});
+    else send({ cards: step.back, back: step.cards, said: null }, () => {});
+  };
+
+  /** Can be taken back from now on. Answers what to do when the save is refused. */
+  const did = (step: Step, said: string | null) => {
+    keep([...steps.current, step]);
+    if (said) {
+      toast(said, {
+        id: TOAST,
+        action: { label: "UNDO", onClick: () => takeBack(step) },
+      });
+    }
+    return () => {
+      forget(step);
+      toast.dismiss(TOAST);
+    };
   };
 
   return {
@@ -108,18 +141,16 @@ export function useMapSaves(base: MapData, tasks: Task[]) {
     undos,
 
     save(next: Save) {
-      const step: Step = { cards: next.cards, back: next.back };
-      keep([...steps.current, step]);
-      if (next.said) {
-        toast(next.said, {
-          id: TOAST,
-          action: { label: "UNDO", onClick: () => takeBack(step) },
-        });
-      }
-      send(next, () => {
-        forget(step);
-        toast.dismiss(TOAST);
-      });
+      const { cards, back, said } = next;
+      send(next, did({ cards, back }, said));
+    },
+
+    sort(
+      sorted: ProjectCategory[],
+      before: ProjectCategory[],
+      said: string | null,
+    ) {
+      sendSorted(sorted, did({ sorted, before }, said));
     },
 
     undo() {

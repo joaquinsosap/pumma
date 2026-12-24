@@ -15,7 +15,7 @@ export const clamp = (v: number, low: number, high: number) =>
 
 /** The one clock of a page. It stops by itself when nothing moves. */
 export class Loop {
-  readonly live = new Set<Thing>();
+  readonly live = new Set<Thing<HTMLElement | SVGElement>>();
   readonly jobs = new Set<Job>();
   /** After everything has moved, on each frame. */
   after: (() => void) | null = null;
@@ -68,15 +68,15 @@ export class Loop {
   };
 }
 
-type Springy = {
+type Springy<E> = {
   /** Stiffness and damping. */
   k?: number;
   c?: number;
   /** Instead of writing place, size and opacity. */
-  draw?: (thing: Thing) => void;
+  draw?: (thing: { el: E; p: Pose }) => void;
 };
 
-export class Thing {
+export class Thing<E extends HTMLElement | SVGElement = HTMLElement> {
   /** Where it is, how fast it goes, where it is going. */
   readonly p: Pose;
   readonly v: Pose = { x: 0, y: 0, w: 0, h: 0, s: 0, o: 0 };
@@ -88,20 +88,20 @@ export class Thing {
   wait: { at: number; pose: Partial<Pose> } | null = null;
   /** Once, when it gets there. */
   rest: (() => void) | null = null;
-  private readonly custom?: (thing: Thing) => void;
+  private readonly custom?: () => void;
   private was = { w: NaN, h: NaN, o: NaN };
 
   constructor(
     readonly loop: Loop,
-    readonly el: HTMLElement,
+    readonly el: E,
     at: Partial<Pose>,
-    { k = 230, c = 25, draw }: Springy = {},
+    { k = 230, c = 25, draw }: Springy<E> = {},
   ) {
     this.p = { x: 0, y: 0, w: 0, h: 0, s: 1, o: 1, ...at };
     this.t = { ...this.p };
     this.k = k;
     this.c = c;
-    this.custom = draw;
+    this.custom = draw && (() => draw(this));
     this.draw();
   }
 
@@ -162,7 +162,7 @@ export class Thing {
   }
 
   draw(): void {
-    if (this.custom) return this.custom(this);
+    if (this.custom) return this.custom();
     const { x, y, w, h, s, o } = this.p;
     const { style } = this.el;
     style.transform =

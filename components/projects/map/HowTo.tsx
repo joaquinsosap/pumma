@@ -62,6 +62,26 @@ const HOW: Record<ViewName, [what: string, how: string][]> = {
     ],
     ["⌘Z", "Takes the last move back."],
   ],
+  venn: [
+    [
+      "Drag a tag",
+      "Into another category, or where two circles cross: then both have it.",
+    ],
+    [
+      "Between two circles",
+      "Hold a tag there and they open up a place they share.",
+    ],
+    ["Drag a circle", "Its tags come along and the others make room."],
+    ["Drag a dot", "A dot is a task. Drop it in another tag, or on a day."],
+    ["Point at a tag", "Lines show the tags it has tasks in common with."],
+    ["Click a circle's name", "Another name, another color, or remove it."],
+    ["Double click a tag", "Its cards, on the map."],
+    [
+      "Arrow keys",
+      "Walk from task to task. ⌥ with an arrow moves it to the next tag.",
+    ],
+    ["⌘Z", "Takes the last move back."],
+  ],
 };
 
 export function HowTo({ view }: { view: ViewName }) {

@@ -896,7 +896,9 @@ export class Timeline implements View {
     this.pointAt(id);
   }
 
-  tapped(id: string): boolean {
+  /** A finger shows a bar first, and opens it with a second tap. */
+  clicked({ id, touch }: Press): boolean {
+    if (!touch || !id) return false;
     if (this.near === id) {
       this.near = null;
       this.leaveIt();
@@ -921,7 +923,6 @@ export class Timeline implements View {
   // ── What the hand and the keys ask for ──────────────────────────────────
 
   take(press: Press): boolean {
-    this.leaveIt();
     return this.hand.take(press);
   }
 

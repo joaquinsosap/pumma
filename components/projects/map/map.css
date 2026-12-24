@@ -228,6 +228,9 @@
       border-color 0.15s,
       color 0.15s;
   }
+  .new-well .for-tags {
+    display: none;
+  }
   .new-well.on {
     border-color: var(--ink);
     background: var(--ink);
@@ -244,8 +247,21 @@
     text-align: center;
     pointer-events: none;
   }
+  /* Under the circles of the Venn. */
+  .nothing.low {
+    align-items: end;
+    padding-bottom: 26px;
+  }
 }
-body.map-carrying .map-page {
+body.map-carrying-tag .map-page .new-well {
+  .for-cards {
+    display: none;
+  }
+  .for-tags {
+    display: inline;
+  }
+}
+body:is(.map-carrying, .map-carrying-tag) .map-page {
   .new-well.can {
     opacity: 1;
     transform: none;
@@ -289,8 +305,8 @@ body.map-carrying .map-page {
 body:is(.map-carrying, .map-carrying-box) .map-page :is(.world, .week) {
   pointer-events: none;
 }
-body:is(.map-carrying, .map-carrying-box),
-body:is(.map-carrying, .map-carrying-box) * {
+body:is(.map-carrying, .map-carrying-box, .map-carrying-tag),
+body:is(.map-carrying, .map-carrying-box, .map-carrying-tag) * {
   cursor: grabbing !important;
 }
 
@@ -1078,7 +1094,8 @@ body.map-carrying .map-page .mc .acts {
   }
 }
 body.map-carrying .map-page .selbar,
-body:is(.map-carrying, .map-carrying-box) [data-sonner-toaster] {
+body:is(.map-carrying, .map-carrying-box, .map-carrying-tag)
+  [data-sonner-toaster] {
   opacity: 0;
   pointer-events: none;
 }

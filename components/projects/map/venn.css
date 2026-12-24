@@ -1,0 +1,263 @@
+/* The Venn of a project: circles are categories, the boxes in them are tags,
+   and a dot is a task. The engine places all of it. */
+
+.map-page[data-view="venn"] .scroller {
+  overflow-x: auto;
+  touch-action: pan-x pan-y;
+}
+
+/* ── The circles ── */
+
+.map-page .venn {
+  .venn-lines {
+    position: absolute;
+    inset: 0 auto auto 0;
+    z-index: 0;
+    overflow: visible;
+  }
+  .cat circle {
+    fill: color-mix(in oklab, var(--cc) 15%, transparent);
+    stroke: var(--cc);
+    stroke-width: 2;
+    cursor: grab;
+    transition:
+      fill 0.2s,
+      stroke-width 0.2s;
+  }
+  .cat:is(.in, .mine, .held) circle {
+    stroke-width: 3.5;
+  }
+  .cat.held circle {
+    fill: color-mix(in oklab, var(--cc) 24%, transparent);
+  }
+  .catname {
+    border-radius: 6px;
+    cursor: pointer;
+  }
+  .catname text {
+    fill: color-mix(in oklab, var(--cc) 62%, var(--ink));
+    font: 700 17px var(--font-sans);
+    letter-spacing: -0.01em;
+  }
+  .catname .n {
+    fill: var(--faint);
+    font: 600 12px var(--font-mono);
+  }
+  .catname:is(:hover, :focus-visible) .nm {
+    text-decoration: underline;
+    text-decoration-thickness: 1.5px;
+    text-underline-offset: 3px;
+  }
+  /* The piece where some of them cross. */
+  .region {
+    opacity: 0.13;
+    pointer-events: none;
+  }
+
+  /* ── The lines between tags ── */
+  .thread {
+    pointer-events: none;
+  }
+  .thread path {
+    fill: none;
+    stroke: var(--ink);
+    opacity: 0.13;
+    transition: opacity 0.15s;
+  }
+  .thread circle {
+    fill: var(--ink);
+    opacity: 0;
+  }
+  .thread text {
+    fill: var(--bg);
+    font: 700 11.5px var(--font-mono);
+    opacity: 0;
+  }
+  .thread.on path {
+    stroke-dasharray: 7 5;
+    opacity: 0.85;
+    animation: mapFlow 0.5s linear infinite;
+  }
+  .thread.on :is(circle, text) {
+    opacity: 1;
+  }
+
+  /* ── A tag ── */
+  .zone {
+    z-index: 1;
+    overflow: visible;
+    border-radius: 14px;
+    background: color-mix(in oklab, var(--tc) 12%, var(--mc));
+    box-shadow:
+      inset 0 0 0 1px color-mix(in oklab, var(--tc) 38%, transparent),
+      0 1px 3px var(--shadow);
+    cursor: grab;
+  }
+  .zone.plain {
+    background: var(--mc);
+    cursor: default;
+  }
+  .zone:is(.over, .hot) {
+    background: color-mix(in oklab, var(--tc) 26%, var(--mc));
+    box-shadow: inset 0 0 0 2px var(--tc);
+  }
+  /* In more than one category: its edge has the colours of all of them. */
+  .zone.shared::after {
+    position: absolute;
+    inset: -1px;
+    padding: 2.5px;
+    border-radius: 15px;
+    background: var(--share);
+    content: "";
+    mask:
+      linear-gradient(#000 0 0) content-box,
+      linear-gradient(#000 0 0);
+    mask-composite: exclude;
+    pointer-events: none;
+  }
+  .zone.lifted {
+    z-index: 40;
+    box-shadow:
+      inset 0 0 0 1.5px var(--tc),
+      0 22px 40px -12px var(--lift);
+  }
+  .zone.on {
+    box-shadow:
+      inset 0 0 0 1.5px var(--tc),
+      0 4px 12px -4px var(--lift);
+  }
+  .zone.landed {
+    animation: mapRing 0.9s ease-out;
+  }
+  .zh {
+    gap: 6px;
+    padding: 0 12px;
+    cursor: inherit;
+  }
+  .zh :is(.fold, .wide, .prog, .sp, .fill),
+  .zone.line .zh .n {
+    display: none;
+  }
+  .zh .nm {
+    overflow: visible;
+    font-weight: 650;
+    white-space: nowrap;
+  }
+
+  /* ── A task ── */
+  .mc,
+  .mc-in {
+    border-radius: 14px;
+  }
+  .mc {
+    touch-action: pan-x pan-y;
+  }
+  .mc > :not(.mc-in),
+  .mc-in > * {
+    display: none;
+  }
+  /* The mouse finds it a little before it is on it. */
+  .mc::after {
+    position: absolute;
+    inset: -3px;
+    border-radius: 50%;
+    content: "";
+  }
+  .mc .mc-in {
+    padding: 0;
+    background: color-mix(in oklab, var(--tc) 38%, var(--mc));
+    box-shadow: none;
+  }
+  .mc .mc-in::before {
+    display: none;
+  }
+  .mc.doing .mc-in {
+    background: var(--tc);
+  }
+  .mc.p-high .mc-in {
+    box-shadow:
+      0 0 0 1.5px var(--mc),
+      0 0 0 3px var(--prio-high);
+  }
+  .mc.done .mc-in {
+    background: transparent;
+    box-shadow: inset 0 0 0 1.5px
+      color-mix(in oklab, var(--tc) 45%, transparent);
+  }
+  .mc.slot .mc-in,
+  .mc.phantom .mc-in {
+    border: 1.5px dashed var(--tc);
+    background: transparent;
+  }
+  .mc:is(:hover, :focus-visible) .mc-in {
+    box-shadow:
+      0 0 0 2px var(--mc),
+      0 0 0 4px var(--tc);
+  }
+  .mc.sel .mc-in {
+    background: var(--primary);
+    box-shadow:
+      0 0 0 2px var(--mc),
+      0 0 0 4px var(--primary);
+  }
+  .mc.lit .mc-in {
+    box-shadow:
+      0 0 0 2px var(--mc),
+      0 0 0 4px var(--life-now);
+  }
+  .mc.up {
+    z-index: 41;
+  }
+  .mc:focus-visible {
+    outline: none;
+  }
+
+  /* ── A tag that is pointed at, and what it has to do with ── */
+  &.hush .thread:not(.on) {
+    opacity: 0.25;
+  }
+  &.hush .cat:not(.mine) {
+    opacity: 0.45;
+  }
+  &.hush .zone:not(.on) {
+    filter: opacity(0.35);
+  }
+  &.hush .mc:not(.on) .mc-in {
+    opacity: 0.3;
+  }
+
+  /* Somebody who may look, and not sort. */
+  &.fixed :is(.zone, .cat circle, .catname) {
+    cursor: default;
+  }
+  &.fixed .catname .nm {
+    text-decoration: none;
+  }
+
+  .no-circles {
+    position: absolute;
+    inset: 26px 20px auto;
+    margin: 0;
+    color: var(--muted);
+    font-size: 14px;
+    text-align: center;
+    pointer-events: none;
+  }
+}
+@keyframes mapRing {
+  0% {
+    box-shadow: 0 0 0 0 color-mix(in oklab, var(--tc) 60%, transparent);
+  }
+  40% {
+    box-shadow: 0 0 0 10px color-mix(in oklab, var(--tc) 22%, transparent);
+  }
+  100% {
+    box-shadow: 0 0 0 16px transparent;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .map-page .venn :is(.thread.on path, .zone.landed) {
+    animation: none;
+  }
+}

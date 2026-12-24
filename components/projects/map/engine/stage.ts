@@ -13,6 +13,7 @@ import {
   TO_SORT,
   withChanges,
   type CardChange,
+  type Divide,
 } from "@/lib/project-map";
 import {
   placeBoxes,
@@ -26,6 +27,7 @@ import {
   type Placement,
   type Rect,
 } from "@/lib/project-map-layout";
+import type { ProjectCategory } from "@/lib/schemas";
 import { paint } from "@/lib/themes";
 import { burst, esc, ICON, make, one } from "./dom";
 import { Letters } from "./letters";
@@ -63,7 +65,15 @@ export type LayOptions = {
 
 /** Something in the hand. Each kind knows how to follow it and what letting go means. */
 export type Drag = {
-  kind: "cards" | "box" | "lasso" | "bars" | "days" | "arrow";
+  kind:
+    | "cards"
+    | "box"
+    | "lasso"
+    | "bars"
+    | "days"
+    | "arrow"
+    | "tag"
+    | "circle";
   x: number;
   y: number;
   /** The cards in the hand, whose own places stand empty meanwhile. */
@@ -104,6 +114,8 @@ export type OwnBox = {
  */
 export type View = {
   readonly name: Exclude<ViewName, "map">;
+  /** What the boxes are, when it is always the same here. */
+  readonly divide?: Divide;
   /** Puts what it draws on the page, and takes it off. */
   enter(): void;
   leave(): void;
@@ -116,14 +128,18 @@ export type View = {
   own(key: string): OwnBox | null;
   /** The box that lights up for the card being typed. */
   hotOf(draft: MapTask): string;
+  /** Nothing is pointed at any more. */
+  leaveIt(): void;
   /** A press that became a drag. False when there was nothing to take. */
   take(press: Press): boolean;
+  /** Which place in a box is under the hand. With it, cards are carried here as they are on the map. */
+  placeIn?(key: string, at: Point): number;
   /** Several can be drawn around, starting on an empty spot with a key held. */
   readonly lasso: boolean;
   /** A finger going sideways, which scrolls nothing. */
   swipe(press: Press): void;
-  /** A finger on a card. True when it was only shown, and a second tap opens it. */
-  tapped(id: string): boolean;
+  /** A press that was let go on the spot. True when it meant something here. */
+  clicked(press: Press): boolean;
   wheel(e: WheelEvent): boolean;
   /** Option and an arrow, on a card reached with the arrows. */
   nudge(id: string, step: readonly [number, number], stretch: boolean): void;
@@ -151,6 +167,16 @@ export class BoxThing extends Thing {
   key = "";
   leaving = false;
 }
+
+/** On the body while something is in the hand. */
+const IN_HAND = [
+  "map-carrying",
+  "map-carrying-box",
+  "map-carrying-tag",
+  "map-bars",
+  "map-tying",
+  "map-panning",
+];
 
 /** The card for what is being typed. */
 export const DRAFT_ID = "draft";
@@ -194,6 +220,7 @@ export class Stage {
   /** The boxes in the order they were arranged, and the folded ones. */
   order: string[] = [];
   folded = new Set<string>();
+  categories: ProjectCategory[] = [];
 
   /** Only this box, over the whole page. */
   focus: string | null = null;
@@ -249,7 +276,7 @@ export class Stage {
     this.loop.stop();
     this.air.remove();
     this.places.world.replaceChildren();
-    document.body.classList.remove("map-carrying", "map-carrying-box");
+    document.body.classList.remove(...IN_HAND);
   }
 
   // ── What it holds ───────────────────────────────────────────────────────
@@ -260,6 +287,7 @@ export class Stage {
     this.tags = new Map(data.tags.map((t) => [t.id, t]));
     this.order = data.layout.order;
     this.folded = new Set(data.layout.folded);
+    this.categories = data.categories;
     this.index();
     for (const id of this.picked)
       if (!this.byId.has(id)) this.picked.delete(id);
@@ -278,8 +306,9 @@ export class Stage {
     }
     this.waiting = null;
     // What is on the page already, a drop of this person most of the time: nothing moves.
+    const { tasks, categories } = this;
     const layout = { order: this.order, folded: [...this.folded] };
-    if (same({ ...this.data, tasks: this.tasks, layout }, data)) return;
+    if (same({ ...this.data, tasks, layout, categories }, data)) return;
     this.renameNewBoxes(data);
     this.take(data);
     this.relayout(options);
@@ -358,6 +387,12 @@ export class Stage {
     if (!cards.length) return;
     this.save(cards, said);
     this.apply(cards);
+  }
+
+  /** Sort the tags another way. */
+  sort(categories: ProjectCategory[], said: string | null): void {
+    this.host.sort(categories, this.categories, said);
+    this.categories = categories;
   }
 
   setDay(ids: string[], day: string | null): void {
@@ -452,7 +487,6 @@ export class Stage {
   }
 
   setDraft(draft: Draft | null): void {
-    const { divide } = this.choices;
     if (!draft && !this.draft) return;
     const { draft: was, hot } = this;
     this.draft = draft && {
@@ -471,7 +505,7 @@ export class Stage {
     this.index();
     this.hot =
       this.draft &&
-      (this.view ? this.view.hotOf(this.draft) : boxOf(this.draft, divide));
+      (this.view?.hotOf(this.draft) ?? boxOf(this.draft, this.divide));
     this.relayout({ from: () => this.fromBar() });
     const elsewhere = hot !== this.hot || was?.due !== draft?.due;
     if (draft && (!was || elsewhere)) this.reveal(DRAFT_ID);
@@ -515,6 +549,11 @@ export class Stage {
     return this.dayName(task.due) + (time ? ` ${time}` : "");
   }
 
+  /** What the boxes on the page are now. */
+  get divide(): Divide {
+    return this.view?.divide ?? this.choices.divide;
+  }
+
   colorOf(label: string | undefined): string {
     const tag = label && this.tags.get(label);
     return tag ? paint(tag.color) : "var(--faint)";
@@ -528,33 +567,31 @@ export class Stage {
   boxName(key: string): string {
     const own = this.view?.own(key);
     if (own) return own.name;
-    const { divide } = this.choices;
-    if (divide === "step") return STEP_NAMES[key];
-    if (divide === "prio") return PRIORITY_NAMES[key];
+    if (this.divide === "step") return STEP_NAMES[key];
+    if (this.divide === "prio") return PRIORITY_NAMES[key];
     return this.tagName(key);
   }
 
   boxColor(key: string): string {
     const own = this.view?.own(key);
     if (own) return own.color;
-    const { divide } = this.choices;
-    if (divide === "step") return STEP_COLORS[key];
-    if (divide === "prio") return `var(--prio-${key})`;
+    if (this.divide === "step") return STEP_COLORS[key];
+    if (this.divide === "prio") return `var(--prio-${key})`;
     return this.colorOf(key);
   }
 
   keyOf(task: MapTask): string {
-    return this.view?.boxOf(task) ?? boxOf(task, this.choices.divide);
+    return this.view?.boxOf(task) ?? boxOf(task, this.divide);
   }
 
   /** One name per box and way to divide, for what is kept about it. */
   boxId(key: string): string {
-    return this.view?.own(key)?.id ?? `${this.choices.divide}:${key}`;
+    return this.view?.own(key)?.id ?? `${this.divide}:${key}`;
   }
 
   // ── What goes in each box ───────────────────────────────────────────────
 
-  private shows(task: MapTask): boolean {
+  shows(task: MapTask): boolean {
     return task.status !== "done" || this.choices.done;
   }
 
@@ -598,7 +635,7 @@ export class Stage {
         this.keyOf(t) === key &&
         !((really || over) && held?.has(t.id)),
     );
-    const byTag = this.choices.divide === "tag";
+    const byTag = this.divide === "tag";
     list.sort(
       (a, b) =>
         Number(a.status === "done") - Number(b.status === "done") ||
@@ -630,7 +667,8 @@ export class Stage {
   readonly runOf = (id: string) => this.byId.get(id)?.labels[0] ?? TO_SORT;
 
   boxList(): Box[] {
-    const { divide, done } = this.choices;
+    const { divide } = this;
+    const { done } = this.choices;
     const keys =
       divide === "tag" ? this.keys : divide === "step" ? STEPS : PRIORITIES;
     const list = keys.map((key) => ({
@@ -682,7 +720,8 @@ export class Stage {
   }
 
   private signature(list: Box[], W: number, H: number): string {
-    const { divide, size, done } = this.choices;
+    const { divide } = this;
+    const { size, done } = this.choices;
     const boxes = list.map((b) => b.key + (b.folded ? "-" : "")).join();
     return [W, H, divide, size, done, boxes].join("|");
   }
@@ -756,8 +795,7 @@ export class Stage {
     this.places.scroller.scrollTop = 0;
     view?.enter();
     this.hot =
-      this.draft &&
-      (view?.hotOf(this.draft) ?? boxOf(this.draft, this.choices.divide));
+      this.draft && (view?.hotOf(this.draft) ?? boxOf(this.draft, this.divide));
     this.relayout({
       wait: view
         ? (_t, r) => clamp(r.x * 0.14 + r.y * 0.16, 0, 300)
@@ -815,7 +853,7 @@ export class Stage {
 
   private dressBox(box: BoxThing, { key, ids }: Box, r: BoxRect): void {
     const { el } = box;
-    const { divide } = this.choices;
+    const { divide } = this;
     const name = this.boxName(key);
     const alone = this.focus === key;
     const over = this.over && "box" in this.over && this.over.box === key;
@@ -933,7 +971,7 @@ export class Stage {
     }
   }
 
-  drop(thing: Thing): void {
+  drop(thing: Thing<HTMLElement | SVGElement>): void {
     thing.el.remove();
     this.loop.live.delete(thing);
   }
@@ -1024,13 +1062,15 @@ export class Stage {
   toView(x: number, y: number): Point {
     const { scroller } = this.places;
     const r = scroller.getBoundingClientRect();
-    return { x: x + r.left, y: y + r.top - scroller.scrollTop };
+    const { scrollLeft, scrollTop } = scroller;
+    return { x: x + r.left - scrollLeft, y: y + r.top - scrollTop };
   }
 
   toWorld(x: number, y: number): Point {
     const { scroller } = this.places;
     const r = scroller.getBoundingClientRect();
-    return { x: x - r.left, y: y - r.top + scroller.scrollTop };
+    const { scrollLeft, scrollTop } = scroller;
+    return { x: x - r.left + scrollLeft, y: y - r.top + scrollTop };
   }
 
   /** Lights up for a moment: it was put here. */
@@ -1055,26 +1095,34 @@ export class Stage {
     scroller.scrollTo({ top: r.y - 90, behavior });
   }
 
-  /** The page goes along when something is held at its top or bottom. */
+  /** The page goes along when something is held at its edge. */
   scrollAtEdges(drag: Drag): void {
     const { scroller } = this.places;
-    if (this.at.height <= scroller.clientHeight + 1) return;
-    const { top, bottom } = scroller.getBoundingClientRect();
-    let by = 0;
-    if (drag.y < top + 46) by = -(top + 46 - drag.y) / 4;
-    else if (drag.y > bottom - 46 && drag.y < bottom) {
-      by = (drag.y - bottom + 46) / 4;
+    const { clientWidth, clientHeight, scrollLeft, scrollTop } = scroller;
+    const r = scroller.getBoundingClientRect();
+    const edge = 46;
+    const by = (at: number, low: number, high: number) => {
+      const past = at < low + edge ? at - low - edge : at - high + edge;
+      return at < low + edge || past > 0 ? clamp(past / 4, -16, 16) : 0;
+    };
+    if (this.at.width > clientWidth + 1) {
+      scroller.scrollLeft += by(drag.x, r.left, r.left + clientWidth);
     }
-    if (!by) return;
-    const was = scroller.scrollTop;
-    scroller.scrollTop += clamp(by, -16, 16);
-    if (scroller.scrollTop !== was) drag.move(drag.x, drag.y);
+    // Under the page are the days: held over those, it stays.
+    if (this.at.height > clientHeight + 1 && drag.y < r.bottom) {
+      scroller.scrollTop += by(drag.y, r.top, r.bottom);
+    }
+    const moved =
+      scroller.scrollLeft !== scrollLeft || scroller.scrollTop !== scrollTop;
+    if (moved) drag.move(drag.x, drag.y);
   }
 
   /** A copy of a card in the air, where the page's edges do not cut it. */
   ghostOf(card: CardThing, r: DOMRect) {
     const copy = card.el.cloneNode(true) as HTMLElement;
-    copy.classList.remove(..."slot sel peek wide left land dim lit".split(" "));
+    copy.classList.remove(
+      ..."slot sel peek wide left land dim lit on".split(" "),
+    );
     copy.classList.add("ghost");
     copy.removeAttribute("data-id");
     copy.removeAttribute("role");

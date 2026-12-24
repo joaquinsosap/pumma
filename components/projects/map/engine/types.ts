@@ -1,6 +1,6 @@
 // What the page hands to the engine, and what the engine asks of the page.
 
-import type { ProjectLayout } from "@/lib/schemas";
+import type { ProjectCategory, ProjectLayout } from "@/lib/schemas";
 import type { Card, CardChange, Divide } from "@/lib/project-map";
 import type { SizeChoice } from "@/lib/project-map-layout";
 
@@ -23,15 +23,17 @@ export type MapData = {
   /** The tags that make boxes here. */
   tags: MapTag[];
   layout: ProjectLayout;
+  /** What the tags are sorted into. */
+  categories: ProjectCategory[];
   /** The day it is for this person, from the server. */
   today: string;
-  /** May move cards, and may make and join tags. */
+  /** May move cards, and may make, join and sort tags. */
   canEdit: boolean;
   canTag: boolean;
 };
 
 /** The ways to look at the same cards. */
-export const VIEWS = ["map", "timeline"] as const;
+export const VIEWS = ["map", "timeline", "venn"] as const;
 export type ViewName = (typeof VIEWS)[number];
 
 /** How many days the timeline shows at once. */
@@ -71,6 +73,12 @@ export type Draft = {
 export type Host = {
   save(change: Save): void;
   arrange(next: ProjectLayout, before: ProjectLayout): void;
+  /** Tags into categories, and where those stand. `said` as in a save. */
+  sort(
+    next: ProjectCategory[],
+    before: ProjectCategory[],
+    said: string | null,
+  ): void;
   choose(next: Partial<Choices>): void;
   /** Go to another view, with only this box on the page when one is named. */
   look(view: ViewName, only?: string): void;
@@ -79,6 +87,8 @@ export type Host = {
   askDay(ids: string[], beside: DOMRect): void;
   /** A name for a new tag. The answer comes back through `named`. */
   askName(beside: DOMRect): void;
+  /** The name and colour of a category, or the name of a new one. The answer comes back through `category`. */
+  askCategory(id: string | null, beside: DOMRect): void;
   join(from: string, into: string): void;
   say(text: string): void;
   /** For people who hear the page instead of seeing it. */

@@ -25,7 +25,7 @@ import type { Project, Tag, Task } from "@/lib/schemas";
 import { isViewOnly, taskRefusal } from "@/lib/sharing/rules";
 import { paint } from "@/lib/themes";
 import { useIsDesktop } from "@/lib/use-media-query";
-import { NameTag, PickDay } from "./Beside";
+import { EditCategory, NameCategory, NameTag, PickDay } from "./Beside";
 import { createProjectMap, type ProjectMap as Engine } from "./engine";
 import {
   VIEWS,
@@ -43,10 +43,12 @@ import { Segments } from "./Segments";
 import { useMapSaves } from "./use-map-saves";
 import "./map.css";
 import "./timeline.css";
+import "./venn.css";
 
 const VIEWED = [
   ["map", "Map"],
   ["timeline", "Timeline"],
+  ["venn", "Venn"],
 ] as const satisfies readonly (readonly [ViewName, string])[];
 const DIVIDED = [
   ["tag", "Tags"],
@@ -104,9 +106,9 @@ const typing = () =>
   );
 
 /**
- * One project on one page, seen two ways: a box per tag, step or priority
- * with the days along the bottom, and a timeline of the same cards. Every card
- * can be dragged to anywhere.
+ * One project on one page, seen three ways: a box per tag, step or priority
+ * with the days along the bottom, a timeline of the same cards, and a Venn of
+ * the categories its tags are in. Everything can be dragged to anywhere.
  *
  * React draws the line over it and saves. The boxes, the cards and the days are
  * drawn and moved by the engine (./engine), which is told what to show through
@@ -161,6 +163,7 @@ export function ProjectMap({
         .filter((t) => boxes.has(t.id))
         .map(({ id, name, color }) => ({ id, name, color })),
       layout: project.layout ?? { order: [], folded: [] },
+      categories: project.categories ?? [],
       today,
       canEdit: !isViewOnly(project),
       canTag: !project.sharing || project.sharing.role === "owner",
@@ -190,6 +193,10 @@ export function ProjectMap({
   const [picked, setPicked] = useState<string[]>([]);
   const [asksDay, setAsksDay] = useState<{ ids: string[]; rect: DOMRect }>();
   const [asksName, setAsksName] = useState<DOMRect>();
+  const [asksCategory, setAsksCategory] = useState<{
+    id: string | null;
+    rect: DOMRect;
+  }>();
   const [said, setSaid] = useState("");
 
   const page = useRef<HTMLDivElement>(null);
@@ -202,6 +209,7 @@ export function ProjectMap({
   const host: Host = {
     save: saves.save,
     arrange: saves.arrange,
+    sort: saves.sort,
     choose,
     look: (next, only) => {
       engine.current?.look(next, only);
@@ -210,6 +218,7 @@ export function ProjectMap({
     open: (id) => void setTaskId(id),
     askDay: (ids, rect) => setAsksDay({ ids, rect }),
     askName: setAsksName,
+    askCategory: (id, rect) => setAsksCategory({ id, rect }),
     join: (from, into) => void saves.join(from, into),
     say: (text) => toast(text, { id: "map-said" }),
     announce: setSaid,
@@ -227,11 +236,13 @@ export function ProjectMap({
     const through: Host = {
       save: (a) => now.current.host.save(a),
       arrange: (a, b) => now.current.host.arrange(a, b),
+      sort: (a, b, c) => now.current.host.sort(a, b, c),
       choose: (a) => now.current.host.choose(a),
       look: (a, b) => now.current.host.look(a, b),
       open: (a) => now.current.host.open(a),
       askDay: (a, b) => now.current.host.askDay(a, b),
       askName: (a) => now.current.host.askName(a),
+      askCategory: (a, b) => now.current.host.askCategory(a, b),
       join: (a, b) => now.current.host.join(a, b),
       say: (a) => now.current.host.say(a),
       announce: (a) => now.current.host.announce(a),
@@ -314,6 +325,7 @@ export function ProjectMap({
 
   const { length: all } = shown.tasks;
   const done = shown.tasks.filter((t) => t.status === "done").length;
+  const edited = shown.categories.find((c) => c.id === asksCategory?.id);
   const editor = task && {
     key: task.id,
     task,
@@ -391,6 +403,18 @@ export function ProjectMap({
               />
             </>
           )}
+          {view === "venn" && shown.canTag && (
+            <button
+              type="button"
+              className="tool"
+              onClick={(e) => {
+                const rect = e.currentTarget.getBoundingClientRect();
+                setAsksCategory({ id: null, rect });
+              }}
+            >
+              New category
+            </button>
+          )}
           <button
             type="button"
             className="tool"
@@ -430,7 +454,8 @@ export function ProjectMap({
           <HowTo view={view} />
         </div>
         <div ref={well} className={`new-well ${shown.canTag ? "can" : ""}`}>
-          Drop here for a new tag
+          <span className="for-cards">Drop here for a new tag</span>
+          <span className="for-tags">Drop here for a new category</span>
         </div>
       </div>
 
@@ -438,7 +463,9 @@ export function ProjectMap({
         <div ref={world} className="world" />
       </div>
       {!all && (
-        <div className="nothing">
+        <div
+          className={`nothing ${view === "venn" && shown.categories.length ? "low" : ""}`}
+        >
           <div className="pointer-events-auto flex flex-col items-center gap-3">
             <p className="m-0">
               Nothing in {project.title} yet. Type its first task in the bar.
@@ -503,6 +530,26 @@ export function ProjectMap({
             setAsksName(undefined);
             engine.current?.named(name);
           }}
+        />
+      )}
+      {asksCategory?.id === null && (
+        <NameCategory
+          rect={asksCategory.rect}
+          categories={shown.categories}
+          onName={(name) => {
+            setAsksCategory(undefined);
+            engine.current?.addCategory(name);
+          }}
+        />
+      )}
+      {asksCategory && edited && (
+        <EditCategory
+          rect={asksCategory.rect}
+          category={edited}
+          categories={shown.categories}
+          onChange={(some) => engine.current?.changeCategory(edited.id, some)}
+          onRemove={() => engine.current?.removeCategory(edited.id)}
+          onClose={() => setAsksCategory(undefined)}
         />
       )}
       {editor && isDesktop && (

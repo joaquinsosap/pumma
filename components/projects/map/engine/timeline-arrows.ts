@@ -2,18 +2,10 @@
 
 import { AFTER_MAX, chainOf, closesCircle } from "@/lib/project-timeline";
 import type { CardChange } from "@/lib/project-map";
-import { esc } from "./dom";
+import { esc, svg } from "./dom";
 import { DRAFT_ID, type Point } from "./stage";
 import { short, type Timeline } from "./timeline";
 import { around } from "./tip";
-
-const SVG = "http://www.w3.org/2000/svg";
-
-function svg(name: string, className: string): SVGElement {
-  const el = document.createElementNS(SVG, name);
-  el.setAttribute("class", className);
-  return el;
-}
 
 type Wire = { g: SVGElement; wide: Element; line: Element; tip: Element };
 

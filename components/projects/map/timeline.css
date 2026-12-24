@@ -3,7 +3,7 @@
    (the lanes' names) and --tw (the room for a bar's words). */
 
 .map-page {
-  &:not([data-view="map"]) .week-in,
+  &[data-view="timeline"] .week-in,
   &:not([data-view="map"]) .map-far .track {
     display: none;
   }

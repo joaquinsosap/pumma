@@ -147,11 +147,10 @@ export class Hand {
     this.peek.close();
     if (id === DRAFT_ID) return false;
     const { view } = stage;
+    view?.leaveIt();
+    if (id && (!view || view.placeIn)) return this.takeCards(id, x, y);
     const around = view?.lasso && press.keys && !press.touch;
     if (view && !(around && !id && box === undefined)) return view.take(press);
-    if (id) {
-      return this.takeCards(id, x, y);
-    }
     if (box !== undefined) return stage.data.canEdit && this.takeBox(box, x, y);
     if (press.touch) return false;
     this.startLasso(x, y, press.keys);
@@ -177,12 +176,12 @@ export class Hand {
     e.preventDefault();
   };
 
-  private clicked({ id, box, keys, touch }: Press): void {
+  private clicked(press: Press): void {
     const { stage } = this;
     const { picked } = stage;
-    if (id === DRAFT_ID) return;
+    const { id, box, keys } = press;
+    if (id === DRAFT_ID || stage.view?.clicked(press)) return;
     if (id) {
-      if (touch && stage.view?.tapped(id)) return;
       if (!keys) return stage.host.open(id);
       if (!picked.delete(id)) picked.add(id);
       return stage.relayout();
@@ -274,7 +273,10 @@ export class Hand {
         thing.k = 330;
         thing.c = 30;
       }
-      thing.to({ w: Math.min(rects[n].width, 320) });
+      // A dot opens up into its card.
+      thing.to(
+        stage.view ? { w: 240, h: 28 } : { w: Math.min(rects[n].width, 320) },
+      );
       return { ...ghost, id, n };
     });
     if (ids.length > 1) {
@@ -381,25 +383,25 @@ export class Hand {
       const key =
         y > r.top - 6 && y < r.bottom + 30 ? this.boxUnder(p, 5) : null;
       if (key !== null) {
-        const box = {
-          key,
-          ids: stage.idsIn(key, true),
-          runOf: stage.choices.divide === "tag" ? null : stage.runOf,
-        };
-        const { size, boxes } = stage.at;
-        const index = placeInBox(
-          boxes[key],
-          box,
-          size,
-          stage.measure,
-          p.x,
-          p.y,
-        );
+        const index = stage.view?.placeIn
+          ? stage.view.placeIn(key, p)
+          : this.placeOnMap(key, p);
         stage.over = { box: key, index };
       }
     }
     well.classList.toggle("on", Boolean(stage.over && "well" in stage.over));
     return day || was !== JSON.stringify(stage.over);
+  }
+
+  private placeOnMap(key: string, { x, y }: Point): number {
+    const { stage } = this;
+    const { size, boxes } = stage.at;
+    const box = {
+      key,
+      ids: stage.idsIn(key, true),
+      runOf: stage.divide === "tag" ? null : stage.runOf,
+    };
+    return placeInBox(boxes[key], box, size, stage.measure, x, y);
   }
 
   private boxUnder({ x, y }: Point, slack = 0): string | null {
@@ -455,7 +457,7 @@ export class Hand {
   /** Cards take this place in a box, and what the box stands for. `home` is the box they were taken from. */
   putInBox(ids: string[], to: string, index: number, home?: string): void {
     const { stage } = this;
-    const { divide } = stage.choices;
+    const { divide } = stage;
     let moving = ids;
     if (divide === "step") {
       const changes = ids.filter((id) => stage.byId.get(id)!.status !== to);
@@ -594,7 +596,7 @@ export class Hand {
       stage.save(changes, said, tag ? undefined : name);
       stage.apply(changes);
       stage.letPickedGo();
-      if (stage.choices.divide !== "tag") stage.host.choose({ divide: "tag" });
+      if (stage.divide !== "tag") stage.host.choose({ divide: "tag" });
     }
     stage.relayout();
     ghosts.forEach((g) => this.flyHome(g));
@@ -610,7 +612,7 @@ export class Hand {
     const box = stage.boxes.get(stage.boxId(key));
     const rect = stage.at.boxes[key];
     if (!box || !rect) return false;
-    const byTag = stage.choices.divide === "tag";
+    const byTag = stage.divide === "tag";
     const p = stage.toWorld(x, y);
     const gx = p.x - rect.x;
     const gy = p.y - rect.y;

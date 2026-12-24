@@ -1,9 +1,10 @@
 "use client";
 
 import { useMemo, useState, type ReactNode } from "react";
-import { ChevronLeft, ChevronRight } from "@/components/icons";
+import { ChevronLeft, ChevronRight, Trash2 } from "@/components/icons";
 import { buildMonthCells, MonthCells } from "@/components/shell/MonthCells";
 import { useTimezone } from "@/components/shell/TimeZoneProvider";
+import { ColorSwatch } from "@/components/ui/color-swatch";
 import { Input } from "@/components/ui/input";
 import {
   Popover,
@@ -11,6 +12,9 @@ import {
   PopoverContent,
 } from "@/components/ui/popover";
 import { isReservedTagName } from "@/lib/omni-reserved";
+import { CATEGORY_NAME_MAX, nameIsTaken } from "@/lib/project-categories";
+import type { ProjectCategory } from "@/lib/schemas";
+import { TAG_PALETTE } from "@/lib/types";
 
 /** A small window beside something the engine drew, which React has no element of. */
 function Beside({
@@ -121,56 +125,51 @@ export function PickDay({
   );
 }
 
-const TAG_MAX = 40;
-
-/** The name of a tag being made, for the cards let go on the well. Null: thought better of it. */
-export function NameTag({
-  rect,
+/** One name to type, and what is wrong with it. */
+function NameForm({
+  label,
+  max,
+  first = "",
+  button,
+  wrongWith,
   onName,
 }: {
-  rect: DOMRect;
-  onName: (name: string | null) => void;
+  label: string;
+  max: number;
+  first?: string;
+  button: string;
+  /** Why this can't be the name, or null. */
+  wrongWith: (text: string) => string | null;
+  onName: (text: string) => void;
 }) {
-  const [text, setText] = useState("");
-  const name = text
-    .trim()
-    .toLowerCase()
-    .replace(/^#+/, "")
-    .replace(/\s+/g, "-");
-  const wrong =
-    name && isReservedTagName(name)
-      ? `The bar already uses the word "${name}"`
-      : null;
+  const [text, setText] = useState(first);
+  const wrong = text.trim() ? wrongWith(text) : null;
+  const ready = text.trim() !== "" && !wrong;
   return (
-    <Beside
-      rect={rect}
-      onClose={() => onName(null)}
-      label="Name of the tag"
-      align="end"
-      className="p-2"
-    >
+    <>
       <form
         className="flex gap-1.5"
         onSubmit={(e) => {
           e.preventDefault();
-          if (name && !wrong) onName(name);
+          if (ready) onName(text);
         }}
       >
         <Input
           autoFocus
           value={text}
-          maxLength={TAG_MAX}
+          maxLength={max}
+          onFocus={(e) => e.target.select()}
           onChange={(e) => setText(e.target.value)}
-          placeholder="Name of the tag"
-          aria-label="Name of the tag"
+          placeholder={label}
+          aria-label={label}
           className="h-9 w-[210px]"
         />
         <button
           type="submit"
-          disabled={!name || Boolean(wrong)}
+          disabled={!ready}
           className="h-9 cursor-pointer rounded-lg bg-primary px-3.5 text-[12.5px] font-bold text-background disabled:cursor-not-allowed disabled:opacity-50"
         >
-          Make it
+          {button}
         </button>
       </form>
       {wrong && (
@@ -181,6 +180,137 @@ export function NameTag({
           {wrong}
         </p>
       )}
+    </>
+  );
+}
+
+const TAG_MAX = 40;
+const asTag = (text: string) =>
+  text.trim().toLowerCase().replace(/^#+/, "").replace(/\s+/g, "-");
+
+/** The name of a tag being made, for the cards let go on the well. Null: thought better of it. */
+export function NameTag({
+  rect,
+  onName,
+}: {
+  rect: DOMRect;
+  onName: (name: string | null) => void;
+}) {
+  return (
+    <Beside
+      rect={rect}
+      onClose={() => onName(null)}
+      label="Name of the tag"
+      align="end"
+      className="p-2"
+    >
+      <NameForm
+        label="Name of the tag"
+        max={TAG_MAX}
+        button="Make it"
+        wrongWith={(text) => {
+          const name = asTag(text);
+          if (!name) return "A name needs a letter or a number";
+          return isReservedTagName(name)
+            ? `The bar already uses the word "${name}"`
+            : null;
+        }}
+        onName={(text) => onName(asTag(text))}
+      />
+    </Beside>
+  );
+}
+
+const TAKEN = "Another category has that name";
+
+/** The name of a category being made. Null: thought better of it. */
+export function NameCategory({
+  rect,
+  categories,
+  onName,
+}: {
+  rect: DOMRect;
+  categories: ProjectCategory[];
+  onName: (name: string | null) => void;
+}) {
+  return (
+    <Beside
+      rect={rect}
+      onClose={() => onName(null)}
+      label="Name of the category"
+      align="end"
+      className="p-2"
+    >
+      <NameForm
+        label="Name of the category"
+        max={CATEGORY_NAME_MAX}
+        button="Make it"
+        wrongWith={(text) => (nameIsTaken(categories, text) ? TAKEN : null)}
+        onName={(text) => onName(text.trim())}
+      />
+    </Beside>
+  );
+}
+
+/** Another name or colour for a category, or no more of it. */
+export function EditCategory({
+  rect,
+  category,
+  categories,
+  onChange,
+  onRemove,
+  onClose,
+}: {
+  rect: DOMRect;
+  category: ProjectCategory;
+  categories: ProjectCategory[];
+  onChange: (some: Partial<Pick<ProjectCategory, "name" | "color">>) => void;
+  onRemove: () => void;
+  onClose: () => void;
+}) {
+  const { id, name, color } = category;
+  return (
+    <Beside
+      rect={rect}
+      onClose={onClose}
+      label={`Category ${name}`}
+      align="center"
+      className="p-2"
+    >
+      <NameForm
+        label="Name of the category"
+        max={CATEGORY_NAME_MAX}
+        first={name}
+        button="Save"
+        wrongWith={(text) => (nameIsTaken(categories, text, id) ? TAKEN : null)}
+        onName={(text) => {
+          if (text.trim() !== name) onChange({ name: text.trim() });
+          onClose();
+        }}
+      />
+      <div className="mt-2.5 flex items-center gap-2 px-1 pb-0.5">
+        {TAG_PALETTE.map((c, i) => (
+          <ColorSwatch
+            key={c}
+            color={c}
+            picked={c === color}
+            title={`Color ${i + 1}`}
+            onClick={() => c !== color && onChange({ color: c })}
+            className="h-6 w-6"
+          />
+        ))}
+        <button
+          type="button"
+          onClick={() => {
+            onRemove();
+            onClose();
+          }}
+          className="ml-auto flex h-7 cursor-pointer items-center gap-1.5 rounded-lg px-2 text-[12px] font-semibold text-[var(--prio-high-ink)] hover:bg-hover"
+        >
+          <Trash2 className="h-3.5 w-3.5" />
+          Remove
+        </button>
+      </div>
     </Beside>
   );
 }

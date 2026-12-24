@@ -9,6 +9,16 @@ export function make(cls: string, html = "", tag = "div"): HTMLElement {
   return el;
 }
 
+const SVG = "http://www.w3.org/2000/svg";
+export function svg<T extends SVGElement = SVGElement>(
+  name: string,
+  className = "",
+): T {
+  const el = document.createElementNS(SVG, name) as T;
+  if (className) el.setAttribute("class", className);
+  return el;
+}
+
 const ENTITIES: Record<string, string> = {
   "&": "&amp;",
   "<": "&lt;",

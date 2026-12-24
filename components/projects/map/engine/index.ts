@@ -7,6 +7,7 @@ import { Keys } from "./keys";
 import { Peek } from "./peek";
 import { Timeline } from "./timeline";
 import type { Choices, Draft, Host, MapData, ViewName } from "./types";
+import { Venn } from "./venn";
 import { Week } from "./week";
 
 export type ProjectMap = ReturnType<typeof createProjectMap>;
@@ -23,7 +24,8 @@ export function createProjectMap(
 ) {
   const stage = new Stage(places, host, data, choices);
   const timeline = new Timeline(stage);
-  const views = { map: null, timeline };
+  const venn = new Venn(stage, (id, key) => hand.putInBox([id], key, 0));
+  const views = { map: null, timeline, venn };
   const week = new Week(stage);
   const peek = new Peek(stage);
   const hand = new Hand(stage, week, peek);
@@ -193,6 +195,12 @@ export function createProjectMap(
     finish: (ids: string[]) => stage.finish(ids),
     named: (name: string | null) => hand.named(name),
     unpick: () => hand.unpick(),
+
+    /** The name of a new category, or null when nobody wanted one after all. */
+    addCategory: (name: string | null) => venn.add(name),
+    changeCategory: (id: string, some: { name?: string; color?: string }) =>
+      venn.change(id, some),
+    removeCategory: (id: string) => venn.remove(id),
 
     destroy() {
       stage.view?.leave();
