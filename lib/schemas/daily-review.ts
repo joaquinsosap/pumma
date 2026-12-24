@@ -59,6 +59,18 @@ export const reviewRowSchema = z.object({
   likelyTicks: z.array(z.string()).default([]),
   /** Fingerprint of the suggestion as it last came in. Sealed like the words: a short title can be guessed from it. */
   mark: z.string().default(""),
+  /** Two sentences: what was done and how it stood at the end. */
+  said: z.string().default(""),
+  /** Tasks this work made, finished or changed by itself, the most telling first. */
+  cards: z.array(z.string()).default([]),
+  /** False when it needs no answer: it is on the tasks above, or was left out before. */
+  asks: z.boolean().default(true),
+  /** A task that may be this very work. Asked about, never taken as so. */
+  maybeTaskId: z.string().nullable().default(null),
+  /** An errand of a minute. They wait together at the end of the page. */
+  small: z.boolean().default(false),
+  /** On a line added by hand: the small ones it saves as one task. */
+  gathers: z.array(z.string()).default([]),
   edited: z.boolean().default(false),
   /** It came in different after an edit or an answer, so it has to be answered again. */
   changed: z.boolean().default(false),

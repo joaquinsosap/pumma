@@ -13,6 +13,8 @@ import {
 import { applyRows, type Applied } from "@/lib/daily-review/apply-server";
 import { isReviewable } from "@/lib/daily-review/day";
 import { knownFiling } from "@/lib/daily-review/filing";
+import { smallIn, togetherOf } from "@/lib/daily-review/known";
+import { smallTitle } from "@/lib/daily-review/said";
 import { settled } from "@/lib/daily-review/settle";
 import { reviewIsOn } from "@/lib/daily-review/switch";
 import { PROJECT_GONE, dueRow } from "@/lib/daily-review/view";
@@ -256,6 +258,46 @@ function busy(row: ReviewRow): string | null {
   if (row.state === "saved") return "This one is already saved.";
   if (row.state === "saving") return "This one is being saved right now.";
   return null;
+}
+
+const gatherSchema = z.object({
+  ...place,
+  id: z.string().regex(/^m:[0-9a-f]{24}$/, "Invalid id"),
+});
+
+/** Puts the day's errands on one line that adds them as a single finished task. A draft like any answer: Remove gives them back. */
+export async function gatherSmall(
+  input: z.infer<typeof gatherSchema>,
+): Promise<ActionResult> {
+  const parsed = gatherSchema.safeParse(input);
+  if (!parsed.success) return { ok: false, error: "Invalid input" };
+  const { date, id, stamp } = parsed.data;
+  const open = await openDay(date);
+  if (typeof open === "string") return { ok: false, error: open };
+  const projects = await listProjects(open.userId);
+  return changeRow(
+    open,
+    date,
+    id,
+    (row, { rows }) => {
+      // Sent twice, the second one finds them on this line already.
+      if (row.gathers.length) return row;
+      const small = smallIn(rows);
+      if (!small.length) return "There are no small things left here.";
+      const { gathers, projectId } = togetherOf(small);
+      const project = projects.find((p) => p.id === projectId);
+      return {
+        ...row,
+        title: smallTitle(date),
+        gathers,
+        projectId: project && !addRefusal(project) ? project.id : null,
+        edited: true,
+        pick: "add_done",
+        stamp,
+      };
+    },
+    reviewRowSchema.parse({ id, kind: "new" }),
+  );
 }
 
 const linkSchema = z.object({ ...place, taskId: entityId });

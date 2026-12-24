@@ -47,6 +47,7 @@ vi.mock("@/lib/db/tasks", async (original) => {
 import {
   answerReviewRow,
   applyReview,
+  gatherSmall,
   linkReviewRow,
   writeReviewWork,
 } from "@/lib/actions/daily-review";
@@ -311,6 +312,49 @@ describe("applying", () => {
       new Set([flag.id, bugs.id, me.tags.personal]),
     );
     expect((await access.listTags(me.id)).length).toBe(tagsBefore);
+  });
+
+  it("saves the small things as one done task with a line for each", async () => {
+    await suggest(
+      { id: "w:00000001", title: "Called Leo", small: true },
+      { id: "w:00000002", title: "Restarted Bluetooth", small: true },
+      { id: "w:00000003", title: "Mended the gate" },
+    );
+    const line = { date: DAY, id: `m:${newId()}`, stamp: newId() };
+    expect(await gatherSmall(line)).toEqual({ ok: true });
+    expect(await gatherSmall({ ...line, stamp: newId() })).toEqual({ ok: true });
+    expect(await titles()).toEqual([]);
+
+    expect((await apply([line])).ok).toBe(true);
+    const [made, ...rest] = await access.listTasks(me.id);
+    expect(rest).toEqual([]);
+    expect(made).toMatchObject({
+      title: "Small things, Dec 21",
+      status: "done",
+      completedAt: DAY,
+      subtasks: [
+        { title: "Called Leo", done: true },
+        { title: "Restarted Bluetooth", done: true },
+      ],
+    });
+  });
+
+  it("gives the small things back when their line is taken out", async () => {
+    await suggest({ id: "w:00000001", title: "Called Leo", small: true });
+    const line = { date: DAY, id: `m:${newId()}`, stamp: newId() };
+    await gatherSmall(line);
+    const again = { date: DAY, id: `m:${newId()}`, stamp: newId() };
+    expect(await gatherSmall(again)).toMatchObject({ ok: false });
+    await pick(line.id, "skip");
+    expect(await rowOf(line.id)).toBeUndefined();
+    expect(await gatherSmall(again)).toEqual({ ok: true });
+  });
+
+  it("keeps what was said about the work on the task it adds", async () => {
+    await suggest({ id: "w:00000001", said: "Wrote it. It is on the site." });
+    await apply([await pick("w:00000001", "add_done")]);
+    const [made] = await access.listTasks(me.id);
+    expect(made.description).toBe("Wrote it. It is on the site.");
   });
 
   it("adds open work with the date it was given, or none", async () => {

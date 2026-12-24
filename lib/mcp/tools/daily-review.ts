@@ -10,6 +10,7 @@ import * as z from "zod/v4";
 import { coveredBy } from "@/lib/daily-review/answer";
 import { isReviewable, shiftDay } from "@/lib/daily-review/day";
 import {
+  AROUND,
   MAX_SUGGESTIONS,
   keyOf,
   land,
@@ -72,6 +73,35 @@ const item = z.strictObject({
     .max(50)
     .default([])
     .describe("Checklist items of that task that look finished."),
+  said: line(320)
+    .default("")
+    .describe(
+      "Two short sentences the user can tell it by: what was done, and how it stood at the end.",
+    ),
+  cards: z
+    .array(id)
+    .max(100)
+    .default([])
+    .describe(
+      "Tasks this work created, finished or changed itself, the most telling first.",
+    ),
+  asks: z
+    .boolean()
+    .default(true)
+    .describe(
+      "False when there is nothing to answer: the work is on the tasks in cards, or the user left it out before. It is shown all the same.",
+    ),
+  maybeTaskId: id
+    .nullish()
+    .describe(
+      "A task that may be this very work, finished ones too. The user is asked whether it is.",
+    ),
+  small: z
+    .boolean()
+    .default(false)
+    .describe(
+      "An errand with no project of its own, such as sending a message. These wait together at the end of the page.",
+    ),
 });
 type Item = z.infer<typeof item>;
 
@@ -99,9 +129,10 @@ function problemWith(it: Item, lists: Lists): Refused | null {
   const project = it.projectId ? lists.projects.get(it.projectId) : null;
   if (it.projectId && !project) return "unknown_project";
   if (it.tagIds.some((t) => !lists.tags.has(t))) return "unknown_tag";
-  if (task ? taskRefusal(task, "edit") : addRefusal(project ?? null)) {
+  // Nothing is written for a line that asks nothing.
+  const writes = task || it.asks;
+  if (writes && (task ? taskRefusal(task, "edit") : addRefusal(project ?? null)))
     return "view_only";
-  }
   const items = task?.subtasks ?? [];
   return it.likelyTicks.some((t) => !items.some((s) => s.id === t))
     ? "unknown_checklist_item"
@@ -229,6 +260,13 @@ export const submitDailyReview = defineTool({
             taskId: it.taskId ?? null,
             projectId: it.projectId ?? null,
             likely: it.likely ?? null,
+            // These only point. One that says too much or names a task gone since is left off, and its line stays.
+            said: saysTooMuch(it.said) ? "" : it.said,
+            cards: it.cards.filter((c) => lists.tasks.has(c)),
+            maybeTaskId:
+              it.maybeTaskId && lists.tasks.has(it.maybeTaskId)
+                ? it.maybeTaskId
+                : null,
           },
           oid(),
         );
@@ -321,6 +359,14 @@ async function outcomes(userId: string, review: DailyReview) {
     if (task?.status === "done") {
       return { ...over, result: "already" as const, savedAt: null };
     }
+    const together = rows.find(
+      (r) => r.state === "saved" && r.gathers.includes(row.id),
+    );
+    if (together) {
+      // Saved with the other small ones. That task is about none of them alone.
+      const { savedAt } = together;
+      return { ...over, result: "kept" as const, taskId: null, savedAt };
+    }
     const by = coveredBy(row, rows);
     return by?.state === "saved"
       ? { ...over, result: "kept" as const, savedAt: by.savedAt }
@@ -399,7 +445,8 @@ export const getDailyReview = defineTool({
           return `${d.date}: received ${d.received.receivedAt}, ${saved} of ${d.items.length} decided`;
         })
         .join("\n"),
-      data: { on: true, days },
+      // What a helper may say around an item here. An older PUMMA refuses a draft with any of it.
+      data: { on: true, accepts: AROUND, days },
     };
   },
 });

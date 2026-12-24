@@ -220,6 +220,45 @@ describe("one question per task", () => {
   });
 });
 
+describe("work nobody has to answer", () => {
+  const card = aTask({
+    id: id(4),
+    title: "Mend the gate",
+    status: "done",
+    completedAt: DAY,
+  });
+  const known = aRow({ id: "w:00000001", asks: false, cards: [card.id] });
+  const small = aRow({ id: "w:00000002", title: "Called Leo", small: true });
+
+  it("is on the page with its tasks, and waits for nothing", () => {
+    const v = view({
+      review: aReview({ draft, rows: [known, small] }),
+      tasks: [card],
+    });
+    expect(v).toMatchObject({ open: 0, pending: 0, finished: [], missing: [] });
+    expect(v.known).toMatchObject([
+      { id: known.id, cards: [{ id: card.id, title: card.title, done: true }] },
+    ]);
+    expect(v.small).toMatchObject([{ title: "Called Leo" }]);
+  });
+
+  it("names its tasks once, not under what was tracked too", () => {
+    const v = view({ review: aReview({ draft, rows: [known] }), tasks: [card] });
+    expect(v.tracked).toEqual([]);
+  });
+
+  it("points at the task it may be, done or not, until it is reworded", () => {
+    const row = aRow({ maybeTaskId: card.id });
+    const maybe = (over = {}) =>
+      view({
+        review: aReview({ draft, rows: [{ ...row, ...over }] }),
+        tasks: [card],
+      }).missing[0]?.maybe;
+    expect(maybe()).toEqual({ id: card.id, title: card.title, done: true });
+    expect(maybe({ edited: true })).toBeNull();
+  });
+});
+
 describe("what was applied", () => {
   const saved = aRow({
     id: `t:${due.id}`,

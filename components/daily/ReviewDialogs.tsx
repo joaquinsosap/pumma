@@ -414,6 +414,9 @@ function Change({
     <div className="paper-ask-row">
       <div className="paper-ask-what">
         <b>{row.title}</b>
+        {row.kind === "new" && writes(row) && row.said && (
+          <p className="text-[13px]">{row.said}</p>
+        )}
         <Where row={row} />
         {alsoKnow(row).map((line) => (
           <p key={line} className="text-[13px] text-muted">
@@ -436,32 +439,50 @@ function Change({
 /** The project and tags of a row, in the paper's small print. */
 export function Where({
   row,
+  under,
   onPlace,
   children,
 }: {
   row: ViewRow;
+  /** Its project is the heading above, so it is not named again. */
+  under?: boolean;
   /** Asks for the project instead of saying it has none. */
   onPlace?: () => void;
   children?: ReactNode;
 }) {
+  const named = [
+    ...row.tags.map((t) => (
+      <span key={t.id} className="text-[var(--project-ink)]">
+        #{t.name}
+      </span>
+    )),
+    ...(row.ticket ? [<span key="ticket">{row.ticket}</span>] : []),
+  ];
+  const project = onPlace ? (
+    <button
+      key="project"
+      type="button"
+      className="paper-link"
+      onClick={onPlace}
+    >
+      Which project?
+    </button>
+  ) : under ? null : (
+    <span key="project">{row.project?.title ?? "No project"}</span>
+  );
+  const parts = project ? [project, ...named] : named;
   return (
     <div className="paper-where">
-      <span>
-        {onPlace ? (
-          <button type="button" className="paper-link" onClick={onPlace}>
-            Which project?
-          </button>
-        ) : (
-          (row.project?.title ?? "No project")
-        )}
-        {row.tags.map((t) => (
-          <span key={t.id}>
-            {" · "}
-            <span className="text-[var(--project-ink)]">#{t.name}</span>
-          </span>
-        ))}
-        {row.ticket && ` · ${row.ticket}`}
-      </span>
+      {parts.length > 0 && (
+        <span>
+          {parts.map((part, i) => (
+            <span key={part.key}>
+              {i > 0 && " · "}
+              {part}
+            </span>
+          ))}
+        </span>
+      )}
       {children}
     </div>
   );

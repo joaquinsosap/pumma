@@ -9,6 +9,7 @@ import {
 } from "@/lib/schemas/daily-review";
 import { coveredBy, standing } from "@/lib/daily-review/answer";
 import { knownFiling, sideOfWork } from "@/lib/daily-review/filing";
+import { asking, isKnown, smallIn } from "@/lib/daily-review/known";
 import {
   countPlan,
   followPlan,
@@ -29,12 +30,16 @@ import { ticketFromUrl } from "@/lib/ticket-link";
 import { dayOfStamp } from "@/lib/timezone";
 import type { LifeView } from "@/lib/types";
 
+/** A task as a link. */
+export type Card = { id: string; title: string; done: boolean };
+
 export type ViewRow = Pick<
   ReviewRow,
   | "id"
   | "kind"
   | "taskId"
   | "why"
+  | "said"
   | "likely"
   | "changed"
   | "pick"
@@ -53,6 +58,12 @@ export type ViewRow = Pick<
   tagIds: string[];
   project: { title: string; color: string } | null;
   tags: { id: string; name: string; color: string }[];
+  /** Tasks this work made, finished or changed. */
+  cards: Card[];
+  /** A task that may be this very work. */
+  maybe: Card | null;
+  /** What this line saves together: the names of the small ones. */
+  gathers: string[];
   /** Work the helper could not place, so it asks which project. */
   unplaced: boolean;
   /** Checklist items nobody ticked yet. */
@@ -86,6 +97,12 @@ export type ReviewView = {
   worked: ViewRow[];
   /** Work with no task yet. */
   missing: ViewRow[];
+  /** Work that is on its tasks already, or was left out before. Nothing to ask. */
+  known: ViewRow[];
+  /** Errands with no project of their own. Offered together, not asked. */
+  small: ViewRow[];
+  /** Projects in the order the page has them: the one with the most open tasks first. */
+  order: string[];
   /** Due that day and still open. */
   due: ViewRow[];
   /** Due before it and still open. */
@@ -177,7 +194,15 @@ export function reviewView(input: ReviewInput): ReviewView {
 
   /** The work of a day that still needs an answer. */
   const workIn = (rows: ReviewRow[]) =>
-    rows.filter((r) => r.kind !== "due" && asks(r) && !coveredBy(r, rows));
+    asking(rows, byId).filter(
+      (r) => r.kind !== "due" && asks(r) && !coveredBy(r, rows),
+    );
+  const card = (id: string | null): Card[] => {
+    const task = id ? byId.get(id) : undefined;
+    return task
+      ? [{ id: task.id, title: task.title, done: task.status === "done" }]
+      : [];
+  };
 
   const rows = review ? current(review) : [];
   const saved = rows.filter((r) => r.state === "saved");
@@ -209,6 +234,13 @@ export function reviewView(input: ReviewInput): ReviewView {
       kind: row.kind,
       taskId: row.taskId,
       why: row.why,
+      said: row.said,
+      cards: row.cards.flatMap(card),
+      maybe:
+        (row.kind === "new" && !row.edited && card(row.maybeTaskId)[0]) || null,
+      gathers: row.gathers.flatMap(
+        (id) => rows.find((r) => r.id === id)?.title ?? [],
+      ),
       likely: row.likely,
       changed: row.changed,
       pick: row.pick,
@@ -252,6 +284,15 @@ export function reviewView(input: ReviewInput): ReviewView {
 
   const list = (from: ReviewRow[]) =>
     from.filter((r) => rowShows(r)).map(toView);
+  const known = list(rows.filter((r) => isKnown(r, byId)));
+  const small = list(smallIn(rows));
+  const openTasks = new Map<string, number>();
+  for (const t of plate) {
+    if (t.status === "done" || !t.projectId) continue;
+    openTasks.set(t.projectId, (openTasks.get(t.projectId) ?? 0) + 1);
+  }
+  const order = [...openTasks].sort((x, y) => y[1] - x[1]).map(([id]) => id);
+
   const matches = list(found.filter((r) => r.kind === "match"));
   const finished = matches.filter((r) => r.likely === "done");
   const worked = matches.filter((r) => r.likely !== "done");
@@ -276,7 +317,11 @@ export function reviewView(input: ReviewInput): ReviewView {
   const total = (view: LifeView) =>
     openIn(view) + waitingIn(view).reduce((n, d) => n + d.count, 0);
 
-  const mine = new Set(saved.flatMap((r) => r.taskId ?? []));
+  // Named by the work that finished them, so not once more under "Already tracked".
+  const mine = new Set([
+    ...saved.flatMap((r) => r.taskId ?? []),
+    ...known.flatMap((r) => r.cards.map((c) => c.id)),
+  ]);
   const matched = new Set(
     rows.filter((r) => r.kind === "match" && isOver(r)).map((r) => r.taskId),
   );
@@ -316,6 +361,9 @@ export function reviewView(input: ReviewInput): ReviewView {
     finished,
     worked,
     missing,
+    known,
+    small,
+    order,
     due,
     older,
     tracked,

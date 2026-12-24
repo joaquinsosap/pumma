@@ -6,13 +6,23 @@ import { createHash } from "node:crypto";
 import { withoutAnswer } from "@/lib/daily-review/answer";
 import { reviewRowSchema, type ReviewRow } from "@/lib/schemas/daily-review";
 
+/** What a helper can say around a suggestion. New words for the same work, not a new question. */
+export const AROUND = [
+  "said",
+  "cards",
+  "asks",
+  "maybeTaskId",
+  "small",
+] as const;
+
 export type Suggestion = Pick<
   ReviewRow,
   "taskId" | "title" | "why" | "projectId" | "tagIds" | "likely" | "likelyTicks"
-> & {
-  /** The helper's own id for this piece of work, the same on every retry. */
-  key: string;
-};
+> &
+  Partial<Pick<ReviewRow, (typeof AROUND)[number]>> & {
+    /** The helper's own id for this piece of work, the same on every retry. */
+    key: string;
+  };
 
 /** - added: a new row. updated: it replaced one nobody had touched, or asks again about one somebody had.
  *  - unchanged: it was here already. kept: what is here stands, and the suggestion was put aside. */
@@ -55,11 +65,26 @@ export function markOf(s: Suggestion): string {
     .slice(0, 16);
 }
 
+/** Left out by an older helper, each is what a row begins with. */
+const around = (s: Suggestion) => ({
+  why: s.why,
+  said: s.said ?? "",
+  cards: s.cards ?? [],
+  asks: s.asks ?? true,
+  maybeTaskId: s.maybeTaskId ?? null,
+  small: s.small ?? false,
+});
+const sameAround = (row: ReviewRow, s: Suggestion) =>
+  Object.entries(around(s)).every(
+    ([key, value]) =>
+      JSON.stringify(row[key as keyof ReviewRow]) === JSON.stringify(value),
+  );
+
 const fields = (s: Suggestion) => ({
+  ...around(s),
   kind: s.taskId ? ("match" as const) : ("new" as const),
   taskId: s.taskId,
   title: s.title,
-  why: s.why,
   projectId: s.projectId,
   tagIds: s.tagIds,
   likely: s.likely,
@@ -92,9 +117,9 @@ export function land(
     return { rows, landed: "kept" };
   }
   if (here.mark === mark) {
-    return here.why === s.why
+    return sameAround(here, s)
       ? { rows, landed: "unchanged" }
-      : put({ ...here, why: s.why }, "unchanged");
+      : put({ ...here, ...around(s) }, "unchanged");
   }
   // Said no to once: it is not asked again.
   if (here.pick === "skip" || here.pick === "wrong") {
@@ -105,7 +130,7 @@ export function land(
     return put(
       {
         ...withoutAnswer(here),
-        why: s.why,
+        ...around(s),
         likely: s.likely,
         mark,
         stamp,

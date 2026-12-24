@@ -5,6 +5,7 @@ import { toast } from "sonner";
 import {
   answerReviewRow,
   applyReview,
+  gatherSmall,
   linkReviewRow,
   writeReviewWork,
 } from "@/lib/actions/daily-review";
@@ -75,6 +76,14 @@ export function useReview(stored: ReviewView | null, life: LifeView) {
     },
 
     write,
+
+    /** Puts the small things on one line, ready to be applied. */
+    async gather(): Promise<void> {
+      say(null);
+      await trySave(() =>
+        gatherSmall({ date, id: `m:${oid()}`, stamp: oid() }),
+      );
+    },
 
     /** Puts a task on a piece of work. When that task has a line already this one joins it and leaves the page, so there is a way back. */
     async link(row: ViewRow, taskId: string): Promise<boolean> {

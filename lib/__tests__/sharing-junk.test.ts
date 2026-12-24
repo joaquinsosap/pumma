@@ -154,6 +154,7 @@ it("holds for every action, whoever sends the junk", async () => {
         aRow({ id: rowIds[0], kind: "match", taskId: task.id, pick: "done", stamp }),
         aRow({ id: rowIds[1], projectId: shared.id, pick: "add_open", to: "today", stamp }),
         aRow({ id: rowIds[2], projectId: shared.id }),
+        aRow({ id: "w:00000004", projectId: shared.id, small: true }),
       ],
     }));
   }
@@ -248,6 +249,10 @@ it("holds for every action, whoever sends the junk", async () => {
       tagIds: [tagId],
       pick: "add_open",
       to: "today",
+    }),
+    call("gatherSmall", review.gatherSmall, {
+      ...line,
+      id: `m:${"d".repeat(24)}`,
     }),
     call("linkReviewRow", review.linkReviewRow, {
       ...line,

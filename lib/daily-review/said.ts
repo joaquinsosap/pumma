@@ -82,6 +82,9 @@ export function alsoKnow(row: ViewRow): string[] {
       );
     }
   }
+  if (row.gathers.length) {
+    said.push(`Its checklist: ${row.gathers.join(", ")}.`);
+  }
   if (row.others) said.push(`${row.others} can see this.`);
   return said;
 }
@@ -167,6 +170,24 @@ export function gapsSaid(coverage: ReviewView["coverage"]): string | null {
   const parts = gaps.map((c) => `${c.source} ${inPart[c.state]}`);
   return `The work notes don’t cover the whole day: ${parts.join(", ")}.`;
 }
+
+/** What was done and needs no answer, for the page once the review is folded away. */
+export function restSaid(
+  v: Pick<ReviewView, "known" | "small">,
+): string | null {
+  const said = [
+    v.known.length
+      ? `${v.known.length} ${v.known.length === 1 ? "piece" : "pieces"} of work on your tasks already`
+      : "",
+    v.small.length
+      ? `${v.small.length} small ${v.small.length === 1 ? "thing" : "things"}`
+      : "",
+  ].filter(Boolean);
+  return said.length ? `Also ${listed(said)}.` : null;
+}
+
+/** The task that holds a day's errands. */
+export const smallTitle = (date: string) => `Small things, ${shortDay(date)}`;
 
 /** Work that has no name yet, so nothing goes missing without a word. */
 export function looseSaid(loose: ReviewView["loose"]): string | null {

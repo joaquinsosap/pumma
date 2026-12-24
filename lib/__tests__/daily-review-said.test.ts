@@ -7,6 +7,7 @@ import {
   listed,
   looseSaid,
   planSaid,
+  restSaid,
   reviewTitle,
   willDo,
 } from "@/lib/daily-review/said";
@@ -215,6 +216,16 @@ describe("what the work notes leave out", () => {
       "9 more bits of activity with no project could not be named. If something is missing, add it below.",
     );
     expect(looseSaid([])).toBeNull();
+  });
+});
+
+describe("the review once it is folded away", () => {
+  const row = aViewRow();
+  it("still says what was done that asked nothing", () => {
+    expect(restSaid({ known: [row, row], small: [row] })).toBe(
+      "Also 2 pieces of work on your tasks already and 1 small thing.",
+    );
+    expect(restSaid({ known: [], small: [] })).toBeNull();
   });
 });
 

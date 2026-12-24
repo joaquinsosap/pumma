@@ -1,12 +1,6 @@
 "use client";
 
-import {
-  memo,
-  useLayoutEffect,
-  useRef,
-  useState,
-  type ReactNode,
-} from "react";
+import { memo, useLayoutEffect, useRef, useState, type ReactNode } from "react";
 import Link from "next/link";
 import {
   Check,
@@ -14,6 +8,7 @@ import {
   ChevronLeft,
   ChevronRight,
   Plus,
+  Square,
   X,
 } from "@/components/icons";
 import { Dialog, DialogContent } from "@/components/ui/dialog";
@@ -35,11 +30,17 @@ import {
   chosen,
   isOwn,
   offersDay,
+  places,
   press,
   pressDay,
   pressTick,
 } from "@/lib/daily-review/screen";
-import type { Receipt, ReviewView, ViewRow } from "@/lib/daily-review/view";
+import type {
+  Card,
+  Receipt,
+  ReviewView,
+  ViewRow,
+} from "@/lib/daily-review/view";
 import { oid } from "@/lib/date";
 import { hrefWithLife, type LifeView } from "@/lib/life-area";
 import type { ReviewPick } from "@/lib/schemas/daily-review";
@@ -110,11 +111,21 @@ type Ask = {
   date: string;
   today: string;
   answer: ReviewState["answer"];
+  link: ReviewState["link"];
   open: (kind: "date" | "work" | "place" | "link", row: ViewRow) => void;
 };
 
 /** One question: what the work was, and the answers it can have. */
-function Row({ row, ask }: { row: ViewRow; ask: Ask }) {
+function Row({
+  row,
+  ask,
+  under,
+}: {
+  row: ViewRow;
+  ask: Ask;
+  /** Its project is the heading above. */
+  under?: boolean;
+}) {
   const { today, answer } = ask;
   const busy = row.state === "saving" ? "This one is being saved." : null;
   const pick = (choice: ReviewPick) => answer(row, press(row, choice));
@@ -171,9 +182,41 @@ function Row({ row, ask }: { row: ViewRow; ask: Ask }) {
         ) : (
           <b>{row.title}</b>
         )}
+        {row.said && <p className="text-[13px]">{row.said}</p>}
+        {row.gathers.length > 0 && (
+          <ul className="paper-parts">
+            {row.gathers.map((title, i) => (
+              <li key={i}>{title}</li>
+            ))}
+          </ul>
+        )}
         {row.why && <p className="text-[13px] text-muted">{row.why}</p>}
+        {row.kind === "new" && <Cards cards={row.cards} life={ask.life} />}
+        {row.maybe && (
+          <p className="paper-maybe">
+            <span>
+              Is this the same as{" "}
+              <Link
+                className="font-semibold hover:underline"
+                href={taskHref(row.maybe.id, ask.life)}
+              >
+                {row.maybe.title}
+              </Link>
+              {row.maybe.done ? ", done?" : "?"}
+            </span>
+            <button
+              type="button"
+              className="paper-choice"
+              disabled={!!busy}
+              onClick={() => void ask.link(row, row.maybe!.id)}
+            >
+              Same one
+            </button>
+          </p>
+        )}
         <Where
           row={row}
+          under={under}
           onPlace={
             row.unplaced && !busy ? () => ask.open("place", row) : undefined
           }
@@ -291,7 +334,11 @@ function Row({ row, ask }: { row: ViewRow; ask: Ask }) {
           )}
         </div>
         {row.kind !== "due" && offersDay(row) && (
-          <div role="group" aria-label="When to do it" className="paper-choices">
+          <div
+            role="group"
+            aria-label="When to do it"
+            className="paper-choices"
+          >
             {days(row.taskId ? "Move to today" : "For today")}
           </div>
         )}
@@ -300,20 +347,57 @@ function Row({ row, ask }: { row: ViewRow; ask: Ask }) {
   );
 }
 
-const GROUPS = [
-  ["finished", "Looks finished", "Does this match what you did?"],
-  ["worked", "Worked on", "Are these finished or still open?"],
-  [
-    "missing",
-    "Work missing from Pumma",
-    "Add it as completed or keep it open.",
-  ],
-  [
-    "due",
-    "Due yesterday",
-    "I couldn’t confirm these. Did you finish them elsewhere?",
-  ],
-] as const;
+/** The tasks some work was on, as links. */
+function Cards({ cards, life }: { cards: Card[]; life: LifeView }) {
+  return (
+    <More
+      limit={3}
+      items={cards.map((c) => (
+        <Link key={c.id} className="paper-card" href={taskHref(c.id, life)}>
+          {c.done ? (
+            <Check className="size-3.5 shrink-0 text-habits" />
+          ) : (
+            <Square className="size-3.5 shrink-0 text-muted" />
+          )}
+          <span>
+            {c.title}
+            <span className="sr-only">{c.done ? " (done)" : " (open)"}</span>
+          </span>
+        </Link>
+      ))}
+    />
+  );
+}
+
+/** Work that needs no answer: what it was, and the tasks it is on. */
+function Known({ row, ask }: { row: ViewRow; ask: Ask }) {
+  return (
+    <div className="paper-ask-row" data-review-row={row.id}>
+      <div className="paper-ask-what">
+        <b>{row.title}</b>
+        {row.said && <p className="text-[13px]">{row.said}</p>}
+        {row.why && <p className="text-[13px] text-muted">{row.why}</p>}
+        <Cards cards={row.cards} life={ask.life} />
+        <div className="paper-where">
+          <button
+            type="button"
+            className="paper-link"
+            onClick={() => ask.open("work", row)}
+          >
+            Make it a task
+          </button>
+          <button
+            type="button"
+            className="paper-link"
+            onClick={() => ask.open("link", row)}
+          >
+            Link to a task
+          </button>
+        </div>
+      </div>
+    </div>
+  );
+}
 
 /** What a review changed, each with a way to its task. */
 export const receiptRows = (receipt: Receipt[], life: LifeView) =>
@@ -394,6 +478,7 @@ export function Review({
     date,
     today,
     answer: state.answer,
+    link: state.link,
     open: (kind, row) => show({ kind, id: row.id }),
   };
   const notes = [
@@ -455,7 +540,13 @@ export function Review({
       case "place":
         return (
           <NameWork
-            title={wrong ? "New task" : "Edit suggested task"}
+            title={
+              wrong
+                ? "New task"
+                : v.known.includes(row) || v.small.includes(row)
+                  ? "Make it a task"
+                  : "Edit suggested task"
+            }
             place={on.kind === "place"}
             start={{
               title: row.work,
@@ -493,7 +584,9 @@ export function Review({
           {reviewTitle(date, today)}
         </h2>
         <span aria-live="polite" className="paper-label text-muted">
-          {rows.length ? `${reviewed} of ${rows.length} reviewed` : "Up to date"}
+          {rows.length
+            ? `${reviewed} of ${rows.length} reviewed`
+            : "Up to date"}
         </span>
       </div>
       <div className="flex items-center gap-1">
@@ -553,7 +646,9 @@ export function Review({
         className={cn(
           "font-semibold",
           state.said && "py-1",
-          state.said?.well ? "text-[var(--habit-ink)]" : "text-[var(--task-ink)]",
+          state.said?.well
+            ? "text-[var(--habit-ink)]"
+            : "text-[var(--task-ink)]",
         )}
       >
         {state.said?.text}
@@ -565,26 +660,44 @@ export function Review({
           ))}
         </div>
       )}
-      {GROUPS.map(([key, title, note]) => {
-        const list = v[key];
-        if (!list.length) return null;
-        const name =
-          key === "due" && !isYesterday ? `Due on ${day}` : title;
-        return (
-          <div key={key} className="mt-4">
-            <h3>
-              {name} · {list.length}
-            </h3>
-            <p className="mb-2 text-[13px] text-muted">{note}</p>
-            {list.map((r) => (
-              <Row key={r.id} row={r} ask={ask} />
-            ))}
-          </div>
-        );
-      })}
-      {!rows.length && !v.tracked.length && !v.receipt.length && (
-        <p className="py-2 text-muted">Nothing to go over for this day.</p>
+      {places(v).map((place) => (
+        <div key={place.id ?? "none"} className="mt-4">
+          <h3>
+            {place.title} · {place.asked.length + place.known.length}
+          </h3>
+          {place.asked.map((r) => (
+            <Row key={r.id} row={r} ask={ask} under />
+          ))}
+          {place.known.length > 0 && (
+            <>
+              <p className="paper-label mt-2 text-muted">Nothing to answer</p>
+              {place.known.map((r) => (
+                <Known key={r.id} row={r} ask={ask} />
+              ))}
+            </>
+          )}
+        </div>
+      ))}
+      {v.due.length > 0 && (
+        <div className="mt-4">
+          <h3>
+            {isYesterday ? "Due yesterday" : `Due on ${day}`} · {v.due.length}
+          </h3>
+          <p className="mb-2 text-[13px] text-muted">
+            I couldn’t confirm these. Did you finish them elsewhere?
+          </p>
+          {v.due.map((r) => (
+            <Row key={r.id} row={r} ask={ask} />
+          ))}
+        </div>
       )}
+      {!rows.length &&
+        !v.known.length &&
+        !v.small.length &&
+        !v.tracked.length &&
+        !v.receipt.length && (
+          <p className="py-2 text-muted">Nothing to go over for this day.</p>
+        )}
       <button
         type="button"
         className="paper-link mt-2 flex min-h-10 items-center gap-1"
@@ -593,6 +706,22 @@ export function Review({
         <Plus className="size-3.5" />
         Add something else I did
       </button>
+      {v.small.length > 0 && (
+        <Fold title={`Small things · ${v.small.length}`}>
+          {v.small.map((r) => (
+            <Known key={r.id} row={r} ask={ask} />
+          ))}
+          <button
+            type="button"
+            className="paper-choice mb-3 mt-1"
+            onClick={() => void state.gather()}
+          >
+            {v.small.length === 1
+              ? "Save it as a done task"
+              : `Save all ${v.small.length} as one done task`}
+          </button>
+        </Fold>
+      )}
       {v.receipt.length > 0 && (
         <Fold title={`Changed by this review · ${v.receipt.length}`}>
           <More limit={8} items={receiptRows(v.receipt, life)} />

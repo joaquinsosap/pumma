@@ -17,6 +17,7 @@ vi.mock("@/lib/auth/session", () => ({
 import {
   answerReviewRow,
   applyReview,
+  gatherSmall,
   linkReviewRow,
   writeReviewWork,
 } from "@/lib/actions/daily-review";
@@ -350,7 +351,61 @@ describe("what is not taken", () => {
   });
 });
 
+describe("what a helper says around a line", () => {
+  it("lands with it, and only points at tasks this account has", async () => {
+    const done = await put({ title: "Mend the gate", status: "done" });
+    const gone = newId();
+    await submit({
+      items: [
+        work({
+          asks: false,
+          said: "Mended the gate. It closes.",
+          cards: [gone, done.id],
+          maybeTaskId: gone,
+        }),
+      ],
+    });
+    expect(await rowOf(K[0])).toMatchObject({
+      asks: false,
+      said: "Mended the gate. It closes.",
+      cards: [done.id],
+      maybeTaskId: null,
+    });
+  });
+
+  it("drops sentences that say too much and keeps the line", async () => {
+    const said = "Saved in /Users/olga/garden/plan.md today.";
+    expect(saysTooMuch(said)).toBe(true);
+    const res = await submit({ items: [work({ said })] });
+    expect(res.items).toEqual([{ key: K[0], landed: "added" }]);
+    expect(await rowOf(K[0])).toMatchObject({ said: "" });
+  });
+});
+
 describe("looking up what became of it", () => {
+  it("says what can be said around a line, so a helper never sends more", async () => {
+    expect(await lookUp()).toMatchObject({
+      accepts: ["said", "cards", "asks", "maybeTaskId", "small"],
+    });
+  });
+
+  it("counts small things saved together as decided, on no task of their own", async () => {
+    await submit({
+      items: [
+        work({ small: true }),
+        work({ key: K[1], title: "Called Leo", small: true }),
+      ],
+    });
+    const line = { id: `m:${newId()}`, stamp: newId() };
+    await gatherSmall({ date: DAY, ...line });
+    await apply([line]);
+    const [day] = (await lookUp()).days;
+    expect(day.items).toMatchObject([
+      { key: K[0], state: "saved", result: "kept", taskId: null },
+      { key: K[1], state: "saved", result: "kept", taskId: null },
+    ]);
+  });
+
   const lookUp = async (input: unknown = {}, who = me) =>
     (await callTool("get_daily_review", input, who)) as unknown as {
       on: boolean;

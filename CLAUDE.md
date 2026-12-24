@@ -121,6 +121,13 @@ handed back to the user to check.
   review changes tasks in `lib/daily-review/apply-server.ts` alone, after the
   preview, and only for the answers that were on the screen. A save whose
   reply was lost is settled by looking at the task, never by sending it again.
+- **Everything a helper hands in is on the review, asked or not.** Work that is
+  on its tasks already (`asks: false`) and errands (`small`) wait for nothing
+  and count in no badge; `lib/daily-review/known.ts` decides which those are.
+  Once every task of such a line is deleted it is asked about again. What can
+  be said around a line is `AROUND` in `intake.ts`: it changes without taking
+  an answer back, and `get_daily_review` lists it as `accepts`, because the
+  Mac helper sends only what is on that list.
 - **Reading the review never writes it.** The day's plan is saved by
   `rememberDay` once the page is out, and by the clock when a day begins. It
   is the only record of what was planned: a due date moved since hides it.

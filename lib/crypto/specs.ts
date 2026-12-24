@@ -60,7 +60,7 @@ export const SPECS = {
   dailyReviews: {
     fields: [],
     arrays: [
-      { path: "rows", fields: ["title", "why", "mark", "problem"] },
+      { path: "rows", fields: ["title", "why", "said", "mark", "problem"] },
       { path: "coverage", fields: ["source"] },
     ],
   },

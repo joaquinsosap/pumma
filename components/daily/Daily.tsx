@@ -25,7 +25,7 @@ import { hrefWithLife, type LifeView } from "@/lib/life-area";
 import { isoDateInTz, addDaysToIsoDate } from "@/lib/timezone";
 import { noteHref } from "@/lib/note-href";
 import type { DailyReport } from "@/lib/daily";
-import { planSaid } from "@/lib/daily-review/said";
+import { planSaid, restSaid } from "@/lib/daily-review/said";
 import { isAsking, tasksShown } from "@/lib/daily-review/screen";
 import type { ReviewView } from "@/lib/daily-review/view";
 import { More } from "./More";
@@ -345,6 +345,7 @@ function Yesterday({
   const max = Math.max(1, ...r.week.map((w) => w.count));
   const total = r.week.reduce((sum, d) => sum + d.count, 0);
   const plan = review && planSaid(review.plan);
+  const rest = review && restSaid(review);
   return (
     <Section
       title="Yesterday"
@@ -361,6 +362,7 @@ function Yesterday({
         completed
       </p>
       {plan && <p className="mb-1 text-muted">{plan}</p>}
+      {rest && <p className="mb-1 text-muted">{rest}</p>}
       {r.yesterdayTotal > 0 && (
         <p className="text-muted">
           {r.yesterdayTotal - r.missed.length} of {r.yesterdayTotal} daily

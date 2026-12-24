@@ -128,9 +128,14 @@ export async function applyRows(
   const came = new Map<string, Came>();
   // One at a time, in the order they were on the page.
   for (const row of claimed) {
+    const parts = row.gathers.flatMap(
+      (id) => before?.rows.find((r) => r.id === id) ?? [],
+    );
     came.set(
       row.id,
-      await applyOne(ask, row).catch((): Came => ({ problem: NOT_SAVED })),
+      await applyOne(ask, row, parts).catch(
+        (): Came => ({ problem: NOT_SAVED }),
+      ),
     );
   }
 
@@ -175,7 +180,11 @@ export async function applyRows(
   return { saved, failed, passed: asked.length - saved - failed };
 }
 
-async function applyOne(ask: Ask, row: ReviewRow): Promise<Came> {
+async function applyOne(
+  ask: Ask,
+  row: ReviewRow,
+  parts: ReviewRow[],
+): Promise<Came> {
   if (!writes(row)) {
     return {
       result: "kept",
@@ -185,10 +194,14 @@ async function applyOne(ask: Ask, row: ReviewRow): Promise<Came> {
       projectId: null,
     };
   }
-  return row.kind === "new" ? addTask(ask, row) : changeTask(ask, row);
+  return row.kind === "new" ? addTask(ask, row, parts) : changeTask(ask, row);
 }
 
-async function addTask(ask: Ask, row: ReviewRow): Promise<Came> {
+async function addTask(
+  ask: Ask,
+  row: ReviewRow,
+  parts: ReviewRow[],
+): Promise<Came> {
   const { userId, date, today, life } = ask;
   const _id = row.opId!;
   const due = targetOf(row, today);
@@ -213,6 +226,9 @@ async function addTask(ask: Ask, row: ReviewRow): Promise<Came> {
       _id,
       userId,
       title: row.title,
+      // What the page said about it, so the task can be told by it later.
+      description: row.said,
+      subtasks: parts.map((p) => ({ id: oid(), title: p.title, done })),
       ...filed,
       priority: "med",
       status: done ? "done" : "todo",

@@ -5,6 +5,7 @@ import {
   chosen,
   isAsking,
   likelyTasks,
+  places,
   press,
   pressDay,
   pressTick,
@@ -190,6 +191,36 @@ describe("whether the review comes first", () => {
       tracked: [{ id: id(9), title: "Call Leo", project: null, doneOn: "" }],
     });
     expect([...tasksShown(view)].sort()).toEqual([id(1), id(3), id(9)].sort());
+  });
+});
+
+describe("the work of the day by project", () => {
+  const row = (n: number, project: string | null) =>
+    aViewRow({
+      id: `w:0000000${n}`,
+      projectId: project && id(100),
+      project: project ? { title: project, color: "" } : null,
+    });
+
+  it("puts the busiest project first and work with none last", () => {
+    const farm = { ...row(1, "Farm"), projectId: id(101) };
+    const view = aView({
+      missing: [row(2, null), row(3, "Garden"), farm],
+      order: [id(101), id(100)],
+    });
+    expect(places(view).map((p) => p.title)).toEqual([
+      "Farm",
+      "Garden",
+      "No project",
+    ]);
+  });
+
+  it("keeps what is asked apart from what is on its tasks already", () => {
+    const asked = row(1, "Garden");
+    const known = row(2, "Garden");
+    expect(places(aView({ worked: [asked], known: [known] }))).toEqual([
+      { id: id(100), title: "Garden", asked: [asked], known: [known] },
+    ]);
   });
 });
 

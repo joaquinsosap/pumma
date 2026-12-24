@@ -72,6 +72,27 @@ describe("the same draft sent again", () => {
   });
 });
 
+describe("what is said around a suggestion", () => {
+  const more = {
+    said: "Wrote the guide. It is on the site.",
+    cards: [id(1)],
+    asks: false,
+    maybeTaskId: id(2),
+    small: true,
+  };
+
+  it("is kept with the line, and an older helper can leave it out", () => {
+    expect(land([], s(more), S1).rows[0]).toMatchObject(more);
+    expect(first()[0]).toMatchObject({ said: "", cards: [], asks: true });
+  });
+
+  it("changes without taking an answer back", () => {
+    const { rows, landed } = land(first({ pick: "add_done" }), s(more), S2);
+    expect(landed).toBe("unchanged");
+    expect(rows[0]).toMatchObject({ ...more, pick: "add_done", stamp: S1 });
+  });
+});
+
 describe("a suggestion that comes back different", () => {
   const other = s({ title: "Write the pruning guide", likely: "open" });
 

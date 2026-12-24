@@ -316,6 +316,31 @@ a.paper-row:hover {
   letter-spacing: 0;
   text-transform: none;
 }
+/* A task some work was on. */
+.paper-card {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  min-height: 28px;
+  font-size: 13px;
+}
+.paper-card:hover {
+  text-decoration: underline;
+}
+.paper-parts {
+  margin: 3px 0;
+  padding-left: 16px;
+  list-style: disc;
+  font-size: 13px;
+}
+.paper-maybe {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px 12px;
+  margin: 6px 0;
+  font-size: 13px;
+}
 .paper-answers {
   display: grid;
   gap: 6px;

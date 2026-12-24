@@ -14,11 +14,49 @@ export const askedRows = (v: ReviewView) => [
   ...v.missing,
   ...v.due,
 ];
-export const allRows = (v: ReviewView) => [...askedRows(v), ...v.older];
+export const allRows = (v: ReviewView) => [
+  ...askedRows(v),
+  ...v.older,
+  ...v.known,
+  ...v.small,
+];
 
 /** The answers a person gave that can be applied now. */
 export const chosen = (v: ReviewView) =>
   allRows(v).filter((r) => r.pick !== null && r.state !== "saving");
+
+/** One project's work on the page: what is asked first, then what is on its tasks already. */
+export type Place = {
+  id: string | null;
+  title: string;
+  asked: ViewRow[];
+  known: ViewRow[];
+};
+
+/** The work of the day by project, in the order of the projects. Work with none comes last. */
+export function places(v: ReviewView): Place[] {
+  const asked = [...v.finished, ...v.worked, ...v.missing];
+  const found = new Map<string | null, Place>();
+  const at = (row: ViewRow) => {
+    const id = row.project ? row.projectId : null;
+    const place = found.get(id) ?? {
+      id,
+      title: row.project?.title ?? "No project",
+      asked: [],
+      known: [],
+    };
+    found.set(id, place);
+    return place;
+  };
+  for (const row of asked) at(row).asked.push(row);
+  for (const row of v.known) at(row).known.push(row);
+  const rank = ({ id }: Place) => {
+    if (id === null) return v.order.length + 1;
+    const n = v.order.indexOf(id);
+    return n < 0 ? v.order.length : n;
+  };
+  return [...found.values()].sort((a, b) => rank(a) - rank(b));
+}
 
 /** Something here waits for the person: a question, or an answer not applied yet. */
 export const isAsking = (v: ReviewView) =>
@@ -28,6 +66,7 @@ export const isAsking = (v: ReviewView) =>
 export const tasksShown = (v: ReviewView): Set<string> =>
   new Set([
     ...allRows(v).flatMap((r) => r.taskId ?? []),
+    ...v.known.flatMap((r) => r.cards.map((c) => c.id)),
     ...v.tracked.map((t) => t.id),
   ]);
 

@@ -105,6 +105,12 @@ const row: ReviewRow = {
   taskId: null,
   title: "Fix the login redirect",
   why: "Two sessions, tests passed",
+  said: "The redirect goes back to the page it came from. It is live.",
+  cards: [],
+  asks: true,
+  maybeTaskId: null,
+  small: false,
+  gathers: [],
   projectId: "p1",
   tagIds: ["tag1"],
   likely: "done",
@@ -225,7 +231,7 @@ describe("in the database", () => {
       expect(isCiphertext(sealed[field]), field).toBe(true);
     }
     const blob = JSON.stringify(stored);
-    for (const word of ["login", "sessions", "Laptop", "fingerprint"]) {
+    for (const word of ["login", "sessions", "redirect goes", "Laptop", "fingerprint"]) {
       expect(blob).not.toContain(word);
     }
     // What the app has to ask for stays readable: whose, which day, which task.
