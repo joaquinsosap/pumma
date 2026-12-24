@@ -28,13 +28,15 @@ import {
 import { GONE, taskRefusal } from "@/lib/sharing/rules";
 import { userToday } from "@/lib/timezone-server";
 import type { ActionResult } from "@/lib/types";
-import { entityId, isoDateTime, tagName } from "@/lib/validation";
+import { entityId, isoDate, isoDateTime, tagName } from "@/lib/validation";
 
 const cardSchema = z.object({
   id: entityId,
   order: z.number().finite().optional(),
   status: z.enum(["todo", "doing", "done"]).optional(),
   priority: z.enum(["low", "med", "high"]).optional(),
+  /** Only with "done", from an undo: the day it had been finished. Today otherwise. */
+  completedAt: isoDate.nullable().optional(),
   /** The whole value, with its hour when it has one. */
   due: isoDateTime
     .refine((date) => Number.isFinite(Date.parse(date)))
@@ -113,7 +115,7 @@ export async function saveCardsAction(
   let why: string | null = null;
   let counts = false;
 
-  for (const { id, labels, status, ...plain } of cards) {
+  for (const { id, labels, status, completedAt, ...plain } of cards) {
     const task = rows.find((t) => t.id === id && t.projectId === projectId);
     const moves = task && status !== undefined && status !== task.status;
     const no = !task
@@ -130,7 +132,7 @@ export async function saveCardsAction(
     const patch: Partial<TaskDoc> = { ...plain };
     if (moves) {
       patch.status = status;
-      patch.completedAt = status === "done" ? today : null;
+      patch.completedAt = status === "done" ? (completedAt ?? today) : null;
       counts = true;
     }
     if (labels || tagId) {

@@ -7,17 +7,21 @@ import type { Project, Task } from "@/lib/schemas";
 import { projectProgress } from "@/lib/metrics";
 import { NewProjectCard } from "@/components/projects/NewProjectCard";
 import { ScrollHint } from "@/components/ui/scroll-hint";
-import { JiraMark, Users } from "@/components/icons";
+import { Board as BoardIcon, JiraMark, Users } from "@/components/icons";
+import { SpaceLink } from "@/components/shell/NavigationPending";
 import { cn } from "@/lib/utils";
+import { hrefWithLife, type LifeView } from "@/lib/life-area";
 import type { LifeArea } from "@/lib/types";
 import { isViewOnly } from "@/lib/sharing/rules";
 import { paint } from "@/lib/themes";
+import { useIsDesktop } from "@/lib/use-media-query";
 import { useWheelSideways } from "@/lib/use-wheel-sideways";
 
 /**
- * The strip of project cards above the board. Each card is both the switcher
- * for that project and, while a kanban card is in hand, the drop target that
- * moves a task into it.
+ * The strip of project cards above the board. A card opens the project's own
+ * page, the button in its corner puts its board below, and while a kanban card
+ * is in hand it is the drop target that moves a task into it. On a phone the
+ * cards are the tabs of the board under them, with no room for the button.
  *
  * `droppable` is off unless this is rendered inside the board's DndContext,
  * since useDroppable outside one would register nothing and quietly do nothing.
@@ -30,6 +34,7 @@ export function ProjectRail({
   selectedId,
   onSelect,
   lifeArea,
+  lifeView,
   droppable = false,
   sortable = false,
   onFromJira,
@@ -39,6 +44,7 @@ export function ProjectRail({
   selectedId?: string;
   onSelect: (id: string) => void;
   lifeArea: LifeArea;
+  lifeView: LifeView;
   droppable?: boolean;
   sortable?: boolean;
   /** Opens the sheet that brings tickets in. Left out when no Jira is connected, and then there is no card. */
@@ -77,6 +83,7 @@ export function ProjectRail({
           <ProjectRailCard
             key={p.id}
             project={p}
+            href={hrefWithLife(`/projects/${p.id}`, lifeView)}
             progress={projectProgress(p.id, tasks)}
             active={p.id === selectedId}
             droppable={droppable}
@@ -122,8 +129,12 @@ export function FromJiraCard({
   );
 }
 
+/** The whole card answers a click, and the button in its corner lies over this. */
+const OVER_CARD = "!absolute inset-0 cursor-pointer rounded-[inherit]";
+
 function ProjectRailCard({
   project: p,
+  href,
   progress: prog,
   active,
   droppable,
@@ -131,6 +142,7 @@ function ProjectRailCard({
   onSelect,
 }: {
   project: Project;
+  href: string;
   progress: { progress: number; label: string };
   active: boolean;
   droppable: boolean;
@@ -166,6 +178,8 @@ function ProjectRailCard({
   const takingPlace =
     somethingOver && projectDrag && dragged?.data.current?.projectId !== p.id;
 
+  const isDesktop = useIsDesktop();
+
   // Two or more once somebody else is in it; a link nobody used yet does not count.
   const people = p.sharing?.people.length ?? 1;
 
@@ -184,7 +198,7 @@ function ProjectRailCard({
   }, [isDragging]);
 
   return (
-    <button
+    <div
       ref={
         droppable
           ? (node) => {
@@ -193,16 +207,10 @@ function ProjectRailCard({
             }
           : undefined
       }
-      type="button"
       data-project-id={p.id}
-      aria-pressed={active}
-      title={p.title}
-      onClick={() => {
-        if (!justDragged.current) onSelect();
-      }}
       {...(sortable ? pointerListeners : {})}
       className={cn(
-        "min-w-[160px] max-w-[240px] shrink-0 snap-start cursor-pointer rounded-[11px] max-lg:h-10 max-lg:min-w-0 max-lg:max-w-[80%] max-lg:px-3 max-lg:py-1 border-[1.5px] p-[11px_14px] text-left transition-all hover:border-faint2",
+        "relative min-w-[160px] max-w-[240px] shrink-0 snap-start cursor-pointer rounded-[11px] max-lg:h-10 max-lg:min-w-0 max-lg:max-w-[80%] max-lg:px-3 max-lg:py-1 border-[1.5px] p-[11px_14px] text-left transition-all hover:border-faint2",
         active ? "" : "border-border bg-surface",
         // A task is hovering over this card — say so loudly, since the card
         // otherwise looks identical to the one you're dragging away from.
@@ -210,7 +218,7 @@ function ProjectRailCard({
         takingPlace && "ring-2 ring-primary ring-offset-1 ring-offset-background",
         // In the hand: above its neighbours, and following the pointer with no easing.
         isDragging &&
-          "relative z-20 cursor-grabbing shadow-[3px_3px_0_var(--shadow)] transition-none",
+          "z-20 cursor-grabbing shadow-[3px_3px_0_var(--shadow)] transition-none",
       )}
       style={{
         ...(active || isOver
@@ -222,6 +230,28 @@ function ProjectRailCard({
         ...(transform ? { transform: DragCSS.Translate.toString(transform) } : {}),
       }}
     >
+      {isDesktop ? (
+        <SpaceLink
+          href={href}
+          aria-label={p.title}
+          title={p.title}
+          draggable={false}
+          onClick={(e) => {
+            if (justDragged.current) e.preventDefault();
+          }}
+          className={OVER_CARD}
+        />
+      ) : (
+        <button
+          type="button"
+          aria-label={p.title}
+          aria-pressed={active}
+          onClick={() => {
+            if (!justDragged.current) onSelect();
+          }}
+          className={OVER_CARD}
+        />
+      )}
       <div className="mb-2 flex items-center gap-1.5 text-[13.5px] font-bold max-lg:mb-0">
         <span
           className="h-[9px] w-[9px] shrink-0 rounded-[2px]"
@@ -240,6 +270,25 @@ function ProjectRailCard({
             <span className="sr-only"> people</span>
           </span>
         )}
+        {isDesktop && (
+          <button
+            type="button"
+            aria-pressed={active}
+            aria-label={`Board of ${p.title}`}
+            title={active ? "This board is open below" : "Open its board below"}
+            onClick={() => {
+              if (!justDragged.current) onSelect();
+            }}
+            className={cn(
+              "relative -my-1 -mr-1.5 flex size-6 shrink-0 cursor-pointer items-center justify-center rounded-md transition-colors",
+              people > 1 ? "" : "ml-auto",
+              active ? "text-ink" : "text-faint2 hover:bg-hover hover:text-ink",
+            )}
+            style={active ? { background: paint(p.color, 0.18) } : undefined}
+          >
+            <BoardIcon className="size-3.5" />
+          </button>
+        )}
       </div>
       <div className="mb-1.5 h-1.5 overflow-hidden max-lg:hidden rounded-full bg-border2">
         <div
@@ -257,6 +306,6 @@ function ProjectRailCard({
         </span>
         <span>{prog.progress}%</span>
       </div>
-    </button>
+    </div>
   );
 }

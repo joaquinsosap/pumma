@@ -104,6 +104,24 @@ describe("moving cards", () => {
     expect((await read(task)).completedAt).toBeNull();
   });
 
+  it("keeps the day it had been finished when an undo finishes it again", async () => {
+    const task = await taskIn({
+      title: "Fix it",
+      status: "done",
+      completedAt: "2026-11-02",
+    });
+    await save([{ id: task.id, status: "todo" }]);
+    await save([{ id: task.id, status: "done", completedAt: "2026-11-02" }]);
+    expect((await read(task)).completedAt).toBe("2026-11-02");
+  });
+
+  it("never dates a card that is not finished", async () => {
+    const task = await taskIn({ title: "Fix it" });
+    await save([{ id: task.id, status: "doing", completedAt: "2026-11-02" }]);
+    await save([{ id: task.id, priority: "high", completedAt: "2026-11-02" }]);
+    expect((await read(task)).completedAt).toBeNull();
+  });
+
   it("skips a card that left the project meanwhile and saves the rest", async () => {
     const here = await taskIn({ title: "Here" });
     const gone = await insertTask(taskOf(olga, { title: "Elsewhere" }));

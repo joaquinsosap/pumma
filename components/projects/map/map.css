@@ -1,0 +1,1146 @@
+/* A project's own page. The engine (engine/) writes the boxes, the cards and
+   the days; React writes the line over them. Everything is under .map-page, or
+   under .map-air for what is in the hand. */
+
+:is(.map-page, .map-air) {
+  --mc: var(--surface);
+  --lift: rgba(22, 38, 58, 0.2);
+  --strip: 74px;
+  color: var(--ink);
+  font-size: 13px;
+  user-select: none;
+  -webkit-user-select: none;
+}
+:root[data-palette="mist"] :is(.map-page, .map-air) {
+  --mc: #fdfdfe;
+}
+:root[data-theme="dark"] :is(.map-page, .map-air) {
+  --lift: rgba(0, 0, 0, 0.5);
+}
+
+.map-page {
+  position: relative;
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  min-height: 0;
+  padding-inline: 2px;
+}
+.map-page button {
+  cursor: pointer;
+}
+.map-page :focus-visible {
+  outline: 2px solid var(--primary);
+  outline-offset: 2px;
+}
+
+/* ── The shell around it ── */
+
+/* The bar opens over the line of controls, so the page under it stays where it is while somebody types. */
+@media (width >= 64rem) {
+  .app-shell:has(.map-page) {
+    padding-bottom: 0;
+    overflow: hidden;
+  }
+  .app-shell:has(.map-page) > div:has(> .omni-box) {
+    position: relative;
+    z-index: 40;
+    flex: none;
+    height: 63px;
+  }
+}
+.map-head {
+  position: relative;
+  z-index: 6;
+  display: flex;
+  flex: none;
+  align-items: center;
+  gap: 14px;
+  height: 42px;
+  margin-bottom: 8px;
+  transition: opacity 0.16s;
+}
+.app-shell:has(.omni-box:is(:focus-within, :has([data-state="open"])))
+  .map-head {
+  opacity: 0;
+  pointer-events: none;
+}
+
+/* ── The line over the page ── */
+
+.map-page {
+  .map-title {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    min-width: 0;
+    margin: 0 0 0 -4px;
+    padding: 3px 8px 3px 4px;
+    border-radius: 10px;
+  }
+  .map-title:hover {
+    background: var(--hover);
+  }
+  .map-title b {
+    overflow: hidden;
+    font-size: 25px;
+    font-weight: 700;
+    letter-spacing: -0.03em;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+  .map-title .sq {
+    flex: none;
+    width: 14px;
+    height: 14px;
+    border-radius: 4px;
+    background: var(--pc);
+  }
+  .map-title svg {
+    flex: none;
+    width: 14px;
+    height: 14px;
+    color: var(--faint);
+  }
+  .map-far {
+    display: flex;
+    align-items: center;
+    gap: 9px;
+    min-width: 0;
+    font: 500 11px var(--font-mono);
+    color: var(--muted);
+    white-space: nowrap;
+  }
+  .map-far .track {
+    width: 120px;
+    height: 6px;
+    overflow: hidden;
+    border-radius: 3px;
+    background: color-mix(in oklab, var(--pc) 16%, var(--hover));
+  }
+  .map-far .track i {
+    display: block;
+    height: 100%;
+    border-radius: 3px;
+    background: var(--pc);
+    transform-origin: 0 50%;
+    transition: transform 0.7s cubic-bezier(0.22, 1, 0.36, 1);
+  }
+  .map-tools {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    margin-left: auto;
+    transition: opacity 0.18s;
+  }
+  .seg {
+    position: relative;
+    display: flex;
+    padding: 3px;
+    border-radius: 10px;
+    background: var(--chip);
+  }
+  .seg button {
+    position: relative;
+    z-index: 1;
+    height: 26px;
+    padding: 0 12px;
+    border-radius: 7px;
+    font-size: 12px;
+    font-weight: 600;
+    color: var(--muted);
+    transition: color 0.2s;
+  }
+  .seg button[aria-pressed="true"] {
+    color: var(--ink);
+  }
+  .seg .thumb {
+    position: absolute;
+    inset: 3px auto 3px 0;
+    z-index: 0;
+    border-radius: 7px;
+    background: var(--mc);
+    box-shadow: 0 1px 3px var(--shadow);
+    transition:
+      transform 0.42s cubic-bezier(0.3, 1.35, 0.5, 1),
+      width 0.42s cubic-bezier(0.3, 1.35, 0.5, 1);
+  }
+  .tool {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 6px;
+    min-width: 32px;
+    height: 32px;
+    padding: 0 10px;
+    border-radius: 9px;
+    background: var(--chip);
+    font-size: 12px;
+    font-weight: 600;
+    color: var(--muted);
+    white-space: nowrap;
+    transition:
+      background 0.15s,
+      color 0.15s;
+  }
+  .tool:hover {
+    background: color-mix(in oklab, var(--ink) 9%, var(--chip));
+    color: var(--ink);
+  }
+  .tool[aria-pressed="true"] {
+    background: var(--mc);
+    box-shadow: inset 0 0 0 1.5px var(--ink);
+    color: var(--ink);
+  }
+  .tool:disabled {
+    opacity: 0.4;
+  }
+  .tool svg {
+    width: 15px;
+    height: 15px;
+  }
+  .tool small {
+    font: 500 11px var(--font-mono);
+    color: var(--faint);
+  }
+  /* Where the controls were, while a card is in the hand. */
+  .new-well {
+    position: absolute;
+    top: 1px;
+    right: 0;
+    display: grid;
+    place-items: center;
+    width: min(440px, 60%);
+    height: 40px;
+    border: 2px dashed var(--faint2);
+    border-radius: 12px;
+    background: var(--bg);
+    font-size: 13px;
+    font-weight: 600;
+    color: var(--muted);
+    opacity: 0;
+    pointer-events: none;
+    transform: translateY(-6px) scale(0.98);
+    transition:
+      opacity 0.2s,
+      transform 0.35s cubic-bezier(0.3, 1.4, 0.5, 1),
+      background 0.15s,
+      border-color 0.15s,
+      color 0.15s;
+  }
+  .new-well.on {
+    border-color: var(--ink);
+    background: var(--ink);
+    color: var(--bg);
+    transform: scale(1.03);
+  }
+  .nothing {
+    position: absolute;
+    inset: 50px 0 var(--strip);
+    display: grid;
+    place-items: center;
+    font-size: 14px;
+    color: var(--muted);
+    text-align: center;
+    pointer-events: none;
+  }
+}
+body.map-carrying .map-page {
+  .new-well.can {
+    opacity: 1;
+    transform: none;
+  }
+  .new-well.on {
+    transform: scale(1.03);
+  }
+  .map-head:has(.new-well.can) .map-tools {
+    opacity: 0;
+  }
+}
+
+/* ── The page ── */
+
+.map-page {
+  /* The bar for scrolling stands in the page's margin, so the page keeps its width when it grows past the screen. */
+  .scroller {
+    position: relative;
+    flex: 1;
+    min-height: 0;
+    margin: 0 -14px var(--strip) 0;
+    overflow: hidden auto;
+    border-radius: 14px;
+    scrollbar-gutter: stable;
+    touch-action: pan-y;
+  }
+  .scroller::-webkit-scrollbar {
+    width: 14px;
+  }
+  .scroller::-webkit-scrollbar-thumb {
+    border: 4px solid transparent;
+    border-radius: 9px;
+    background: var(--border2);
+    background-clip: padding-box;
+  }
+  .world {
+    position: relative;
+  }
+}
+/* While something is in the hand nothing else answers the mouse. */
+body:is(.map-carrying, .map-carrying-box) .map-page :is(.world, .week) {
+  pointer-events: none;
+}
+body:is(.map-carrying, .map-carrying-box),
+body:is(.map-carrying, .map-carrying-box) * {
+  cursor: grabbing !important;
+}
+
+/* A box: one tag, step or priority. */
+.map-page {
+  .zone {
+    position: absolute;
+    top: 0;
+    left: 0;
+    z-index: 1;
+    overflow: hidden;
+    border-radius: 14px;
+    background: color-mix(in oklab, var(--tc) 9%, var(--bg));
+    box-shadow: inset 0 0 0 1px color-mix(in oklab, var(--tc) 24%, transparent);
+    transition:
+      background 0.25s,
+      box-shadow 0.25s;
+    will-change: transform;
+  }
+  .zone.plain {
+    background: transparent;
+    box-shadow: inset 0 0 0 1.5px
+      color-mix(in oklab, var(--ink) 11%, transparent);
+  }
+  .zone:is(.over, .hot) {
+    background: color-mix(in oklab, var(--tc) 19%, var(--bg));
+    box-shadow: inset 0 0 0 2px var(--tc);
+  }
+  .zone.plain:is(.over, .hot) {
+    background: var(--hover);
+    box-shadow: inset 0 0 0 2px var(--muted);
+  }
+  .zone.lifted {
+    z-index: 40;
+    box-shadow:
+      inset 0 0 0 2px var(--tc),
+      0 22px 44px -14px var(--lift);
+  }
+  .zone.armed {
+    box-shadow: inset 0 0 0 3px var(--tc);
+  }
+  .zh {
+    position: absolute;
+    inset: 0 0 auto 0;
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    padding: 0 8px 0 12px;
+    cursor: grab;
+    touch-action: pan-y;
+    transition: opacity 0.2s;
+  }
+  .zone.cool .zh {
+    opacity: 0.35;
+  }
+  .zone.folded .zh {
+    padding-right: 10px;
+  }
+  .zh .nm {
+    min-width: 0;
+    overflow: hidden;
+    padding-block: 2px;
+    font-weight: 700;
+    line-height: 1.1;
+    letter-spacing: -0.025em;
+    color: color-mix(in oklab, var(--tc) 60%, var(--ink));
+    text-overflow: ellipsis;
+    white-space: nowrap;
+    transition: font-size 0.4s cubic-bezier(0.22, 1, 0.36, 1);
+  }
+  .zone.plain .nm {
+    color: var(--muted);
+  }
+  .zh .n {
+    font: 500 11px var(--font-mono);
+    color: color-mix(in oklab, var(--tc) 50%, var(--muted));
+  }
+  .zh .n.bump {
+    animation: mapBump 0.4s cubic-bezier(0.3, 1.6, 0.5, 1);
+  }
+  .zh .sp {
+    flex: 1;
+  }
+  .zh .prog {
+    flex: none;
+    width: 17px;
+    height: 17px;
+    transform: rotate(-90deg);
+  }
+  .zh .prog circle {
+    fill: none;
+    stroke: color-mix(in oklab, var(--tc) 22%, transparent);
+    stroke-width: 4;
+  }
+  .zh .prog circle + circle {
+    stroke: var(--tc);
+    stroke-dasharray: 100;
+    transition: stroke-dashoffset 0.8s cubic-bezier(0.22, 1, 0.36, 1);
+  }
+  .zh button {
+    display: grid;
+    flex: none;
+    place-items: center;
+    width: 24px;
+    height: 24px;
+    border-radius: 7px;
+    color: color-mix(in oklab, var(--tc) 55%, var(--muted));
+    opacity: 0;
+    transition:
+      opacity 0.15s,
+      background 0.15s;
+  }
+  .zone:hover .zh button,
+  .zone.focus .zh button,
+  .zh button:focus-visible {
+    opacity: 1;
+  }
+  .zh button:hover {
+    background: color-mix(in oklab, var(--tc) 20%, transparent);
+  }
+  .zh button svg {
+    width: 14px;
+    height: 14px;
+    transition: transform 0.3s;
+  }
+  .zone.folded .zh button.fold {
+    opacity: 0.7;
+  }
+  .zone.folded .zh button.fold svg {
+    transform: rotate(-90deg);
+  }
+  .zone.folded .zh button.wide {
+    display: none;
+  }
+  /* Fills up while another box is held over the name, and full means they join. */
+  .zh .fill {
+    position: absolute;
+    inset: 0;
+    background: var(--tc);
+    opacity: 0.35;
+    pointer-events: none;
+    transform: scaleX(0);
+    transform-origin: 0 50%;
+  }
+  .zone.arming .zh .fill {
+    transform: scaleX(1);
+    transition: transform 0.65s linear;
+  }
+  .zone.armed .zh .fill {
+    opacity: 0.6;
+  }
+  .zone-slot {
+    position: absolute;
+    border: 2px dashed var(--faint2);
+    border-radius: 14px;
+    opacity: 0.6;
+    pointer-events: none;
+  }
+  .run {
+    position: absolute;
+    top: 0;
+    left: 0;
+    z-index: 2;
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    height: 15px;
+    font-size: 11px;
+    font-weight: 600;
+    color: color-mix(in oklab, var(--tc) 60%, var(--ink));
+    white-space: nowrap;
+    pointer-events: none;
+  }
+  .run::before {
+    width: 7px;
+    height: 7px;
+    border-radius: 2px;
+    background: var(--tc);
+    content: "";
+  }
+  .lasso {
+    position: absolute;
+    top: 0;
+    left: 0;
+    z-index: 30;
+    overflow: visible;
+    pointer-events: none;
+  }
+  .lasso path {
+    fill: color-mix(in oklab, var(--primary) 9%, transparent);
+    stroke: var(--primary);
+    stroke-dasharray: 6 6;
+    stroke-linecap: round;
+    stroke-width: 2;
+    animation: mapAnts 0.5s linear infinite;
+  }
+}
+@media (pointer: coarse) {
+  .map-page .zh button {
+    opacity: 0.7;
+  }
+}
+@keyframes mapBump {
+  40% {
+    transform: scale(1.6);
+  }
+}
+@keyframes mapAnts {
+  to {
+    stroke-dashoffset: -12;
+  }
+}
+
+/* ── A card ──
+   Nothing in here takes a radius or a background by `inherit`: with it the
+   browser restyles every child each time a card moves (28 ms a frame). */
+
+:is(.map-page, .map-air) {
+  .mc {
+    position: absolute;
+    top: 0;
+    left: 0;
+    z-index: 3;
+    border-radius: 8px;
+    cursor: grab;
+    outline-offset: 1px;
+    touch-action: pan-y;
+    will-change: transform;
+  }
+  .mc-in {
+    position: absolute;
+    inset: 0;
+    display: flex;
+    align-items: flex-start;
+    gap: 7px;
+    overflow: hidden;
+    padding: 0 7px;
+    border-radius: 8px;
+    background: var(--mc);
+    box-shadow: inset 0 0 0 1px var(--border);
+    transition:
+      box-shadow 0.16s,
+      background 0.2s,
+      opacity 0.2s;
+  }
+  .mc:hover .mc-in {
+    box-shadow: inset 0 0 0 1.5px
+      color-mix(in oklab, var(--tc) 70%, transparent);
+  }
+  .mc.fixed {
+    cursor: default;
+  }
+  .mc.doing .mc-in {
+    background: color-mix(in oklab, var(--tc) 13%, var(--mc));
+  }
+  .mc.doing .mc-in::before {
+    position: absolute;
+    inset: 0 auto 0 0;
+    width: 3px;
+    background: var(--tc);
+    content: "";
+  }
+  .tick {
+    position: relative;
+    display: grid;
+    flex: none;
+    place-items: center;
+    width: 15px;
+    height: 15px;
+    border-radius: 4.5px;
+    background: color-mix(in oklab, var(--pr, transparent) 14%, transparent);
+    box-shadow: inset 0 0 0 1.6px var(--pr, var(--faint2));
+    transition:
+      background 0.15s,
+      box-shadow 0.15s,
+      transform 0.15s;
+  }
+  .tick::after {
+    position: absolute;
+    inset: -7px;
+    content: "";
+  }
+  .tick svg {
+    width: 11px;
+    height: 11px;
+    fill: none;
+    stroke: var(--on-primary);
+    stroke-dasharray: 22;
+    stroke-dashoffset: 22;
+    stroke-linecap: round;
+    stroke-linejoin: round;
+    stroke-width: 3.4;
+    transition: stroke-dashoffset 0.22s;
+  }
+  .tick:hover {
+    background: color-mix(in oklab, var(--tc) 30%, transparent);
+    box-shadow: inset 0 0 0 1.6px var(--tc);
+    transform: scale(1.18);
+  }
+  .p-high {
+    --pr: var(--prio-high);
+  }
+  .p-low {
+    --pr: var(--prio-low);
+  }
+  .p-med .tick {
+    background: transparent;
+  }
+  .mc:is(.done, .ticking) .tick {
+    background: var(--tc);
+    box-shadow: none;
+  }
+  .mc:is(.done, .ticking) .tick svg {
+    stroke-dashoffset: 0;
+  }
+  .mc .t {
+    flex: 1;
+    min-width: 0;
+    font-weight: 500;
+    color: var(--ink);
+    overflow-wrap: anywhere;
+  }
+  .mc.doing .t {
+    font-weight: 600;
+  }
+  .mc:is(.done, .ticking) .t {
+    color: var(--faint);
+    text-decoration: line-through;
+  }
+  .mc.done .mc-in {
+    background: transparent;
+  }
+  .mc .m {
+    display: flex;
+    flex: none;
+    align-items: center;
+    gap: 5px;
+    font: 500 10.5px var(--font-mono);
+    color: var(--faint);
+    white-space: nowrap;
+  }
+  .mc .due {
+    padding: 1px 5px;
+    border-radius: 5px;
+    background: var(--hover);
+    color: var(--muted);
+  }
+  .mc .due.now {
+    background: color-mix(in oklab, var(--life-now) 24%, transparent);
+    color: color-mix(in oklab, var(--life-now) 45%, var(--ink));
+  }
+  .mc .due.late {
+    background: color-mix(in oklab, var(--prio-high) 14%, transparent);
+    color: var(--prio-high-ink);
+  }
+  .mc .also {
+    padding: 1px 5px;
+    border-radius: 5px;
+    background: color-mix(in oklab, var(--ac) 14%, transparent);
+    color: color-mix(in oklab, var(--ac) 62%, var(--ink));
+  }
+  .mc .also.dot {
+    width: 7px;
+    height: 7px;
+    padding: 0;
+    border-radius: 50%;
+    background: var(--ac);
+  }
+  .mc .subs {
+    flex: 1;
+    min-width: 36px;
+    height: 4px;
+    overflow: hidden;
+    border-radius: 2px;
+    background: color-mix(in oklab, var(--tc) 16%, var(--hover));
+  }
+  .mc .subs i {
+    display: block;
+    height: 100%;
+    background: var(--tc);
+    transform-origin: 0 50%;
+    transition: transform 0.5s;
+  }
+
+  /* Small: one line. */
+  .z0 .mc .tick {
+    margin-top: 7px;
+  }
+  .z0 .mc .t {
+    overflow: hidden;
+    font-size: 12.5px;
+    line-height: 28px;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+  .z0 .mc .m {
+    height: 28px;
+  }
+  .z0 .mc .subs {
+    flex: none;
+    width: 18px;
+    min-width: 0;
+    height: 3px;
+  }
+  /* Middle: two lines. */
+  .z1 .mc .mc-in {
+    padding: 7px 8px;
+  }
+  .z1 .mc .tick {
+    margin-top: 1px;
+  }
+  .z1 .mc .t {
+    display: -webkit-box;
+    overflow: hidden;
+    font-size: 13px;
+    line-height: 17px;
+    -webkit-box-orient: vertical;
+    -webkit-line-clamp: 2;
+  }
+  .z1 .mc .m {
+    height: 17px;
+  }
+  /* Large: all of it. */
+  .z2 :is(.mc, .mc-in) {
+    border-radius: 10px;
+  }
+  .z2 .mc .mc-in {
+    flex-wrap: wrap;
+    align-content: flex-start;
+    gap: 7px 9px;
+    padding: 10px 11px;
+  }
+  .z2 .mc .tick {
+    width: 16px;
+    height: 16px;
+    margin-top: 2px;
+  }
+  .z2 .mc .t {
+    flex-basis: calc(100% - 40px);
+    font-size: 14px;
+    line-height: 19px;
+  }
+  .z2 .mc .m {
+    flex-basis: 100%;
+    height: 18px;
+    padding-left: 25px;
+  }
+
+  /* What shows on a card that is pointed at. */
+  .mc .acts {
+    position: absolute;
+    top: 2px;
+    right: 3px;
+    z-index: 2;
+    display: flex;
+    gap: 1px;
+    border-radius: 7px;
+    opacity: 0;
+    pointer-events: none;
+  }
+  .mc:is(:hover, :focus-within) .acts {
+    opacity: 1;
+    pointer-events: auto;
+  }
+  .mc:is(.done, .phantom, .fixed) .acts {
+    display: none;
+  }
+  .acts button {
+    display: grid;
+    place-items: center;
+    width: 24px;
+    height: 24px;
+    border-radius: 6px;
+    background: var(--mc);
+    color: var(--muted);
+  }
+  .acts button:hover {
+    background: color-mix(in oklab, var(--tc) 22%, var(--mc));
+    color: var(--ink);
+  }
+  .acts svg {
+    width: 13px;
+    height: 13px;
+  }
+  :is(.z0, .z1) .mc:not(.done, .fixed):hover .m {
+    visibility: hidden;
+  }
+  :is(.z1, .z2) .mc .acts {
+    top: 5px;
+    right: 6px;
+  }
+
+  /* All of a cut title, over its neighbours. */
+  .mc.peek {
+    z-index: 20;
+  }
+  .mc.peek .mc-in {
+    inset: 0 auto auto 0;
+    height: auto;
+    box-shadow:
+      inset 0 0 0 1.5px var(--tc),
+      0 14px 28px -10px var(--lift);
+    pointer-events: none;
+  }
+  .mc.peek.left .mc-in {
+    right: 0;
+    left: auto;
+  }
+  .mc.peek :is(.tick, .acts) {
+    pointer-events: auto;
+  }
+  .z0 .mc.peek .t {
+    margin-right: 46px;
+    padding: 5px 0 7px;
+    line-height: 18px;
+    white-space: normal;
+  }
+  .z1 .mc.peek .t {
+    display: block;
+    margin-right: 46px;
+  }
+  .mc.peek .acts {
+    right: var(--ar, 3px);
+  }
+
+  .mc.sel .mc-in {
+    background: color-mix(in oklab, var(--primary) 13%, var(--mc));
+    box-shadow: inset 0 0 0 2px var(--primary);
+  }
+  .mc.lit .mc-in {
+    box-shadow: inset 0 0 0 2px var(--life-now);
+  }
+  .mc.dim {
+    pointer-events: none;
+  }
+  .mc.dim .mc-in {
+    opacity: 0.16;
+  }
+  .mc.up {
+    z-index: 41;
+  }
+  /* The empty place of a card in the hand. */
+  .mc.slot {
+    z-index: 2;
+  }
+  .mc.slot .mc-in {
+    border: 1.5px dashed color-mix(in oklab, var(--tc) 65%, transparent);
+    background: color-mix(in oklab, var(--tc) 12%, transparent);
+    box-shadow: none;
+  }
+  .mc.slot :is(.mc-in > *, .acts, .mc-in::before) {
+    visibility: hidden;
+  }
+  /* What is being typed in the bar. */
+  .mc.phantom .mc-in {
+    border: 1.5px dashed var(--tc);
+    background: color-mix(in oklab, var(--tc) 15%, var(--mc));
+    box-shadow: none;
+  }
+  .mc.land .mc-in {
+    animation: mapLand 1.3s ease-out;
+  }
+}
+@keyframes mapLand {
+  0% {
+    box-shadow:
+      inset 0 0 0 2px var(--life-now),
+      0 0 0 0 color-mix(in oklab, var(--life-now) 60%, transparent);
+  }
+  35% {
+    box-shadow:
+      inset 0 0 0 2px var(--life-now),
+      0 0 0 6px color-mix(in oklab, var(--life-now) 26%, transparent);
+  }
+}
+body.map-carrying .map-page .mc .acts {
+  display: none;
+}
+
+/* ── In the hand ── */
+
+.map-air {
+  position: fixed;
+  inset: 0;
+  z-index: 70;
+  pointer-events: none;
+
+  .ghost {
+    border-radius: 9px;
+  }
+  .ghost .mc-in {
+    box-shadow:
+      inset 0 0 0 1.5px var(--tc),
+      0 18px 34px -10px var(--lift);
+  }
+  .ghost .acts {
+    display: none;
+  }
+  .ghost .cnt {
+    position: absolute;
+    top: -9px;
+    right: -9px;
+    z-index: 4;
+    min-width: 22px;
+    height: 22px;
+    padding: 0 6px;
+    border-radius: 11px;
+    background: var(--ink);
+    font: 600 11px/22px var(--font-mono);
+    color: var(--bg);
+    text-align: center;
+  }
+  .spark {
+    position: absolute;
+    width: 7px;
+    height: 7px;
+    border-radius: 2px;
+  }
+}
+
+/* ── The days ── */
+
+.map-page {
+  .week {
+    position: absolute;
+    inset: auto 0 0;
+    z-index: 8;
+    height: calc(var(--strip) - 10px);
+  }
+  .week-in {
+    position: absolute;
+    inset: auto 2px 8px;
+    will-change: height;
+  }
+  /* It rises over the cards, so it brings its own ground. */
+  .week-in::before {
+    position: absolute;
+    inset: -34px -30px -30px;
+    background: linear-gradient(to bottom, transparent, var(--bg) 30px);
+    opacity: var(--rise, 0);
+    pointer-events: none;
+    content: "";
+  }
+  .day {
+    container-type: inline-size;
+    position: absolute;
+    inset: 0 auto 0 0;
+    overflow: hidden;
+    border-radius: 12px;
+    background: var(--mc);
+    box-shadow: inset 0 0 0 1px var(--border);
+    text-align: left;
+    transition:
+      background 0.18s,
+      box-shadow 0.18s;
+  }
+  .day .in {
+    position: absolute;
+    inset: 7px 11px;
+    display: flex;
+    flex-direction: column;
+    gap: 4px;
+  }
+  .day .l {
+    line-height: 15px;
+    display: flex;
+    align-items: baseline;
+    gap: 6px;
+    font-size: 12.5px;
+    font-weight: 600;
+    white-space: nowrap;
+  }
+  .day .l b {
+    font-weight: 600;
+  }
+  .day .l span {
+    font: 500 11px var(--font-mono);
+    color: var(--faint);
+  }
+  .day .l em {
+    margin-left: auto;
+    font: 600 11px var(--font-mono);
+    color: var(--muted);
+  }
+  /* Too narrow for all three: the name and the count stay. */
+  @container (max-width: 130px) {
+    .day.now .l span {
+      display: none;
+    }
+  }
+  @container (max-width: 100px) {
+    .day .l b + span,
+    .day.pick .l em {
+      display: none;
+    }
+  }
+  .day.off {
+    background: color-mix(in oklab, var(--ink) 4%, var(--bg));
+  }
+  .day.now .l {
+    color: color-mix(in oklab, var(--life-now) 62%, var(--ink));
+  }
+  .day:is(.pick, .none) .l {
+    color: var(--muted);
+  }
+  .day:hover {
+    box-shadow: inset 0 0 0 1.5px var(--faint2);
+  }
+  .day.on {
+    box-shadow: inset 0 0 0 2px var(--life-now);
+  }
+  .day.aim {
+    background: color-mix(in oklab, var(--life-now) 20%, var(--mc));
+    box-shadow: inset 0 0 0 2.5px var(--life-now);
+  }
+  .pips {
+    display: flex;
+    flex-wrap: wrap;
+    align-content: flex-start;
+    gap: 3px;
+    /* Two whole rows, never half of a third. */
+    max-height: 21px;
+    overflow: hidden;
+  }
+  .pips i {
+    width: 9px;
+    height: 9px;
+    border-radius: 3px;
+    background: var(--tc);
+  }
+  .pips i.new {
+    animation: mapPip 0.5s cubic-bezier(0.3, 1.7, 0.5, 1);
+  }
+
+  /* ── What several picked cards can do ── */
+  .selbar {
+    position: absolute;
+    bottom: calc(var(--strip) + 14px);
+    left: 50%;
+    z-index: 60;
+    display: flex;
+    align-items: center;
+    gap: 4px;
+    padding: 5px 6px 5px 14px;
+    border-radius: 13px;
+    background: var(--ink);
+    font-size: 12.5px;
+    font-weight: 600;
+    color: var(--bg);
+    white-space: nowrap;
+    opacity: 0;
+    pointer-events: none;
+    transform: translate(-50%, 24px);
+    transition:
+      transform 0.38s cubic-bezier(0.3, 1.35, 0.5, 1),
+      opacity 0.2s;
+  }
+  .selbar.show {
+    opacity: 1;
+    pointer-events: auto;
+    transform: translate(-50%, 0);
+  }
+  .selbar button {
+    height: 28px;
+    padding: 0 11px;
+    border-radius: 8px;
+    font-weight: 600;
+  }
+  .selbar button:hover {
+    background: color-mix(in oklab, var(--bg) 18%, transparent);
+  }
+  .selbar i {
+    margin: 0 6px 0 4px;
+    font-style: normal;
+    font-weight: 500;
+    opacity: 0.6;
+  }
+}
+@keyframes mapPip {
+  from {
+    transform: scale(0);
+  }
+  50% {
+    transform: scale(1.7);
+  }
+}
+body.map-carrying .map-page .selbar,
+body:is(.map-carrying, .map-carrying-box) [data-sonner-toaster] {
+  opacity: 0;
+  pointer-events: none;
+}
+/* Clear of the days. */
+body:has(.map-page) [data-sonner-toaster][data-y-position="bottom"] {
+  bottom: 92px;
+}
+
+/* ── Narrower ── */
+
+@media (width < 85rem) {
+  .map-page .map-far .track {
+    width: 70px;
+  }
+}
+@media (width < 75rem) {
+  .map-page .map-far .track {
+    display: none;
+  }
+}
+@media (width < 64rem) {
+  .map-page {
+    .map-head {
+      flex-wrap: wrap;
+      gap: 6px;
+      height: auto;
+    }
+    .map-title b {
+      font-size: 20px;
+    }
+    .map-far {
+      margin-left: auto;
+    }
+    .map-tools {
+      width: 100%;
+      margin-left: 0;
+    }
+    .new-well {
+      width: 100%;
+    }
+    .wide-only {
+      display: none;
+    }
+    .day .l {
+      gap: 4px;
+      font-size: 11.5px;
+    }
+    .day .in {
+      inset: 8px;
+    }
+    .selbar i {
+      display: none;
+    }
+    .selbar button {
+      padding: 0 8px;
+    }
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .map-page .lasso path,
+  .map-page .zh .n.bump,
+  .map-page .pips i.new {
+    animation: none;
+  }
+}

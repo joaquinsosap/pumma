@@ -79,6 +79,7 @@ const omniSchema = z.object({
   text: z.string().min(1),
   type: z.enum(["task", "habit", "goal", "note"]),
   projectId: z.string().nullable().optional(),
+  /** Null is no day, said on purpose. Left out, the setting decides. */
   due: z.string().nullable().optional(),
   priority: z.enum(["low", "med", "high"]).optional(),
   goalCategory: z.enum(["personal", "work"]).optional(),
@@ -194,8 +195,9 @@ export async function createFromOmni(
   if (type === "task") {
     const due =
       p.due ??
-      dueOverride ??
-      defaultDue(null, settings?.defaultDueToday ?? true, td);
+      (dueOverride === undefined
+        ? defaultDue(null, settings?.defaultDueToday ?? true, td)
+        : dueOverride);
     const named = autoTaskTitle(title, p.description);
 
     // Tags from two projects mean two pieces of work. Rather than pick a

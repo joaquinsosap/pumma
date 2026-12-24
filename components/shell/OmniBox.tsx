@@ -47,6 +47,7 @@ import type { TaskPriority } from "@/lib/types";
 import type { DateOrder } from "@/lib/date-tokens";
 import { OmniHighlightInput } from "@/components/shell/OmniHighlightInput";
 import { announceNewTask } from "@/lib/new-task-arrival";
+import { announceBarDraft, announceBarSent } from "@/lib/bar-draft";
 import { announceNewNote } from "@/lib/new-note-arrival";
 import { isEditableTarget, isUntouchedNote } from "@/lib/is-editable-target";
 import {
@@ -184,7 +185,8 @@ export function OmniBox({
     [pathname, searchParams, defaultType, projects],
   );
 
-  const defaultDueToday = capture.presetToday || settingDueToday;
+  const defaultDueToday =
+    capture.presetToday || (settingDueToday && !capture.noDay);
   const [type, setType] = useState<OmniType>(capture.type);
   const [mode, setMode] = useState<OmniMode>("capture");
   // A project is made from the task side of the bar: same place, same typing,
@@ -692,6 +694,22 @@ export function OmniBox({
     }
   }, [isTask, parsed.due]);
 
+  // A project's own page draws the task while it is typed. Told as one string, so the page hears of changes and not of every render.
+  const drafted =
+    taggable && isTask && capture.projectId && text.trim()
+      ? JSON.stringify({
+          projectId: capture.projectId,
+          title: parsed.title,
+          tagIds: [...new Set([...selectedTagIds, ...parsed.tagIds])],
+          due: parsed.due ?? pickedDue ?? defaultTaskDue,
+          priority: parsed.hasPriorityToken ? parsed.priority : pickedPriority,
+        })
+      : null;
+  useEffect(() => {
+    announceBarDraft(drafted && JSON.parse(drafted));
+  }, [drafted]);
+  useEffect(() => () => announceBarDraft(null), []);
+
   // "#ask" and "#plan" in the text both steer the bar to the assistant — they
   // were two doors to one room even before the modes merged.
   //
@@ -755,6 +773,7 @@ export function OmniBox({
     // Where the bar is now: a board showing the new task flies its card in from here.
     const typedAt = inputRef.current?.getBoundingClientRect() ?? null;
 
+    if (type === "task") announceBarSent();
     // The bar is free for the next one at once. A save that fails puts this one back, ahead of what was typed since.
     setText("");
     setSelectedTagIds([]);
@@ -795,7 +814,13 @@ export function OmniBox({
       // when it came from the quick-pick: a typed "#friday" is a decision
       // about one task, not a preference.
       nudge.record("captureType", type);
-      if (type === "task" && !parsed.due && !capture.presetToday) {
+      // Where the page decides the day, the one it had says nothing about what this person likes.
+      if (
+        type === "task" &&
+        !parsed.due &&
+        !capture.presetToday &&
+        !capture.noDay
+      ) {
         const today = iso(new Date(), timeZone);
         const tmr = new Date();
         tmr.setDate(tmr.getDate() + 1);
@@ -867,7 +892,7 @@ export function OmniBox({
         onMouseDown={(event) => {
           // Safari blurs the input without focusing the clicked button.
           // Keep the controls open while setting the date and priority.
-          if (!capture.presetToday || event.defaultPrevented || event.button !== 0) return;
+          if (!(capture.presetToday || capture.noDay) || event.defaultPrevented || event.button !== 0) return;
           const button = (event.target as Element).closest("button");
           if (button && !button.disabled) {
             event.preventDefault();

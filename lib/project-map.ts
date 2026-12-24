@@ -95,6 +95,49 @@ export function relabel(labels: string[], to: string): string[] {
   return [to, ...labels.slice(1).filter((id) => id !== to)];
 }
 
+/** What a card carries on the page and in a save. */
+export type Card = {
+  id: string;
+  order: number;
+  status: (typeof STEPS)[number];
+  priority: (typeof PRIORITIES)[number];
+  /** Its day, with the hour when it has one. */
+  due: string | null;
+  /** The day it was finished. */
+  completedAt: string | null;
+  labels: string[];
+};
+
+/** Some of a card's fields, changed. */
+export type CardChange = { id: string } & Partial<Omit<Card, "id">>;
+
+/** The change that takes this one back: the same fields, as they are now. */
+export function takenBack(card: Card, change: CardChange): CardChange {
+  const back: CardChange = { id: card.id };
+  if (change.order !== undefined) back.order = card.order;
+  if (change.priority !== undefined) back.priority = card.priority;
+  if (change.due !== undefined) back.due = card.due;
+  if (change.labels !== undefined) back.labels = card.labels;
+  if (change.status !== undefined) {
+    back.status = card.status;
+    // Ticked again by an undo, it was still finished on the day it was finished.
+    if (card.status === "done") back.completedAt = card.completedAt;
+  }
+  return back;
+}
+
+/** The cards with these changes made. The same objects where nothing changes. */
+export function withChanges<T extends Card>(
+  cards: T[],
+  changes: CardChange[],
+): T[] {
+  const byId = new Map(changes.map((c) => [c.id, c]));
+  return cards.map((card) => {
+    const change = byId.get(card.id);
+    return change ? { ...card, ...change } : card;
+  });
+}
+
 /** The boxes in the order they were arranged; new ones go by how many open cards they hold, the most first. */
 export function boxOrder(
   keys: Iterable<string>,

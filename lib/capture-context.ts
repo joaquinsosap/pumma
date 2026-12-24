@@ -2,12 +2,15 @@ import type { GoalCategory, OmniType } from "@/lib/types";
 import { formatDay } from "@/lib/date";
 import { parseLifeView } from "@/lib/life-area";
 import { goalCategoryForLifeArea } from "@/lib/life-area-sync";
+import { projectOnPath } from "@/lib/slim-page";
 
 export type CaptureContext = {
   type: OmniType;
   projectId?: string | null;
   due?: string | null;
   presetToday?: boolean;
+  /** A task made here has no day unless one is said, whatever the setting: on a project's own page a day is given by hand. */
+  noDay?: boolean;
   goalCategory?: GoalCategory;
   hint?: string;
   placeholder: string;
@@ -161,8 +164,10 @@ export function getCaptureContext(
     };
   }
 
-  if (pathname === "/projects") {
-    const projectId = searchParams.get("project") ?? projects[0]?.id ?? null;
+  const ownPage = projectOnPath(pathname);
+  if (pathname === "/projects" || ownPage) {
+    const projectId =
+      ownPage ?? searchParams.get("project") ?? projects[0]?.id ?? null;
     const project = projects.find((p) => p.id === projectId);
     if (project?.viewOnly) {
       return { type: "task", placeholder: KIND_PLACEHOLDER.task };
@@ -170,6 +175,7 @@ export function getCaptureContext(
     return {
       type: "task",
       projectId,
+      ...(ownPage ? { noDay: true } : {}),
       hint: project?.title,
       placeholder: project
         ? `Add to ${project.title}… try "review specs #work !high"`

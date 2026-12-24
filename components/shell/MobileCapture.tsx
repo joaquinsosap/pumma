@@ -228,7 +228,8 @@ export function MobileCapture({
     [pathname, searchParams, defaultType, projects],
   );
 
-  const defaultDueToday = capture.presetToday || settingDueToday;
+  const defaultDueToday =
+    capture.presetToday || (settingDueToday && !capture.noDay);
 
   const openWith = useCallback((t: OmniType, project = false) => {
     // Tell the shell a capture is opening (the dock closes its More menu).
@@ -503,7 +504,7 @@ export function MobileCapture({
           projectId: type === "task" ? capture.projectId : undefined,
           due:
             type === "task"
-              ? (parsed.due ?? pickedDue ?? undefined)
+              ? (parsed.due ?? pickedDue)
               : undefined,
           priority: type === "task" ? pickedPriority : undefined,
           goalCategory: type === "goal" ? capture.goalCategory : undefined,
@@ -521,7 +522,12 @@ export function MobileCapture({
       // After the save. Same rule as the desk bar: only a quick-picked due is
       // a preference worth learning from.
       nudge.record("captureType", type);
-      if (type === "task" && !parsed.due && !capture.presetToday) {
+      if (
+        type === "task" &&
+        !parsed.due &&
+        !capture.presetToday &&
+        !capture.noDay
+      ) {
         // td / tomorrow are already the user's own timezone; deriving them
         // from UTC here would misfile a late-evening capture.
         nudge.record(

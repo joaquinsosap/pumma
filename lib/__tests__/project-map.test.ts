@@ -7,8 +7,11 @@ import {
   labelsOf,
   ordersAt,
   relabel,
+  takenBack,
   TO_SORT,
+  withChanges,
   withLabels,
+  type Card,
 } from "@/lib/project-map";
 
 const hand = { id: "p1", ticketUrl: null };
@@ -187,5 +190,58 @@ describe("the numbers a drop writes", () => {
       const inOrder = list.every((c, n) => !n || c.order > list[n - 1].order);
       expect(inOrder).toBe(true);
     }
+  });
+});
+
+describe("taking a change back", () => {
+  const card: Card = {
+    id: "a",
+    order: 3,
+    status: "todo",
+    priority: "med",
+    due: "2026-12-24T09:30",
+    completedAt: null,
+    labels: ["bug", "idea"],
+  };
+
+  it("holds the changed fields as they were, and no others", () => {
+    const change = { id: "a", labels: ["idea"], order: 1.5 };
+    expect(takenBack(card, change)).toEqual({
+      id: "a",
+      labels: ["bug", "idea"],
+      order: 3,
+    });
+  });
+
+  it("brings a day back when it was taken off", () => {
+    expect(takenBack(card, { id: "a", due: null })).toEqual({
+      id: "a",
+      due: "2026-12-24T09:30",
+    });
+  });
+
+  it("finishes a card again on the day it had been finished", () => {
+    const done: Card = { ...card, status: "done", completedAt: "2026-12-20" };
+    expect(takenBack(done, { id: "a", status: "todo" })).toEqual({
+      id: "a",
+      status: "done",
+      completedAt: "2026-12-20",
+    });
+    expect(takenBack(card, { id: "a", status: "done" })).toEqual({
+      id: "a",
+      status: "todo",
+    });
+  });
+
+  it("made after the change gives the card back whole", () => {
+    const change = { id: "a", priority: "high", due: null, order: 9 } as const;
+    const [changed] = withChanges([card], [change]);
+    expect(changed).toMatchObject({ priority: "high", due: null, order: 9 });
+    expect(withChanges([changed], [takenBack(card, change)])).toEqual([card]);
+  });
+
+  it("leaves the other cards the same objects", () => {
+    const other: Card = { ...card, id: "b" };
+    expect(withChanges([card, other], [{ id: "a", order: 1 }])[1]).toBe(other);
   });
 });

@@ -2523,14 +2523,14 @@ svg.text-primary > path[fill="#fff"] {
   transition: width 320ms var(--motion-ease);
 }
 @media (width >= 80rem) {
-  .app-frame:not(:has(.daily-page)) .app-sidebar {
+  .app-frame:not(:has(:is(.daily-page, .map-page))) .app-sidebar {
     width: 236px;
     overflow: clip;
   }
-  .app-frame:not(:has(.daily-page)) :is(.sidebar-rail, .sidebar-shade, .sidebar-fold) {
+  .app-frame:not(:has(:is(.daily-page, .map-page))) :is(.sidebar-rail, .sidebar-shade, .sidebar-fold) {
     display: none;
   }
-  .app-frame:not(:has(.daily-page)) .sidebar-full {
+  .app-frame:not(:has(:is(.daily-page, .map-page))) .sidebar-full {
     display: flex;
     position: static;
     animation: none;
@@ -2539,25 +2539,25 @@ svg.text-primary > path[fill="#fff"] {
 
 /* Let the newspaper use the extra row until someone starts writing.
    Opening the date picker moves focus to a portal outside the bar. */
-.app-shell:has(.daily-page) .omni-box {
+.app-shell:has(:is(.daily-page, .map-page)) .omni-box {
   padding-block: 8px;
   max-width: 1800px;
   margin: 0 auto 12px;
 }
-.app-shell:has(.daily-page) .omni-body {
+.app-shell:has(:is(.daily-page, .map-page)) .omni-body {
   display: grid;
   grid-template-columns: minmax(0, 1fr);
   grid-template-rows: auto 0fr;
   transition: grid-template-rows 280ms var(--motion-ease);
 }
-.app-shell:has(.daily-page) .omni-foot {
+.app-shell:has(:is(.daily-page, .map-page)) .omni-foot {
   min-height: 0;
   overflow: clip;
   visibility: hidden;
   opacity: 0;
   transition: opacity 180ms, visibility 280ms;
 }
-.app-shell:has(.daily-page) .omni-box:is(:focus-within, :has([data-state="open"])) {
+.app-shell:has(:is(.daily-page, .map-page)) .omni-box:is(:focus-within, :has([data-state="open"])) {
   .omni-body { grid-template-rows: auto 1fr; }
   .omni-foot { visibility: visible; opacity: 1; }
 }

@@ -7,7 +7,7 @@ import { useSearchParams } from "next/navigation";
 import { Pencil } from "@/components/icons";
 import { useQueryState } from "nuqs";
 import type { Goal, Project, Task, Tag } from "@/lib/schemas";
-import { parseLifeView } from "@/lib/life-area";
+import { hrefWithLife, parseLifeView } from "@/lib/life-area";
 import { Topbar } from "@/components/shell/Topbar";
 import { KanbanBoard, boardOrder } from "@/components/projects/KanbanBoard";
 import { arrayMove } from "@dnd-kit/sortable";
@@ -37,6 +37,7 @@ import {
 import { JiraImportButton } from "@/components/projects/JiraImportButton";
 import { JiraSyncButton } from "@/components/projects/JiraSyncButton";
 import { CaptureButton } from "@/components/shell/CaptureButton";
+import { SpaceLink } from "@/components/shell/NavigationPending";
 import { isViewOnly, moveRefusal } from "@/lib/sharing/rules";
 import { ticketFromUrl } from "@/lib/ticket-link";
 import { setTaskProject } from "@/lib/actions/tasks";
@@ -347,6 +348,15 @@ export function ProjectsView({
 
   const boardActions = (
     <>
+      {selected && (
+        <SpaceLink
+          href={hrefWithLife(`/projects/${selected.id}`, lifeView)}
+          title="All of this project on one page"
+          className="shrink-0 rounded-lg px-2.5 py-1.5 text-xs font-semibold text-muted transition-colors hover:bg-hover hover:text-ink"
+        >
+          Map
+        </SpaceLink>
+      )}
       {selected && jiraConnected && selectedHoldsTickets && (
         <JiraSyncButton projectId={selected.id} />
       )}
@@ -424,6 +434,7 @@ export function ProjectsView({
                 tasks={tasks}
                 onSelect={(id) => void setProjectId(id)}
                 lifeArea={lifeAreaForCreate(lifeView)}
+                lifeView={lifeView}
                 onFromJira={fromJira}
               />
             )}
@@ -480,6 +491,7 @@ export function ProjectsView({
                       selectedId={selected.id}
                       onSelect={(id) => void setProjectId(id)}
                       lifeArea={lifeAreaForCreate(lifeView)}
+                      lifeView={lifeView}
                       droppable
                       sortable
                       onFromJira={fromJira}

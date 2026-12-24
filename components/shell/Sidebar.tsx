@@ -35,6 +35,7 @@ import { PummaMark } from "@/components/shell/PummaMark";
 import { AboutPummaButton } from "@/components/shell/AboutPummaButton";
 import { DemoBanner } from "@/components/shell/DemoBanner";
 import type { Tag, ShellTask, ShellNote } from "@/lib/schemas";
+import { isSlimPage } from "@/lib/slim-page";
 import { SPACE_SHORTCUTS } from "@/lib/space-shortcuts";
 import { FindButton } from "@/components/find/QuickFind";
 
@@ -186,7 +187,7 @@ export function Sidebar({
 
   // A tablet can grow into a desktop while the drawer is still open.
   useEffect(() => {
-    if (!open || pathname === "/daily") return;
+    if (!open || isSlimPage(pathname)) return;
     const wide = matchMedia("(min-width: 80rem)");
     const close = () => { if (wide.matches) setOpenOn(null); };
     wide.addEventListener("change", close);

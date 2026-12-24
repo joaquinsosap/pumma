@@ -121,6 +121,32 @@ describe("a project somebody can only look at", () => {
   });
 });
 
+describe("a project's own page", () => {
+  const projects = [
+    { id: "p1", title: "Game Dev Ops", viewOnly: true },
+    { id: "p2", title: "Story Bible" },
+  ];
+  const on = (path: string) =>
+    getCaptureContext(path, new URLSearchParams(), "note", projects);
+
+  it("files into it, whatever the default kind is", () => {
+    expect(on("/projects/p2")).toMatchObject({
+      type: "task",
+      projectId: "p2",
+      hint: "Story Bible",
+    });
+  });
+
+  it("gives no day by itself, where the board still does", () => {
+    expect(on("/projects/p2").noDay).toBe(true);
+    expect(on("/projects").noDay).toBeUndefined();
+  });
+
+  it("files nothing into one that can only be looked at", () => {
+    expect(on("/projects/p1").projectId).toBeUndefined();
+  });
+});
+
 describe("selected day", () => {
   it.each([["/daily", ""], ["/", "edition=daily"]])(
     "presets a task for today on %s even with a different default",

@@ -89,12 +89,16 @@ const JIRA =
   "M23.013 0H11.455a5.215 5.215 0 0 0 5.215 5.215h2.129v2.057A5.215 5.215 0 0 0 24 12.483V1.005A1.001 1.001 0 0 0 23.013 0Z";
 
 export const JiraMark = (p: IconProps) => <Glyph d={JIRA} {...p} />;
+// Three columns of different lengths, a board.
+const BOARD = "M3 3.5h5v17H3Z" + "M9.5 3.5h5v11h-5Z" + "M16 3.5h5v14h-5Z";
+
 export const HomeGlyph = (p: IconProps) => <Glyph d={HOME} {...p} />;
 export const TasksGlyph = (p: IconProps) => <Glyph d={TASKS} {...p} />;
 export const NotesGlyph = (p: IconProps) => <Glyph d={NOTES} {...p} />;
 export const HabitsGlyph = (p: IconProps) => <Glyph d={HABITS} {...p} />;
 export const GoalsGlyph = (p: IconProps) => <Glyph d={GOALS} {...p} />;
 export const ProjectsGlyph = (p: IconProps) => <Glyph d={PROJECTS} {...p} />;
+export const BoardGlyph = (p: IconProps) => <Glyph d={BOARD} {...p} />;
 export const CalendarGlyph = (p: IconProps) => <Glyph d={CALENDAR} {...p} />;
 export const LifeCalendarGlyph = (p: IconProps) => <Glyph d={LIFE} {...p} />;
 export const AssistantGlyph = (p: IconProps) => <Glyph d={ASSISTANT} {...p} />;
