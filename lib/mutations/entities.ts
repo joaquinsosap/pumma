@@ -77,6 +77,7 @@ import { pickProjectColor } from "@/lib/project-colors";
 import {
   deriveLifeAreaFromTags,
   goalCategoryForLifeArea,
+  isLifeTag,
   setLifeTags,
 } from "@/lib/life-area-sync";
 import {
@@ -86,6 +87,7 @@ import {
   uniqueTagName,
   withProjectTags,
   withSingleProjectTag,
+  withTagChange,
 } from "@/lib/project-tags";
 
 export const HABIT_COLOR = "oklch(0.6 0.13 155)";
@@ -288,6 +290,8 @@ export async function applyUpdate(
   // Takes `td` now, because completing a task stamps the date it was
   // completed, and "today" is the caller's day rather than the server's.
   ctx: Ctx,
+  // Tags to put on and take off a task, by id and already checked, for callers beyond the assistant's schema.
+  extras?: { retag?: { add: string[]; remove: string[] } },
 ): Promise<Record<string, unknown> | null> {
   const { tags, resolve } = ctx;
   const f = op.fields;
@@ -421,6 +425,24 @@ export async function applyUpdate(
         before.tagIds = current.tagIds;
         if (current.projectId) ctx.touchedProjects.add(current.projectId);
         if (projectId) ctx.touchedProjects.add(projectId);
+      }
+      if (extras?.retag) {
+        const { add, remove } = extras.retag;
+        const tagIds = withTagChange(
+          (patch.tagIds as string[]) ?? current.tagIds,
+          add,
+          remove,
+        );
+        patch.tagIds = tagIds;
+        before.tagIds = current.tagIds;
+        // Only a life tag moves the side: a task without one keeps the side it is on.
+        const moved = [...add, ...remove];
+        if (tags.some((t) => moved.includes(t.id) && isLifeTag(t.name))) {
+          patch.lifeArea = deriveLifeAreaFromTags(tagIds, tags);
+          before.lifeArea = current.lifeArea;
+        }
+        // A goal above can follow a tag.
+        if (current.projectId) ctx.touchedProjects.add(current.projectId);
       }
       applyLife((patch.tagIds as string[]) ?? current.tagIds, current);
       return (await updateTask(userId, op.id, patch)) ? before : null;

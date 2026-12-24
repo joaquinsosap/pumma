@@ -145,6 +145,16 @@ export function withProjectTags(
   return missing.length ? [...tagIds, ...missing] : tagIds;
 }
 
+/** The list with these on and those off; the order of what stays is kept. */
+export function withTagChange(
+  tagIds: string[],
+  add: string[],
+  remove: string[],
+): string[] {
+  const kept = tagIds.filter((id) => !remove.includes(id));
+  return [...kept, ...add.filter((id) => !kept.includes(id))];
+}
+
 /** Every tag currently attached to a project, flagship first. */
 export function tagsForProject<T extends ProjectTagLike>(
   tags: T[],

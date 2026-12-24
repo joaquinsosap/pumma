@@ -31,6 +31,7 @@ import { markHabitEntry } from "@/lib/db/habitEntries";
 import { listGoals, updateGoal as updateGoalRow } from "@/lib/db/goals";
 import { updateTask as updateOwnTask } from "@/lib/db/tasks";
 import {
+  ensureTags,
   getProject,
   getTask,
   listNotes,
@@ -49,7 +50,11 @@ import {
   othersCount,
   taskRefused,
 } from "@/lib/mcp/shared";
-import { projectIdFromTags } from "@/lib/project-tags";
+import {
+  projectIdFromTags,
+  withProjectTags,
+  withSingleProjectTag,
+} from "@/lib/project-tags";
 import { TICKET_URL_MAX, ticketFromUrl } from "@/lib/ticket-link";
 import { ticketUrlFromInput } from "@/lib/jira/connection-server";
 import { statusLockOf } from "@/lib/jira/status-lock-server";
@@ -69,6 +74,12 @@ import {
   withRowsAddedSince,
   type SubtaskInput,
 } from "@/lib/mcp/subtasks";
+import {
+  changesTags,
+  planTagChange,
+  type TagChange,
+  type TagNames,
+} from "@/lib/mcp/task-tags";
 import { MAX_SUBTASKS } from "@/lib/subtask-changes";
 import {
   boardNote,
@@ -99,6 +110,8 @@ const subtasksField = z
     }),
   )
   .max(200);
+
+const tagNamesField = z.array(z.string().trim().min(1).max(40)).max(20);
 
 const lifeArea = z.enum(["personal", "work"]);
 
@@ -481,11 +494,16 @@ async function runUpdate(
   id: string,
   patch: Record<string, unknown>,
   what: string,
+  retag?: TagChange,
 ) {
-  if (Object.keys(patch).length === 0) {
+  if (Object.keys(patch).length === 0 && !retag) {
     return { text: "Nothing to change: no fields were given.", data: { ok: false } };
   }
   const ctx = await contextFor(caller);
+  const tagIds = retag && {
+    add: [...retag.add, ...(await ensureTags(caller.userId, retag.create))],
+    remove: retag.remove,
+  };
   const before = await applyUpdate(
     caller.userId,
     {
@@ -501,6 +519,7 @@ async function runUpdate(
       before: {},
     } as UpdateOp,
     ctx,
+    { retag: tagIds },
   );
   await settle(caller, ctx);
   if (!before) {
@@ -511,9 +530,10 @@ async function runUpdate(
       data: { ok: false },
     };
   }
+  const changed = [...Object.keys(patch), ...(retag ? ["tags"] : [])];
   return {
-    text: `Updated ${entity} ${id}. Changed: ${Object.keys(patch).join(", ")}.`,
-    data: { ok: true, id, changed: Object.keys(patch) },
+    text: `Updated ${entity} ${id}. Changed: ${changed.join(", ")}.`,
+    data: { ok: true, id, changed },
     entityIds: [id],
   };
 }
@@ -541,17 +561,24 @@ function assertMayDropSubtasks(caller: McpCaller, removed: number): void {
   }
 }
 
+/** What a call can ask of a task besides its plain fields. */
+type TaskExtras = {
+  given?: SubtaskInput[];
+  tick?: boolean;
+  tagNames?: TagNames;
+};
+
 /** What a call asks of a task in a project with other people in it that it can't have. One refused part turns the whole call down, so a reply never describes half of it. */
 async function sharedRefusal(
   caller: McpCaller,
   task: Task,
   patch: Record<string, unknown>,
-  { given, tick }: { given?: SubtaskInput[]; tick?: boolean },
+  { given, tick, tagNames }: TaskExtras,
 ): Promise<string | null> {
   const words = Object.keys(patch).some(
     (key) => key !== "status" && key !== "projectId",
   );
-  if (words || given !== undefined || tick) {
+  if (words || given !== undefined || tick || tagNames) {
     const refused = taskRefused(task, "edit");
     if (refused) return refused;
   }
@@ -567,31 +594,121 @@ async function sharedRefusal(
     : null;
 }
 
-/**
- * runTaskUpdate, minding a task whose ticket is somebody else's in Jira: its
- * status follows Jira. A call that only changes the status (or completes the
- * task) is turned down; one that changes more applies the rest and says the
- * status was kept.
- */
+/** The tag change a call asks for, checked before anything is written, against the project the same call may move the task to. */
+async function planTags(
+  caller: McpCaller,
+  task: Task,
+  patch: Record<string, unknown>,
+  names: TagNames,
+) {
+  const tags = await listTags(caller.userId);
+  const projectId = (patch.projectId as string | undefined) || task.projectId;
+  const tagIds =
+    projectId === task.projectId
+      ? task.tagIds
+      : withProjectTags(
+          withSingleProjectTag(task.tagIds, projectId, tags),
+          projectId ? await getProject(caller.userId, projectId) : null,
+          tags,
+        );
+  return planTagChange(
+    names,
+    { tagIds, shared: task.shared },
+    projectId,
+    tags,
+    Boolean(patch.lifeArea),
+  );
+}
+
+/** What a reply says of the tags: counts in the words, and in the data the names the caller sent. */
+function tagReport({ create, notOnTask }: TagChange) {
+  const n = (count: number, one: string, many: string) =>
+    `${count} ${count === 1 ? one : many}`;
+  return {
+    text:
+      (create.length
+        ? ` ${n(create.length, "of the added tags is", "of the added tags are")} new: if that was a typo, take it off again.`
+        : "") +
+      (notOnTask.length
+        ? ` ${n(notOnTask.length, "tag to remove was", "tags to remove were")} not on the task.`
+        : ""),
+    data: {
+      ...(create.length && { newTags: create }),
+      ...(notOnTask.length && { notOnTask }),
+    },
+  };
+}
+
+/** runTaskLocked with the tags settled first, so a refused tag leaves the whole task alone. */
 async function runTaskUpdate(
   caller: McpCaller,
   id: string,
   patch: Record<string, unknown>,
-  opts: { given?: SubtaskInput[]; tick?: boolean } = {},
+  opts: TaskExtras = {},
 ) {
   const task = await getTask(caller.userId, id);
   const refused = task && (await sharedRefusal(caller, task, patch, opts));
   if (refused) return refuse(`${refused} Nothing changed.`);
+  const { tagNames, ...rest } = opts;
+  if (!tagNames) return runTaskLocked(caller, id, task, patch, rest);
+  if (!task) return refuse(`No task with id ${id}.`);
+
+  const plan = await planTags(caller, task, patch, tagNames);
+  if (!plan.ok) {
+    return {
+      text: `${plan.error} Nothing changed.`,
+      data: { ok: false, tag: plan.tag },
+    };
+  }
+  const report = tagReport(plan.change);
+  const retag = changesTags(plan.change) ? plan.change : undefined;
+  const asksMore =
+    Object.keys(patch).length > 0 || rest.given !== undefined;
+  const res =
+    retag || asksMore
+      ? await runTaskLocked(caller, id, task, patch, { ...rest, retag })
+      : {
+          text: `Task ${id} already has those tags as asked. Nothing changed.`,
+          data: { ok: true, id, changed: [] },
+          entityIds: [id],
+        };
+  return res.data.ok
+    ? {
+        ...res,
+        text: res.text + report.text,
+        data: { ...res.data, ...report.data },
+      }
+    : res;
+}
+
+type TaskWrites = Omit<TaskExtras, "tagNames"> & { retag?: TagChange };
+
+/**
+ * runTaskUpdateAsked, minding a task whose ticket is somebody else's in Jira: its
+ * status follows Jira. A call that only changes the status (or completes the
+ * task) is turned down; one that changes more applies the rest and says the
+ * status was kept.
+ */
+async function runTaskLocked(
+  caller: McpCaller,
+  id: string,
+  task: Task | null,
+  patch: Record<string, unknown>,
+  opts: TaskWrites,
+) {
   if (!patch.status) return runTaskUpdateAsked(caller, id, patch, opts);
   const lock =
     task && task.status !== patch.status ? await statusLockOf(caller.userId, task) : null;
   if (!lock) return runTaskUpdateAsked(caller, id, patch, opts);
   const rest = { ...patch };
   delete rest.status;
-  if (!Object.keys(rest).length && opts.given === undefined) {
+  if (!Object.keys(rest).length && opts.given === undefined && !opts.retag) {
     return { text: `${lock} Nothing changed.`, data: { ok: false } };
   }
-  const res = await runTaskUpdateAsked(caller, id, rest, { given: opts.given });
+  const res = await runTaskUpdateAsked(caller, id, rest, {
+    given: opts.given,
+    retag: opts.retag,
+  });
   return { ...res, text: `${res.text} The status was kept: ${lock}` };
 }
 
@@ -600,12 +717,12 @@ async function runTaskUpdateAsked(
   caller: McpCaller,
   id: string,
   patch: Record<string, unknown>,
-  { given, tick }: { given?: SubtaskInput[]; tick?: boolean } = {},
+  { given, tick, retag }: TaskWrites,
 ) {
   const closing = patch.status === "done";
   const writesList = given !== undefined || tick === true;
   if (!writesList && !closing) {
-    return runUpdate(caller, "task", id, patch, "task");
+    return runUpdate(caller, "task", id, patch, "task", retag);
   }
 
   const list = { added: 0, removed: 0, changed: false };
@@ -647,12 +764,16 @@ async function runTaskUpdateAsked(
       await syncGoalsForProject(caller.userId, current.projectId);
     }
   }
-  if (Object.keys(rest).length) {
-    const updated = await runUpdate(caller, "task", id, rest, "task");
+  if (Object.keys(rest).length || retag) {
+    const updated = await runUpdate(caller, "task", id, rest, "task", retag);
     if (!updated.data.ok) return updated;
   }
 
-  const changed = [...Object.keys(rest), ...(list.changed ? ["subtasks"] : [])];
+  const changed = [
+    ...Object.keys(rest),
+    ...(retag ? ["tags"] : []),
+    ...(list.changed ? ["subtasks"] : []),
+  ];
   const counts =
     list.added || list.removed
       ? ` (${list.added} added, ${list.removed} removed)`
@@ -670,7 +791,7 @@ export const updateTask = defineTool({
   name: "update_task",
   title: "Update a task",
   description:
-    "Change a task. Only the fields you pass are touched. Setting status to done stamps the completion date unless the task is already closed, and updates the project's progress. Subtasks only change when you send a list. " +
+    "Change a task. Only the fields you pass are touched. Setting status to done stamps the completion date unless the task is already closed, and updates the project's progress. Subtasks only change when you send a list. Tags change through addTags and removeTags, and the ones you don't name stay. " +
     "In a project shared with other people, all of them see the change, and a task can't be moved into one from here.",
   opClass: "update",
   inputSchema: z.object({
@@ -682,6 +803,16 @@ export const updateTask = defineTool({
     due: isoDate.optional(),
     projectId: z.string().optional(),
     lifeArea: lifeArea.optional(),
+    addTags: tagNamesField
+      .optional()
+      .describe(
+        "Tag names to put on, without #. A name that does not exist is created, so check the spelling. Another project's own tag is refused: send projectId to move the task.",
+      ),
+    removeTags: tagNamesField
+      .optional()
+      .describe(
+        "Tag names to take off this task; the tag itself is not deleted. The tag that files the task in its project stays on.",
+      ),
     subtasks: subtasksField
       .optional()
       .describe(
@@ -689,13 +820,13 @@ export const updateTask = defineTool({
       ),
   }),
   handler: async (input, caller) => {
-    const { id, due, subtasks, ...rest } = input;
-    return runTaskUpdate(
-      caller,
-      id,
-      fields({ ...rest, date: due }),
-      { given: subtasks },
-    );
+    const { id, due, subtasks, addTags = [], removeTags = [], ...rest } = input;
+    return runTaskUpdate(caller, id, fields({ ...rest, date: due }), {
+      given: subtasks,
+      ...((addTags.length || removeTags.length) && {
+        tagNames: { add: addTags, remove: removeTags },
+      }),
+    });
   },
 });
 

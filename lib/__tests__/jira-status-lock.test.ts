@@ -224,6 +224,20 @@ describe("the side doors", () => {
     expect(res.ok).toBe(true);
     expect(stored(t.id)).toMatchObject({ status: "doing", title: "Renamed by MCP" });
   });
+
+  it("MCP keeps the status but still changes the tags when asked for both", async () => {
+    const t = await linked(false);
+
+    const res = reply(
+      await runTool(updateTaskTool, await caller())(
+        updateTaskTool.inputSchema.parse({ id: t.id, status: "done", addTags: ["seen-by-mcp"] }),
+      ),
+    );
+
+    expect(res).toMatchObject({ ok: true, changed: ["tags"] });
+    expect(stored(t.id).status).toBe("doing");
+    expect(stored(t.id).tagIds).toHaveLength(1);
+  });
 });
 
 describe("his own ticket, or one never read", () => {
