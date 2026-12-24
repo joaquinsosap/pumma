@@ -17,8 +17,8 @@ import {
   AssistantTile,
   Settings,
   Newspaper,
-  PanelLeftClose,
-  PanelLeftOpen,
+  ChevronLeft,
+  ChevronRight,
 } from "@/components/icons";
 import { cn } from "@/lib/utils";
 import { LookMenu } from "./LookMenu";
@@ -253,7 +253,7 @@ export function Sidebar({
               aria-label="Fold the menu"
               className="sidebar-fold flex h-7 w-7 items-center justify-center rounded-[7px] text-faint transition-colors hover:bg-hover hover:text-ink"
             >
-              <PanelLeftClose className="h-4 w-4" strokeWidth={2} />
+              <ChevronLeft className="h-4 w-4" strokeWidth={2} />
             </button>
           </div>
         </div>
@@ -406,11 +406,11 @@ function SidebarRail({
         onClick={onOpenMenu}
         title="Open the full menu"
         aria-label="Open the full menu"
-        className={cn(railIcon, "mt-2")}
+        className={cn(railIcon, "mt-2 text-muted")}
       >
-        <PanelLeftOpen className="h-[17px] w-[17px]" strokeWidth={2} />
+        <ChevronRight className="h-[18px] w-[18px]" strokeWidth={2} />
       </button>
-      <LifeAreaToggle auto={lifeAuto} variant="rail" iconsOnly={pathname === "/daily"} className="mt-2 shrink-0" />
+      <LifeAreaToggle auto={lifeAuto} variant="rail" className="mt-2 shrink-0" />
       <FindButton variant="icon" className={cn(railIcon, "mt-2 text-muted")} />
       <nav
         aria-label="Spaces"

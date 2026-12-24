@@ -80,8 +80,6 @@ export {
   Moon,
   MoreHorizontal,
   MousePointerClick,
-  PanelLeftClose,
-  PanelLeftOpen,
   ArrowUpRight,
   Maximize2,
   Plug,

@@ -87,13 +87,11 @@ export function LifeAreaToggle({
   className,
   auto,
   variant = "default",
-  iconsOnly = false,
 }: {
   className?: string;
   auto?: LifeAutoConfig;
-  /** "fun" = the colorful touch-first version used in the phone dock menu. "rail" = three stacked words for the iPad's slim menu. */
+  /** "fun" = the colorful touch-first version used in the phone dock menu. "rail" = three stacked words for the slim menu. */
   variant?: "default" | "fun" | "rail";
-  iconsOnly?: boolean;
 }) {
   const router = useRouter();
   const timeZone = useTimezone();
@@ -275,7 +273,6 @@ export function LifeAreaToggle({
         className={cn("flex w-11 flex-col gap-0.5 rounded-lg bg-chip p-0.5", className)}
       >
         {RAIL.map(({ key, short, label }) => {
-          const Icon = key === "both" ? Layers : key === "work" ? Briefcase : Heart;
           const active = life === key;
           return (
             <button
@@ -291,7 +288,7 @@ export function LifeAreaToggle({
                 active ? "bg-surface text-ink shadow-sm" : "text-faint hover:text-ink",
               )}
             >
-              {iconsOnly ? <Icon aria-hidden className="mx-auto size-3.5" /> : short}
+              {short}
             </button>
           );
         })}
