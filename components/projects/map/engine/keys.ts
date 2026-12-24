@@ -101,8 +101,9 @@ export class Keys {
         if (this.at) stage.reveal(this.at);
         if (!card) return true;
       }
-      if (e.altKey) this.nudge(step);
-      else this.walk(step);
+      if (!e.altKey) this.walk(step);
+      else if (stage.view) stage.view.nudge(this.at!, step, e.shiftKey);
+      else this.nudge(step);
       return true;
     }
     if (!card || !this.walking || e.altKey || !this.at) return false;
@@ -125,13 +126,17 @@ export class Keys {
 
   /** To the nearest card that way. */
   private walk([dx, dy]: [number, number]): void {
-    const { cards } = this.stage.at;
-    const from = this.at && cards[this.at];
+    const { view, at } = this.stage;
+    const { cards } = at;
+    const place = (id: string) =>
+      view ? view.rectOf(id) : cards[id].hidden ? null : cards[id];
+    const from = this.at && cards[this.at] && place(this.at);
     if (!from) return;
     let best: string | null = null;
     let least = Infinity;
-    for (const [id, r] of Object.entries(cards)) {
-      if (id === this.at || r.hidden) continue;
+    for (const id of Object.keys(cards)) {
+      const r = id === this.at ? null : place(id);
+      if (!r) continue;
       const x = r.x + r.w / 2 - from.x - from.w / 2;
       const y = r.y + r.h / 2 - from.y - from.h / 2;
       const along = x * dx + y * dy;
@@ -145,6 +150,7 @@ export class Keys {
     if (!best) return;
     this.stand(best);
     this.stage.reveal(best);
+    view?.stood(best);
   }
 
   /** Option and an arrow move the card itself: up or down in its box, or into the next one. */

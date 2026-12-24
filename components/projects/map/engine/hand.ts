@@ -1,6 +1,12 @@
 // The hand: pressing, dragging cards, dragging a whole box by its name, and drawing around several.
 
-import { ordersAt, relabel, TO_SORT, type CardChange } from "@/lib/project-map";
+import {
+  boxChange,
+  ordersAt,
+  relabel,
+  TO_SORT,
+  type CardChange,
+} from "@/lib/project-map";
 import { insideShape, placeInBox } from "@/lib/project-map-layout";
 import { burst, make, one } from "./dom";
 import { clamp } from "./spring";
@@ -12,22 +18,12 @@ import {
   type CardThing,
   type Drag,
   type Point,
+  type Press,
   type Stage,
 } from "./stage";
 import type { Peek } from "./peek";
 import type { MapTask } from "./types";
 import type { Week } from "./week";
-
-type Press = Point & {
-  id?: string;
-  box?: string;
-  /** It began on the checkbox, so letting go is not a click on the card. */
-  tick: boolean;
-  touch: boolean;
-  /** With a key that picks several. */
-  keys: boolean;
-  timer?: number;
-};
 
 type Ghost = ReturnType<Stage["ghostOf"]> & { id: string; n: number };
 
@@ -95,16 +91,18 @@ export class Hand {
     const head = target.closest(".zh");
     const touch = e.pointerType === "touch";
     const press: Press = {
+      el: target,
       x: e.clientX,
       y: e.clientY,
       id: card?.dataset.id,
       box: head?.closest<HTMLElement>(".zone")?.dataset.box,
       tick: Boolean(target.closest(".tick")),
-      touch,
+      // On a bar that was tapped a finger pulls these at once: nothing scrolls there.
+      touch: touch && !target.closest(".near .pull"),
       keys: e.metaKey || e.ctrlKey || e.shiftKey,
     };
     this.press = press;
-    if (touch) {
+    if (press.touch) {
       press.timer = window.setTimeout(() => {
         if (this.press !== press) return;
         this.press = null;
@@ -123,7 +121,11 @@ export class Hand {
     if (press) {
       const far = Math.hypot(e.clientX - press.x, e.clientY - press.y);
       if (press.touch) {
-        if (far > 9) this.letPressGo();
+        if (far > 9) {
+          this.letPressGo();
+          const across = Math.abs(e.clientX - press.x);
+          if (across > Math.abs(e.clientY - press.y)) stage.view?.swipe(press);
+        }
       } else if (far > 5) {
         this.press = null;
         if (press.tick) this.mute = Infinity;
@@ -143,8 +145,11 @@ export class Hand {
     const { stage } = this;
     const { id, box, x, y } = press;
     this.peek.close();
+    if (id === DRAFT_ID) return false;
+    const { view } = stage;
+    const around = view?.lasso && press.keys && !press.touch;
+    if (view && !(around && !id && box === undefined)) return view.take(press);
     if (id) {
-      if (id === DRAFT_ID) return false;
       return this.takeCards(id, x, y);
     }
     if (box !== undefined) return stage.data.canEdit && this.takeBox(box, x, y);
@@ -172,11 +177,12 @@ export class Hand {
     e.preventDefault();
   };
 
-  private clicked({ id, box, keys }: Press): void {
+  private clicked({ id, box, keys, touch }: Press): void {
     const { stage } = this;
     const { picked } = stage;
     if (id === DRAFT_ID) return;
     if (id) {
+      if (touch && stage.view?.tapped(id)) return;
       if (!keys) return stage.host.open(id);
       if (!picked.delete(id)) picked.add(id);
       return stage.relayout();
@@ -198,7 +204,7 @@ export class Hand {
   private onClick = (e: MouseEvent) => {
     const { stage } = this;
     const target = e.target as Element;
-    const button = target.closest<HTMLElement>(".zh button");
+    const button = target.closest<HTMLElement>(".zh button:is(.fold, .wide)");
     if (button) {
       const key = button.closest<HTMLElement>(".zone")!.dataset.box!;
       const alone = button.classList.contains("wide") || stage.focus !== null;
@@ -229,7 +235,10 @@ export class Hand {
     const target = e.target as Element;
     if (target.closest("button")) return;
     const box = target.closest(".zh")?.closest<HTMLElement>(".zone");
-    if (box) this.stage.focusOn(box.dataset.box!);
+    if (!box) return;
+    const key = box.dataset.box!;
+    if (this.stage.view) this.stage.view.open(key);
+    else this.stage.focusOn(key);
   };
 
   // ── Cards ───────────────────────────────────────────────────────────────
@@ -324,7 +333,7 @@ export class Hand {
     stage.loop.jobs.add((now) => {
       if (stage.drag !== drag) return false;
       this.follow(ghosts, trail, now, gx, gy);
-      this.scrollAtEdges(drag);
+      stage.scrollAtEdges(drag);
       return true;
     });
     stage.loop.wake();
@@ -346,22 +355,6 @@ export class Hand {
       thing.to({ x: p.x - gx + n * 4, y: p.y - gy + n * 6, s: small });
       thing.r = clamp(thing.v.x * 0.0045, -9, 9);
     }
-  }
-
-  private scrollAtEdges(drag: Drag): void {
-    const { stage } = this;
-    const { scroller } = stage.places;
-    if (stage.at.height <= scroller.clientHeight + 1) return;
-    const { top, bottom } = scroller.getBoundingClientRect();
-    let by = 0;
-    if (drag.y < top + 46) by = -(top + 46 - drag.y) / 4;
-    else if (drag.y > bottom - 46 && drag.y < bottom) {
-      by = (drag.y - bottom + 46) / 4;
-    }
-    if (!by) return;
-    const was = scroller.scrollTop;
-    scroller.scrollTop += clamp(by, -16, 16);
-    if (scroller.scrollTop !== was) drag.move(drag.x, drag.y);
   }
 
   /** What is under the hand: a day, the well for a new tag, or a place in a box. True when it changed. */
@@ -476,11 +469,7 @@ export class Hand {
       changes.set(id, { ...changes.get(id), id, ...some });
     for (const id of moving) {
       const task = stage.byId.get(id)!;
-      if (stage.keyOf(task) === to) continue;
-      if (divide === "tag") change(id, { labels: relabel(task.labels, to) });
-      else if (divide === "step") {
-        change(id, { status: to as MapTask["status"] });
-      } else change(id, { priority: to as MapTask["priority"] });
+      if (stage.keyOf(task) !== to) change(id, boxChange(task, to, divide));
     }
 
     // The order the box would have, with the cards already of this box.
@@ -760,7 +749,7 @@ export class Hand {
         width: `${r.w}px`,
         height: `${r.h}px`,
       });
-      this.scrollAtEdges(drag);
+      stage.scrollAtEdges(drag);
       return true;
     });
     stage.loop.wake();

@@ -5,34 +5,66 @@ import {
   PopoverContent,
   PopoverTrigger,
 } from "@/components/ui/popover";
+import type { ViewName } from "./engine/types";
 
-const HOW = [
-  [
-    "Drag a card",
-    "To another tag, up or down, or onto a day. Throw it and it lands where it was heading.",
+const HOW: Record<ViewName, [what: string, how: string][]> = {
+  map: [
+    [
+      "Drag a card",
+      "To another tag, up or down, or onto a day. Throw it and it lands where it was heading.",
+    ],
+    [
+      "Draw around some",
+      "Start on an empty spot. Then drag any of them and the rest follow.",
+    ],
+    [
+      "Drag a tag's name",
+      "To move the whole tag. Hold it over another name to join the two.",
+    ],
+    [
+      "Double click a name",
+      "Only that tag, on the whole page. Esc brings the rest back.",
+    ],
+    ["Click a day", "The cards of that day light up where they are."],
+    [
+      "Arrow keys",
+      "Walk from card to card. Then T is today, M tomorrow, D starts it, Space finishes it, and ⌥ with an arrow moves it.",
+    ],
+    ["⌘ and scroll", "Bigger or smaller cards."],
+    ["⌘Z", "Takes the last move back."],
   ],
-  [
-    "Draw around some",
-    "Start on an empty spot. Then drag any of them and the rest follow.",
+  timeline: [
+    [
+      "Point at a task",
+      "Everything it waits for and everything that waits for it lights up.",
+    ],
+    [
+      "Drag a task",
+      "To other days, or to another tag. What comes after it moves along. At the bottom it has no days.",
+    ],
+    ["Drag its ends", "It starts or ends on another day."],
+    [
+      "Drag its round dot",
+      "Onto another task: that one comes after it. Click an arrow to cut it.",
+    ],
+    ["Drag a tag's name", "The whole tag moves to other days."],
+    [
+      "Drag an empty spot",
+      "To see other days. With ⇧ you draw around several tasks.",
+    ],
+    [
+      "Arrow keys",
+      "Walk from task to task. ⌥ with an arrow moves it a day, and with ⇧ too it gets longer or shorter.",
+    ],
+    [
+      "⌘ and scroll",
+      "Closer or farther. The strip at the bottom shows how busy each day is.",
+    ],
+    ["⌘Z", "Takes the last move back."],
   ],
-  [
-    "Drag a tag's name",
-    "To move the whole tag. Hold it over another name to join the two.",
-  ],
-  [
-    "Double click a name",
-    "Only that tag, on the whole page. Esc brings the rest back.",
-  ],
-  ["Click a day", "The cards of that day light up where they are."],
-  [
-    "Arrow keys",
-    "Walk from card to card. Then T is today, M tomorrow, D starts it, Space finishes it, and ⌥ with an arrow moves it.",
-  ],
-  ["⌘ and scroll", "Bigger or smaller cards."],
-  ["⌘Z", "Takes the last move back."],
-] as const;
+};
 
-export function HowTo() {
+export function HowTo({ view }: { view: ViewName }) {
   return (
     <Popover>
       <PopoverTrigger asChild>
@@ -51,7 +83,7 @@ export function HowTo() {
       >
         <h2 className="mb-2.5 text-[15px] font-bold">How to move things</h2>
         <dl className="grid grid-cols-[128px_1fr] gap-x-3 gap-y-2">
-          {HOW.map(([what, how]) => (
+          {HOW[view].map(([what, how]) => (
             <div key={what} className="contents">
               <dt className="font-semibold">{what}</dt>
               <dd className="m-0 text-muted">{how}</dd>

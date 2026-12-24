@@ -9,7 +9,7 @@ import {
   type CSSProperties,
 } from "react";
 import { useSearchParams } from "next/navigation";
-import { useQueryState } from "nuqs";
+import { parseAsStringLiteral, useQueryState } from "nuqs";
 import { toast } from "sonner";
 import { CaptureButton } from "@/components/shell/CaptureButton";
 import { SpaceLink } from "@/components/shell/NavigationPending";
@@ -27,18 +27,34 @@ import { paint } from "@/lib/themes";
 import { useIsDesktop } from "@/lib/use-media-query";
 import { NameTag, PickDay } from "./Beside";
 import { createProjectMap, type ProjectMap as Engine } from "./engine";
-import type { Choices, Host, MapData, MapTask } from "./engine/types";
+import {
+  VIEWS,
+  ZOOMS,
+  type Choices,
+  type Host,
+  type MapData,
+  type MapTask,
+  type ViewName,
+  type Zoom,
+} from "./engine/types";
 import { HowTo } from "./HowTo";
 import { ProjectSwitch } from "./ProjectSwitch";
 import { Segments } from "./Segments";
 import { useMapSaves } from "./use-map-saves";
 import "./map.css";
+import "./timeline.css";
 
+const VIEWED = [
+  ["map", "Map"],
+  ["timeline", "Timeline"],
+] as const satisfies readonly (readonly [ViewName, string])[];
 const DIVIDED = [
   ["tag", "Tags"],
   ["step", "Steps"],
   ["prio", "Priority"],
 ] as const satisfies readonly (readonly [Divide, string])[];
+/** The lanes of the timeline can be what is joined by arrows, too. */
+const LANES = [...DIVIDED, ["arrow", "Arrows"]] as const;
 const SIZES = [
   ["fit", "Fit"],
   [0, "S"],
@@ -46,18 +62,32 @@ const SIZES = [
   [2, "L"],
 ] as const satisfies readonly (readonly [Choices["size"], string])[];
 
+const ZOOMED = [
+  ["two", "2 weeks"],
+  ["month", "Month"],
+  ["all", "All"],
+] as const satisfies readonly (readonly [Zoom, string])[];
+
 const CHOICES_KEY = "pumma:project-map";
-const FIRST: Choices = { divide: "tag", size: "fit", done: false };
+const FIRST: Choices = {
+  divide: "tag",
+  size: "fit",
+  done: false,
+  arrows: false,
+  zoom: "month",
+};
 
 /** How the page was last looked at on this device. */
 function readChoices(): Choices {
   try {
     const raw = JSON.parse(localStorage.getItem(CHOICES_KEY) ?? "{}");
-    const { divide, size, done } = raw as Partial<Choices>;
+    const { divide, size, done, arrows, zoom } = raw as Partial<Choices>;
     return {
       divide: DIVIDES.includes(divide!) ? divide! : FIRST.divide,
       size: SIZES.some(([key]) => key === size) ? size! : FIRST.size,
       done: done === true,
+      arrows: arrows === true,
+      zoom: ZOOMS.some((key) => key === zoom) ? zoom! : FIRST.zoom,
     };
   } catch {
     // No storage, or not ours: as on a first visit.
@@ -74,8 +104,9 @@ const typing = () =>
   );
 
 /**
- * One project on one page: a box per tag, step or priority, every card of it
- * draggable to anywhere, and the days along the bottom.
+ * One project on one page, seen two ways: a box per tag, step or priority
+ * with the days along the bottom, and a timeline of the same cards. Every card
+ * can be dragged to anywhere.
  *
  * React draws the line over it and saves. The boxes, the cards and the days are
  * drawn and moved by the engine (./engine), which is told what to show through
@@ -114,6 +145,8 @@ export function ProjectMap({
       status: t.status,
       priority: t.priority,
       due: t.due ?? null,
+      days: t.days ?? 1,
+      after: t.after ?? [],
       completedAt: t.completedAt ?? null,
       labels: labelsOf(t.tagIds, boxes),
       subs: t.subtasks.length,
@@ -150,6 +183,10 @@ export function ProjectMap({
   };
 
   const [taskId, setTaskId] = useQueryState("task");
+  const [view, setView] = useQueryState(
+    "view",
+    parseAsStringLiteral(VIEWS).withDefault("map"),
+  );
   const [picked, setPicked] = useState<string[]>([]);
   const [asksDay, setAsksDay] = useState<{ ids: string[]; rect: DOMRect }>();
   const [asksName, setAsksName] = useState<DOMRect>();
@@ -166,6 +203,10 @@ export function ProjectMap({
     save: saves.save,
     arrange: saves.arrange,
     choose,
+    look: (next, only) => {
+      engine.current?.look(next, only);
+      void setView(next);
+    },
     open: (id) => void setTaskId(id),
     askDay: (ids, rect) => setAsksDay({ ids, rect }),
     askName: setAsksName,
@@ -175,9 +216,9 @@ export function ProjectMap({
     picked: setPicked,
     undo: saves.undo,
   };
-  const now = useRef({ host, shown });
+  const now = useRef({ host, shown, view });
   useLayoutEffect(() => {
-    now.current = { host, shown };
+    now.current = { host, shown, view };
   });
 
   useEffect(() => {
@@ -187,6 +228,7 @@ export function ProjectMap({
       save: (a) => now.current.host.save(a),
       arrange: (a, b) => now.current.host.arrange(a, b),
       choose: (a) => now.current.host.choose(a),
+      look: (a, b) => now.current.host.look(a, b),
       open: (a) => now.current.host.open(a),
       askDay: (a, b) => now.current.host.askDay(a, b),
       askName: (a) => now.current.host.askName(a),
@@ -203,7 +245,13 @@ export function ProjectMap({
       week: week.current!,
       well: well.current!,
     };
-    const map = createProjectMap(places, through, now.current.shown, first);
+    const map = createProjectMap(
+      places,
+      through,
+      now.current.shown,
+      first,
+      now.current.view,
+    );
     engine.current = map;
     return () => {
       engine.current = null;
@@ -211,6 +259,7 @@ export function ProjectMap({
     };
   }, []);
 
+  useEffect(() => engine.current?.look(view), [view]);
   useEffect(() => engine.current?.setData(shown), [shown]);
 
   // The card stands on the page while it is typed, and goes when the bar is left.
@@ -277,6 +326,7 @@ export function ProjectMap({
     <div
       ref={page}
       className="map-page"
+      data-view={view}
       style={{ "--pc": paint(project.color) } as CSSProperties}
     >
       <div className="map-head">
@@ -285,6 +335,7 @@ export function ProjectMap({
           projects={projects}
           tasks={tasks}
           lifeView={lifeView}
+          view={view}
         />
         <div className="map-far">
           <div className="track wide-only">
@@ -296,18 +347,50 @@ export function ProjectMap({
         </div>
         <div className="map-tools">
           <Segments
-            label="Divide by"
-            options={DIVIDED}
-            value={choices.divide}
-            onChange={(divide) => choose({ divide })}
+            label="View"
+            options={VIEWED}
+            value={view}
+            onChange={host.look}
           />
-          <Segments
-            className="wide-only"
-            label="Card size"
-            options={SIZES}
-            value={choices.size}
-            onChange={(size) => choose({ size })}
-          />
+          {view === "map" && (
+            <>
+              <Segments
+                label="Divide by"
+                options={DIVIDED}
+                value={choices.divide}
+                onChange={(divide) => choose({ divide })}
+              />
+              <Segments
+                className="wide-only"
+                label="Card size"
+                options={SIZES}
+                value={choices.size}
+                onChange={(size) => choose({ size })}
+              />
+            </>
+          )}
+          {view === "timeline" && (
+            <>
+              <Segments
+                label="Lanes"
+                options={LANES}
+                value={choices.arrows ? "arrow" : choices.divide}
+                onChange={(lanes) =>
+                  choose(
+                    lanes === "arrow"
+                      ? { arrows: true }
+                      : { arrows: false, divide: lanes },
+                  )
+                }
+              />
+              <Segments
+                label="Days that show"
+                options={ZOOMED}
+                value={choices.zoom}
+                onChange={(zoom) => choose({ zoom })}
+              />
+            </>
+          )}
           <button
             type="button"
             className="tool"
@@ -344,7 +427,7 @@ export function ProjectMap({
           >
             Board
           </SpaceLink>
-          <HowTo />
+          <HowTo view={view} />
         </div>
         <div ref={well} className={`new-well ${shown.canTag ? "can" : ""}`}>
           Drop here for a new tag

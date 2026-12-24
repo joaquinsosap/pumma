@@ -5,7 +5,8 @@ import { clamp } from "./spring";
 import { Hand } from "./hand";
 import { Keys } from "./keys";
 import { Peek } from "./peek";
-import type { Choices, Draft, Host, MapData } from "./types";
+import { Timeline } from "./timeline";
+import type { Choices, Draft, Host, MapData, ViewName } from "./types";
 import { Week } from "./week";
 
 export type ProjectMap = ReturnType<typeof createProjectMap>;
@@ -18,8 +19,11 @@ export function createProjectMap(
   host: Host,
   data: MapData,
   choices: Choices,
+  view: ViewName,
 ) {
   const stage = new Stage(places, host, data, choices);
+  const timeline = new Timeline(stage);
+  const views = { map: null, timeline };
   const week = new Week(stage);
   const peek = new Peek(stage);
   const hand = new Hand(stage, week, peek);
@@ -99,6 +103,7 @@ export function createProjectMap(
 
   let wheelAt = -Infinity;
   const onWheel = (e: WheelEvent) => {
+    if (stage.view) return void stage.view.wheel(e);
     if (!e.ctrlKey && !e.metaKey) return;
     e.preventDefault();
     const now = performance.now();
@@ -109,6 +114,8 @@ export function createProjectMap(
   };
   places.scroller.addEventListener("wheel", onWheel, { passive: false });
 
+  stage.view = views[view];
+  stage.view?.enter();
   deal();
   const { clientWidth, clientHeight } = places.scroller;
   sizeWas = `${clientWidth}x${clientHeight}`;
@@ -151,7 +158,15 @@ export function createProjectMap(
       }
     },
 
-    choose: (next: Choices) => stage.choose(next),
+    choose(next: Choices) {
+      const { zoom } = stage.choices;
+      if (next.zoom === zoom) return stage.choose(next);
+      stage.choices = next;
+      if (next.zoom && stage.view === timeline) timeline.zoomTo(next.zoom);
+    },
+
+    /** Another way to look at the same cards, with only this box on the page when one is named. */
+    look: (next: ViewName, only?: string) => stage.look(views[next], only),
 
     /** What is being typed. Once it was sent, its card waits for the real one. */
     setDraft(draft: Draft | null) {
@@ -180,6 +195,7 @@ export function createProjectMap(
     unpick: () => hand.unpick(),
 
     destroy() {
+      stage.view?.leave();
       clearTimeout(resizing);
       if (sent !== null) clearTimeout(sent);
       resized.disconnect();

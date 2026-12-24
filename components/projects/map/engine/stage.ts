@@ -24,12 +24,21 @@ import {
   type CardSize,
   type Plan,
   type Placement,
+  type Rect,
 } from "@/lib/project-map-layout";
 import { paint } from "@/lib/themes";
 import { burst, esc, ICON, make, one } from "./dom";
 import { Letters } from "./letters";
 import { clamp, Loop, Thing, type Pose } from "./spring";
-import type { Choices, Draft, Host, MapData, MapTag, MapTask } from "./types";
+import type {
+  Choices,
+  Draft,
+  Host,
+  MapData,
+  MapTag,
+  MapTask,
+  ViewName,
+} from "./types";
 
 export type Point = { x: number; y: number };
 
@@ -54,7 +63,7 @@ export type LayOptions = {
 
 /** Something in the hand. Each kind knows how to follow it and what letting go means. */
 export type Drag = {
-  kind: "cards" | "box" | "lasso";
+  kind: "cards" | "box" | "lasso" | "bars" | "days" | "arrow";
   x: number;
   y: number;
   /** The cards in the hand, whose own places stand empty meanwhile. */
@@ -67,6 +76,69 @@ export type Drag = {
 };
 
 export type Over = { well: true } | { box: string; index: number };
+
+export type Press = Point & {
+  /** What it began on. */
+  el: Element;
+  id?: string;
+  box?: string;
+  /** It began on the checkbox, so letting go is not a click on the card. */
+  tick: boolean;
+  touch: boolean;
+  /** With a key that picks several. */
+  keys: boolean;
+  timer?: number;
+};
+
+/** A box that only one view has: what it goes by, what it is called. */
+export type OwnBox = {
+  id: string;
+  name: string;
+  color: string;
+  plain: boolean;
+};
+
+/**
+ * Another way to look at the same cards. The map is the stage's own; with one
+ * of these set, it says where everything goes and what a hand does there.
+ */
+export type View = {
+  readonly name: Exclude<ViewName, "map">;
+  /** Puts what it draws on the page, and takes it off. */
+  enter(): void;
+  leave(): void;
+  /** Works out where everything goes and has the stage draw it. */
+  lay(options: LayOptions): void;
+  /** What it adds to a card, as HTML. */
+  onCard(task: MapTask): string;
+  /** The box a card stands in, when it is not the map's. */
+  boxOf(task: MapTask): string | null;
+  own(key: string): OwnBox | null;
+  /** The box that lights up for the card being typed. */
+  hotOf(draft: MapTask): string;
+  /** A press that became a drag. False when there was nothing to take. */
+  take(press: Press): boolean;
+  /** Several can be drawn around, starting on an empty spot with a key held. */
+  readonly lasso: boolean;
+  /** A finger going sideways, which scrolls nothing. */
+  swipe(press: Press): void;
+  /** A finger on a card. True when it was only shown, and a second tap opens it. */
+  tapped(id: string): boolean;
+  wheel(e: WheelEvent): boolean;
+  /** Option and an arrow, on a card reached with the arrows. */
+  nudge(id: string, step: readonly [number, number], stretch: boolean): void;
+  /** A card was walked to. */
+  stood(id: string): void;
+  reveal(id: string): void;
+  /** How much of the top of the page stays covered while it scrolls. */
+  readonly cover: number;
+  /** Where a card is, for walking: also when that is off the screen. */
+  rectOf(id: string): Rect | null;
+  /** What else moves when these cards get another day. */
+  along(changes: CardChange[]): CardChange[];
+  /** A box's name was double clicked. */
+  open(key: string): void;
+};
 
 export class CardThing extends Thing {
   /** What it was last drawn from. */
@@ -99,11 +171,15 @@ const STEP_COLORS: Record<string, string> = {
   done: "var(--habits)",
 };
 export const WEEKDAYS = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"];
-const MONTHS = "Jan Feb Mar Apr May Jun Jul Aug Sep Oct Nov Dec".split(" ");
+export const MONTHS = "Jan Feb Mar Apr May Jun Jul Aug Sep Oct Nov Dec".split(
+  " ",
+);
 const DAY = 864e5;
 const noon = (day: string) => Date.parse(`${day.slice(0, 10)}T12:00Z`);
 
 export const tasksSaid = (n: number) => (n === 1 ? "1 task" : `${n} tasks`);
+/** For the end of a message: how many others moved because of it. */
+export const alongSaid = (n: number) => (n ? `, ${n} more moved along` : "");
 
 export class Stage {
   readonly loop = new Loop();
@@ -129,8 +205,12 @@ export class Stage {
   drag: Drag | null = null;
   over: Over | null = null;
   draft: MapTask | null = null;
+  /** Null is the map. */
+  view: View | null = null;
 
   at: Placement;
+  /** How the map stood when it was left for another view. */
+  private mapAt: Placement | null = null;
   readonly cards = new Map<string, CardThing>();
   readonly boxes = new Map<string, BoxThing>();
   private readonly runs = new Map<string, Thing>();
@@ -283,17 +363,24 @@ export class Stage {
   setDay(ids: string[], day: string | null): void {
     const ok = this.allowed(ids);
     if (!ok.length) return;
-    const changes = ok.map((id) => {
-      const time = this.byId.get(id)?.due?.split("T")[1];
-      return { id, due: day && time ? `${day}T${time}` : day };
-    });
+    const changes: CardChange[] = ok.map((id) => ({
+      id,
+      due: day && this.withTime(id, day),
+    }));
+    const more = this.view?.along(changes) ?? [];
     this.change(
-      changes,
-      `${tasksSaid(ok.length)} ${day ? `for ${this.dayName(day, true).replace(/^To/, "to")}` : "with no day"}`,
+      [...changes, ...more],
+      `${tasksSaid(ok.length)} ${day ? `for ${this.dayName(day, true).replace(/^To/, "to")}` : "with no day"}${alongSaid(more.length)}`,
     );
     this.letPickedGo();
     this.relayout();
     ok.forEach((id) => this.land(id));
+  }
+
+  /** This day, with the hour the card already has. */
+  withTime(id: string, day: string): string {
+    const time = this.byId.get(id)?.due?.split("T")[1];
+    return time ? `${day}T${time}` : day;
   }
 
   setStep(id: string, status: MapTask["status"]): void {
@@ -367,12 +454,14 @@ export class Stage {
   setDraft(draft: Draft | null): void {
     const { divide } = this.choices;
     if (!draft && !this.draft) return;
-    const first = !this.draft;
+    const { draft: was, hot } = this;
     this.draft = draft && {
       ...draft,
       id: DRAFT_ID,
       status: "todo",
       order: -Infinity,
+      days: 1,
+      after: [],
       completedAt: null,
       subs: 0,
       subsDone: 0,
@@ -380,9 +469,12 @@ export class Stage {
       locked: null,
     };
     this.index();
-    this.hot = this.draft && boxOf(this.draft, divide);
+    this.hot =
+      this.draft &&
+      (this.view ? this.view.hotOf(this.draft) : boxOf(this.draft, divide));
     this.relayout({ from: () => this.fromBar() });
-    if (draft && first) this.reveal(DRAFT_ID);
+    const elsewhere = hot !== this.hot || was?.due !== draft?.due;
+    if (draft && (!was || elsewhere)) this.reveal(DRAFT_ID);
   }
 
   /** Where a card typed in the bar comes from. */
@@ -434,6 +526,8 @@ export class Stage {
   }
 
   boxName(key: string): string {
+    const own = this.view?.own(key);
+    if (own) return own.name;
     const { divide } = this.choices;
     if (divide === "step") return STEP_NAMES[key];
     if (divide === "prio") return PRIORITY_NAMES[key];
@@ -441,6 +535,8 @@ export class Stage {
   }
 
   boxColor(key: string): string {
+    const own = this.view?.own(key);
+    if (own) return own.color;
     const { divide } = this.choices;
     if (divide === "step") return STEP_COLORS[key];
     if (divide === "prio") return `var(--prio-${key})`;
@@ -448,12 +544,12 @@ export class Stage {
   }
 
   keyOf(task: MapTask): string {
-    return boxOf(task, this.choices.divide);
+    return this.view?.boxOf(task) ?? boxOf(task, this.choices.divide);
   }
 
   /** One name per box and way to divide, for what is kept about it. */
   boxId(key: string): string {
-    return `${this.choices.divide}:${key}`;
+    return this.view?.own(key)?.id ?? `${this.choices.divide}:${key}`;
   }
 
   // ── What goes in each box ───────────────────────────────────────────────
@@ -631,19 +727,47 @@ export class Stage {
   relayout(options: LayOptions = {}): void {
     if (!this.places.scroller.clientWidth) return;
     this.sortKeys();
+    if (this.view) return this.view.lay(options);
     this.at = this.place();
+    this.draw(this.boxList(), `world z${this.at.size}`, options);
+  }
+
+  /** Everything to where `at` says it goes. */
+  draw(boxes: Box[], className: string, options: LayOptions): void {
     const { world } = this.places;
-    world.className = `world z${this.at.size}`;
+    world.className = className;
     world.style.height = `${this.at.height}px`;
-    this.drawBoxes(options.snap);
+    this.drawBoxes(boxes, options.snap);
     this.drawRuns(options.snap);
     this.drawCards(options);
     this.around.forEach((draw) => draw());
   }
 
-  private drawBoxes(snap?: boolean): void {
+  /** The same cards another way. They travel from where they are to where that view has them. */
+  look(view: View | null, only: string | null = null): void {
+    if (view === this.view || this.drag) return;
+    this.view?.leave();
+    if (!this.view) this.mapAt = this.at;
+    else if (!view && this.mapAt) this.at = this.mapAt;
+    this.view = view;
+    this.lens = null;
+    this.focus = only;
+    if (only !== null) this.plan = null;
+    this.places.scroller.scrollTop = 0;
+    view?.enter();
+    this.hot =
+      this.draft &&
+      (view?.hotOf(this.draft) ?? boxOf(this.draft, this.choices.divide));
+    this.relayout({
+      wait: view
+        ? (_t, r) => clamp(r.x * 0.14 + r.y * 0.16, 0, 300)
+        : (_t, _r, i) => Math.min(260, i * 2.2),
+    });
+  }
+
+  private drawBoxes(boxes: Box[], snap?: boolean): void {
     const seen = new Set<string>();
-    for (const list of this.boxList()) {
+    for (const list of boxes) {
       const { key } = list;
       const r = this.at.boxes[key];
       if (!r) continue;
@@ -698,7 +822,8 @@ export class Stage {
     const cool = this.lens !== null || (this.hot !== null && this.hot !== key);
     el.style.setProperty("--tc", this.boxColor(key));
     const { classList: cl } = el;
-    cl.toggle("plain", divide === "tag" && key === TO_SORT);
+    const own = this.view?.own(key);
+    cl.toggle("plain", own?.plain ?? (divide === "tag" && key === TO_SORT));
     cl.toggle("folded", r.folded);
     cl.toggle("focus", alone);
     cl.toggle("over", Boolean(over));
@@ -790,7 +915,8 @@ export class Stage {
       }
       this.dressCard(card, task);
       const inHand = this.drag?.held.has(task.id);
-      if (inHand && this.drag?.kind === "box") continue;
+      // These are moved by the hand itself.
+      if (inHand && this.drag?.kind !== "cards") continue;
       card.to(
         { x: r.x, y: r.y, w: r.w, h: r.h, s: 1, o: r.hidden ? 0 : 1 },
         {
@@ -816,16 +942,18 @@ export class Stage {
     const { el } = card;
     const { size } = this.at;
     const color = this.colorOf(task.labels[0]);
-    const { title, status, due, labels, subs, subsDone } = task;
+    const { title, status, due, days, labels, subs, subsDone } = task;
     const others = labels.map((id) => this.tagName(id) + this.colorOf(id));
-    const drawn = [size, title, status, due, this.data.today, subs, subsDone]
-      .concat(others)
+    const { today } = this.data;
+    const drawn = [this.view?.name, size, title, status, due, days, today]
+      .concat([subs, subsDone, ...others])
       .join("|");
     if (card.drawn !== drawn) {
       card.drawn = drawn;
       el.innerHTML = this.cardHtml(task, size);
       el.style.setProperty("--tc", color);
-      const day = due ? `, ${this.dayName(due, true)}` : "";
+      const long = days > 1 ? `, ${days} days` : "";
+      const day = due ? `, ${this.dayName(due, true)}${long}` : "";
       el.setAttribute(
         "aria-label",
         `${title}. ${this.tagName(labels[0])}, ${STEP_NAMES[status]}${day}`,
@@ -885,7 +1013,8 @@ export class Stage {
       `<div class="mc-in"><button type="button" class="tick" tabindex="-1" aria-label="${status === "done" ? "Not finished" : "Finish"}: ${words}">${ICON.check}</button>` +
       `<span class="t">${words || "&nbsp;"}</span>${meta ? `<span class="m">${meta}</span>` : ""}</div>` +
       `<span class="acts"><button type="button" tabindex="-1" data-a="step" title="${start}" aria-label="${start}">${doing ? ICON.pause : ICON.play}</button>` +
-      `<button type="button" tabindex="-1" data-a="day" title="Pick a day (T is today)" aria-label="Pick a day">${ICON.day}</button></span>`
+      `<button type="button" tabindex="-1" data-a="day" title="Pick a day (T is today)" aria-label="Pick a day">${ICON.day}</button></span>` +
+      (this.view?.onCard(task) ?? "")
     );
   }
 
@@ -915,13 +1044,31 @@ export class Stage {
   }
 
   reveal(id: string): void {
+    this.view?.reveal(id);
     const r = this.at.cards[id];
     const { scroller } = this.places;
     if (!r) return;
     const { scrollTop: top, clientHeight: H } = scroller;
-    if (r.y >= top && r.y + r.h <= top + H) return;
+    const under = top + (this.view?.cover ?? 0);
+    if (r.y >= under && r.y + r.h <= top + H) return;
     const behavior = this.loop.still ? "auto" : "smooth";
     scroller.scrollTo({ top: r.y - 90, behavior });
+  }
+
+  /** The page goes along when something is held at its top or bottom. */
+  scrollAtEdges(drag: Drag): void {
+    const { scroller } = this.places;
+    if (this.at.height <= scroller.clientHeight + 1) return;
+    const { top, bottom } = scroller.getBoundingClientRect();
+    let by = 0;
+    if (drag.y < top + 46) by = -(top + 46 - drag.y) / 4;
+    else if (drag.y > bottom - 46 && drag.y < bottom) {
+      by = (drag.y - bottom + 46) / 4;
+    }
+    if (!by) return;
+    const was = scroller.scrollTop;
+    scroller.scrollTop += clamp(by, -16, 16);
+    if (scroller.scrollTop !== was) drag.move(drag.x, drag.y);
   }
 
   /** A copy of a card in the air, where the page's edges do not cut it. */
@@ -941,6 +1088,7 @@ export class Stage {
   }
 
   focusOn(key: string | null): void {
+    if (this.view) return;
     this.focus = this.focus === key ? null : key;
     this.plan = null;
     this.places.scroller.scrollTop = 0;
@@ -986,10 +1134,12 @@ export class Stage {
   choose(next: Choices): void {
     const was = this.choices;
     this.choices = next;
-    if (was.divide !== next.divide) {
+    if (was.divide !== next.divide || was.arrows !== next.arrows) {
       this.focus = null;
       this.places.scroller.scrollTop = 0;
-      this.hot = this.draft && boxOf(this.draft, next.divide);
+      this.hot =
+        this.draft &&
+        (this.view?.hotOf(this.draft) ?? boxOf(this.draft, next.divide));
       const wait = (_: MapTask, r: CardRect) =>
         clamp(r.x * 0.12 + r.y * 0.22, 0, 340);
       return this.relayout({ wait });

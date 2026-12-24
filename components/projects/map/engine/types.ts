@@ -30,12 +30,24 @@ export type MapData = {
   canTag: boolean;
 };
 
+/** The ways to look at the same cards. */
+export const VIEWS = ["map", "timeline"] as const;
+export type ViewName = (typeof VIEWS)[number];
+
+/** How many days the timeline shows at once. */
+export const ZOOMS = ["two", "month", "all"] as const;
+export type Zoom = (typeof ZOOMS)[number];
+
 /** Set with the buttons over the page. */
 export type Choices = {
   divide: Divide;
   size: SizeChoice;
   /** Finished cards show too. */
   done: boolean;
+  /** The timeline's lanes are the cards joined by arrows, not what the map is divided by. */
+  arrows: boolean;
+  /** Empty once somebody zoomed by hand. */
+  zoom: Zoom | "";
 };
 
 /** One gesture: what it changes, and what puts it back. */
@@ -60,6 +72,8 @@ export type Host = {
   save(change: Save): void;
   arrange(next: ProjectLayout, before: ProjectLayout): void;
   choose(next: Partial<Choices>): void;
+  /** Go to another view, with only this box on the page when one is named. */
+  look(view: ViewName, only?: string): void;
   open(id: string): void;
   /** A month to pick from, beside this. The answer comes back through `setDay`. */
   askDay(ids: string[], beside: DOMRect): void;

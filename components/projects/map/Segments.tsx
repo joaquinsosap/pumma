@@ -2,7 +2,7 @@
 
 import { useLayoutEffect, useRef, useState } from "react";
 
-/** A few words side by side, one of them chosen, with a tab that slides under it. */
+/** A few words side by side, one of them chosen or none, with a tab that slides under it. */
 export function Segments<T extends string | number>({
   label,
   options,
@@ -12,7 +12,8 @@ export function Segments<T extends string | number>({
 }: {
   label: string;
   options: readonly (readonly [T, string])[];
-  value: T;
+  /** Empty for none of them. */
+  value: T | "";
   onChange: (value: T) => void;
   className?: string;
 }) {
@@ -24,7 +25,9 @@ export function Segments<T extends string | number>({
     if (!el) return;
     const measure = () => {
       const on = el.querySelector<HTMLElement>('[aria-pressed="true"]');
-      if (on?.offsetWidth) setThumb({ x: on.offsetLeft, w: on.offsetWidth });
+      if (!on) setThumb(null);
+      else if (on.offsetWidth)
+        setThumb({ x: on.offsetLeft, w: on.offsetWidth });
     };
     measure();
     // Its words change width when the page's letters come in.

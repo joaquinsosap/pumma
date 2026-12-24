@@ -12,6 +12,7 @@ import { hrefWithLife, type LifeView } from "@/lib/life-area";
 import { projectProgress } from "@/lib/metrics";
 import type { Project, Task } from "@/lib/schemas";
 import { paint } from "@/lib/themes";
+import type { ViewName } from "./engine/types";
 
 /** The project's name, and the way to another one. */
 export function ProjectSwitch({
@@ -19,13 +20,17 @@ export function ProjectSwitch({
   projects,
   tasks,
   lifeView,
+  view,
 }: {
   project: Project;
   projects: Project[];
   tasks: Task[];
   lifeView: LifeView;
+  /** The other project opens the same way. */
+  view: ViewName;
 }) {
   const [open, setOpen] = useState(false);
+  const asIs = view === "map" ? "" : `?view=${view}`;
   return (
     <h1 className="m-0 flex min-w-0">
       <Popover open={open} onOpenChange={setOpen}>
@@ -42,7 +47,7 @@ export function ProjectSwitch({
             return (
               <SpaceLink
                 key={p.id}
-                href={hrefWithLife(`/projects/${p.id}`, lifeView)}
+                href={hrefWithLife(`/projects/${p.id}${asIs}`, lifeView)}
                 onClick={() => setOpen(false)}
                 aria-current={p.id === project.id ? "page" : undefined}
                 className="flex items-center gap-2.5 rounded-lg px-2.5 py-2 text-[13px] font-semibold text-ink hover:bg-hover aria-[current]:bg-hover"

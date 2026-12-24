@@ -1,0 +1,724 @@
+/* The timeline of a project: lanes instead of boxes, bars instead of cards.
+   The engine sets --dw (how wide a day is), --lx (where the days begin), --lw
+   (the lanes' names) and --tw (the room for a bar's words). */
+
+.map-page {
+  &:not([data-view="map"]) .week-in,
+  &:not([data-view="map"]) .map-far .track {
+    display: none;
+  }
+  .zh .early {
+    display: none;
+  }
+
+  /* ── The line of days ── */
+  .tt {
+    position: sticky;
+    top: 0;
+    z-index: 12;
+    height: 46px;
+    overflow: clip;
+    border-radius: 12px 12px 0 0;
+    background: var(--bg);
+    cursor: grab;
+  }
+  .tt-in {
+    position: absolute;
+    inset: 0 auto 0 0;
+    width: 0;
+    will-change: transform;
+  }
+  .tt i {
+    position: absolute;
+    inset: 0 auto 0 calc(var(--i) * var(--dw));
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: flex-end;
+    width: var(--dw);
+    padding-bottom: 6px;
+    font: 600 13px/1.25 var(--font-sans);
+    font-variant-numeric: tabular-nums;
+    color: var(--ink);
+    white-space: nowrap;
+  }
+  .tt i u {
+    font: 500 10.5px var(--font-sans);
+    color: var(--faint);
+    text-decoration: none;
+  }
+  .tt i u.mo {
+    font-weight: 700;
+    color: var(--ink);
+  }
+  .tt i.off {
+    color: var(--faint);
+  }
+  .tt:is(.mid, .far) i {
+    font-size: 11px;
+    font-weight: 500;
+  }
+  .tt.far i {
+    align-items: flex-start;
+  }
+  .tt i:hover {
+    color: var(--primary);
+  }
+  .tt i.now {
+    font-weight: 800;
+    color: color-mix(in oklab, var(--life-now) 70%, var(--ink));
+  }
+  /* The month, over the names of the lanes. */
+  .tt b {
+    position: absolute;
+    inset: 0 auto 0 0;
+    z-index: 2;
+    display: flex;
+    align-items: flex-end;
+    width: calc(var(--lx) - 2px);
+    padding: 0 0 6px 12px;
+    background: var(--bg);
+    font-size: 13.5px;
+    font-weight: 700;
+  }
+  /* The day under the mouse. */
+  .tt-at {
+    position: absolute;
+    bottom: 4px;
+    left: 0;
+    z-index: 1;
+    padding: 2px 8px;
+    border-radius: 7px;
+    background: var(--ink);
+    font: 600 11.5px var(--font-sans);
+    color: var(--bg);
+    white-space: nowrap;
+    opacity: 0;
+    pointer-events: none;
+  }
+  .tt.at .tt-at {
+    opacity: 1;
+  }
+
+  /* ── Behind the bars ── */
+  .tg {
+    position: absolute;
+    inset: 46px 0 auto;
+    z-index: 0;
+    overflow: clip;
+  }
+  .tg :is(i, b, s) {
+    position: absolute;
+    inset: 0 auto 0 calc(var(--i) * var(--dw));
+  }
+  .tg i {
+    width: calc(var(--dw) * 2);
+    background: color-mix(in oklab, var(--ink) 4.5%, transparent);
+  }
+  .tg s {
+    width: 1px;
+    background: color-mix(in oklab, var(--ink) 9%, transparent);
+  }
+  .tg b {
+    width: var(--dw);
+    background: color-mix(in oklab, var(--life-now) 15%, transparent);
+  }
+  .nowl,
+  .guide {
+    position: absolute;
+    top: 46px;
+    left: 0;
+    z-index: 2;
+    pointer-events: none;
+  }
+  .nowl {
+    left: -1px;
+    width: 2px;
+    background: var(--life-now);
+  }
+  .guide {
+    width: var(--dw);
+    background: color-mix(in oklab, var(--ink) 5%, transparent);
+    opacity: 0;
+  }
+  .no-bars {
+    position: absolute;
+    top: 74px;
+    margin: 0;
+    padding: 0 16px;
+    font-size: 14px;
+    color: var(--muted);
+    pointer-events: none;
+  }
+}
+
+/* ── A lane ── */
+
+.map-page .time {
+  .zone {
+    overflow: visible;
+    border-radius: 11px;
+    background: color-mix(in oklab, var(--tc) 7%, transparent);
+    box-shadow: none;
+  }
+  .zone:is(.over, .hot) {
+    background: color-mix(in oklab, var(--tc) 22%, transparent);
+    box-shadow: none;
+  }
+  /* Over the name, which has its own ground. */
+  .zone:is(.over, .hot)::after {
+    position: absolute;
+    inset: 0;
+    border-radius: inherit;
+    box-shadow: inset 0 0 0 2px var(--tc);
+    content: "";
+    pointer-events: none;
+  }
+  .zone.tray {
+    background: transparent;
+    box-shadow: inset 0 0 0 1.5px
+      color-mix(in oklab, var(--ink) 11%, transparent);
+  }
+  .zone.tray:is(.over, .hot) {
+    background: var(--hover);
+  }
+  .zone.tray:is(.over, .hot)::after {
+    box-shadow: inset 0 0 0 2px var(--muted);
+  }
+  .zh {
+    right: auto;
+    align-items: flex-start;
+    width: var(--lw);
+    height: 100% !important;
+    min-height: 32px;
+    padding-top: 7px;
+    border-radius: 9px;
+    background: color-mix(in oklab, var(--tc) 17%, var(--bg));
+    cursor: ew-resize;
+  }
+  .zone.plain .zh {
+    background: color-mix(in oklab, var(--ink) 5%, var(--bg));
+  }
+  .zone.tray .zh {
+    cursor: default;
+  }
+  .zh .nm {
+    padding-block: 0;
+    line-height: 19px;
+  }
+  .zone.tall .zh .nm {
+    display: -webkit-box;
+    line-height: 17px;
+    white-space: normal;
+    overflow-wrap: anywhere;
+    -webkit-box-orient: vertical;
+    -webkit-line-clamp: 2;
+  }
+  .zh .n {
+    line-height: 19px;
+  }
+  .zh :is(.prog, .wide),
+  .zone.bound .zh .fold,
+  .zone:not(:hover, .folded) .zh .fold:not(:focus-visible) {
+    display: none;
+  }
+  .zh .fold {
+    margin-top: -2px;
+  }
+  .zh .early {
+    display: block;
+    width: auto;
+    height: 19px;
+    padding: 0 6px;
+    background: color-mix(in oklab, var(--ink) 8%, transparent);
+    font: 600 11px/19px var(--font-mono);
+    color: var(--muted);
+    white-space: nowrap;
+    opacity: 1;
+  }
+  .zh .early.late {
+    background: color-mix(in oklab, var(--prio-high) 14%, transparent);
+    color: var(--prio-high-ink);
+  }
+
+  /* On a phone the names have half the room. */
+  &.few {
+    .zh {
+      gap: 4px;
+      padding-inline: 7px 5px;
+    }
+    .zh .n {
+      font-size: 10.5px;
+    }
+    .zh:has(.early) .n {
+      display: none;
+    }
+    .zone.tall .zh .early {
+      position: absolute;
+      bottom: 5px;
+      left: 6px;
+    }
+  }
+
+  /* ── A bar ── */
+  .mc {
+    border-radius: 7px;
+  }
+  .mc-in {
+    align-items: center;
+    overflow: visible;
+    padding: 0 6px;
+    border-radius: 7px;
+    background: color-mix(in oklab, var(--tc) 25%, var(--mc));
+    box-shadow: inset 0 0 0 1px color-mix(in oklab, var(--tc) 42%, transparent);
+  }
+  .mc.doing .mc-in {
+    background: color-mix(in oklab, var(--tc) 46%, var(--mc));
+  }
+  .mc.doing .mc-in::before {
+    display: none;
+  }
+  .mc.undated .mc-in {
+    overflow: hidden;
+    background: var(--mc);
+    box-shadow: inset 0 0 0 1px var(--border);
+  }
+  .mc.done .mc-in {
+    background: color-mix(in oklab, var(--tc) 9%, var(--mc));
+  }
+  .mc .tick {
+    margin: 0;
+    background: var(--mc);
+  }
+  .mc:is(.done, .ticking) .tick {
+    background: var(--tc);
+  }
+  .mc .t {
+    position: relative;
+    flex: none;
+    max-width: var(--tw);
+    font-size: 12px;
+    line-height: 19px;
+  }
+  .mc :is(.m, .acts) {
+    display: none;
+  }
+  &.thin .mc:not(.undated) .tick {
+    display: none;
+  }
+  &.thin .mc:not(.undated) .mc-in {
+    padding: 0 4px;
+  }
+  /* How far its checklist is. */
+  .run-fill {
+    position: absolute;
+    inset: auto 0 0;
+    height: 3px;
+    border-radius: 2px;
+    background: var(--tc);
+    pointer-events: none;
+    transform-origin: 0 50%;
+    transition: transform 0.5s;
+  }
+  .mc.undated .run-fill {
+    display: none;
+  }
+  /* It began before the first day that shows. */
+  .mc.cut .mc-in {
+    border-top-left-radius: 0;
+    border-bottom-left-radius: 0;
+  }
+  .mc.cut .t {
+    max-width: calc(100% - 24px);
+  }
+  /* In a folded lane. */
+  .mc.flat {
+    border-radius: 3px;
+  }
+  .mc.flat :is(.mc-in > *, .run-fill) {
+    display: none;
+  }
+  .mc:hover {
+    z-index: 6;
+  }
+  .mc:hover .mc-in,
+  .mc.near .mc-in,
+  &.hush .mc.on .mc-in {
+    box-shadow: inset 0 0 0 1.5px var(--tc);
+  }
+
+  /* Its two ends, and the dot an arrow comes out of. */
+  :is(.end, .tie) {
+    position: absolute;
+    display: none;
+  }
+  .mc:not(.undated, .flat, .fixed, .phantom) .end {
+    display: block;
+  }
+  .end {
+    top: 0;
+    bottom: 0;
+    width: 7px;
+    cursor: col-resize;
+  }
+  .end.first {
+    left: -2px;
+  }
+  .end.last {
+    right: -2px;
+  }
+  .mc.cut .end.first {
+    display: none;
+  }
+  .mc:not(.undated, .flat, .fixed, .phantom):is(:hover, .near) .tie {
+    display: block;
+  }
+  .tie {
+    top: 50%;
+    right: -17px;
+    width: 13px;
+    height: 13px;
+    margin-top: -6.5px;
+    border-radius: 50%;
+    background: var(--tc);
+    box-shadow: 0 0 0 2.5px var(--mc);
+    cursor: crosshair;
+  }
+  .tie::after {
+    position: absolute;
+    inset: -6px -7px -6px -2px;
+    content: "";
+  }
+  .tie:hover {
+    transform: scale(1.25);
+  }
+  /* Tapped: big enough for a finger. */
+  .mc.near {
+    z-index: 7;
+  }
+  .mc.near :is(.end, .tie) {
+    touch-action: none;
+  }
+  .mc.near .end {
+    top: -8px;
+    bottom: -8px;
+    width: 26px;
+  }
+  .mc.near .end::after {
+    position: absolute;
+    inset: 9px 11px;
+    border-radius: 2px;
+    background: var(--tc);
+    content: "";
+  }
+  .mc.near .end.first {
+    left: -19px;
+  }
+  .mc.near .end.last {
+    right: -19px;
+  }
+  .mc.near .tie {
+    right: -41px;
+    width: 18px;
+    height: 18px;
+    margin-top: -9px;
+  }
+  .mc.near .tie::after {
+    inset: -10px -12px -10px -4px;
+  }
+
+  /* Only what belongs together stays bright. */
+  &.hush .mc:not(.on) :is(.mc-in, .run-fill) {
+    opacity: 0.2;
+  }
+  &.hush .zone .zh {
+    opacity: 0.45;
+  }
+
+  .mc.up {
+    z-index: 30;
+  }
+  .mc.up .mc-in {
+    box-shadow:
+      inset 0 0 0 1.5px var(--tc),
+      0 14px 26px -8px var(--lift);
+  }
+  .mc.aimed .mc-in {
+    box-shadow: inset 0 0 0 2px var(--ink);
+  }
+  .mc.aimed.no .mc-in {
+    box-shadow: inset 0 0 0 2px var(--prio-high);
+  }
+  .bslot {
+    position: absolute;
+    z-index: 2;
+    border: 1.5px dashed var(--tc);
+    border-radius: 7px;
+    background: color-mix(in oklab, var(--tc) 12%, transparent);
+    pointer-events: none;
+    transition:
+      left 0.14s,
+      top 0.14s;
+  }
+
+  /* ── The arrows ── */
+  .wires {
+    position: absolute;
+    top: 0;
+    left: 0;
+    z-index: 2;
+    overflow: visible;
+    pointer-events: none;
+  }
+  .wire {
+    transition: opacity 0.15s;
+  }
+  .wire path {
+    fill: none;
+    stroke: color-mix(in oklab, var(--tc) 72%, var(--ink));
+    stroke-width: 1.5;
+    opacity: 0.4;
+  }
+  .wire .tipp {
+    fill: color-mix(in oklab, var(--tc) 72%, var(--ink));
+    stroke: none;
+    opacity: 0.6;
+  }
+  /* What the mouse can hit of it. */
+  .wire .fat {
+    stroke: transparent;
+    stroke-width: 12;
+    cursor: pointer;
+    opacity: 1;
+    pointer-events: stroke;
+  }
+  &.hush .wire {
+    opacity: 0.12;
+  }
+  &.hush .wire.on {
+    opacity: 1;
+  }
+  .wire.on .ln2 {
+    stroke-dasharray: 7 5;
+    stroke-width: 2.6;
+    opacity: 1;
+    animation: mapFlow 0.5s linear infinite;
+  }
+  .wire.on .tipp {
+    opacity: 1;
+  }
+  .wire.bad .ln2 {
+    stroke: var(--prio-high);
+    stroke-dasharray: 2 5;
+    stroke-linecap: round;
+    stroke-width: 2.4;
+    opacity: 1;
+  }
+  .wire.bad .tipp {
+    fill: var(--prio-high);
+    opacity: 1;
+  }
+  .wire.born .ln2 {
+    animation: mapFlow 0.5s linear 3;
+  }
+}
+@keyframes mapFlow {
+  to {
+    stroke-dashoffset: -12;
+  }
+}
+
+/* ── Busy days ── */
+
+.map-page {
+  .mini {
+    position: absolute;
+    inset: auto 2px 8px;
+    height: 58px;
+    overflow: hidden;
+    border-radius: 12px;
+    background: var(--mc);
+    box-shadow: inset 0 0 0 1px var(--border);
+    cursor: pointer;
+    touch-action: none;
+  }
+  .mini svg {
+    position: absolute;
+    inset: auto 0 0;
+    width: 100%;
+    height: 40px;
+  }
+  .mini .mm span {
+    position: absolute;
+    top: 3px;
+    padding-left: 5px;
+    border-left: 1px solid var(--border2);
+    font: 600 10.5px var(--font-sans);
+    color: var(--faint);
+    white-space: nowrap;
+  }
+  .mini .mm .now {
+    border-color: var(--life-now);
+    color: color-mix(in oklab, var(--life-now) 70%, var(--ink));
+  }
+  /* The days that show above. */
+  .mwin {
+    position: absolute;
+    top: 0;
+    bottom: 0;
+    border-radius: 11px;
+    box-shadow:
+      inset 0 0 0 2px var(--ink),
+      0 0 0 2000px color-mix(in oklab, var(--bg) 62%, transparent);
+    cursor: grab;
+  }
+  .mwin i {
+    position: absolute;
+    top: 0;
+    bottom: 0;
+    width: 12px;
+    cursor: col-resize;
+  }
+  .mwin i::after {
+    position: absolute;
+    inset: 19px auto 19px 5px;
+    width: 3px;
+    border-radius: 2px;
+    background: var(--ink);
+    content: "";
+  }
+  .mwin i:first-child {
+    left: 0;
+  }
+  .mwin i:last-child {
+    right: 0;
+  }
+}
+
+/* ── What is under the mouse, in words ── */
+
+.map-air .tip {
+  position: absolute;
+  top: 0;
+  left: 0;
+  z-index: 78;
+  min-width: 120px;
+  max-width: 330px;
+  padding: 10px 13px 11px;
+  border-radius: 12px;
+  background: var(--floating, var(--mc));
+  box-shadow:
+    0 0 0 1.5px color-mix(in oklab, var(--tc) 50%, transparent),
+    0 16px 34px -12px var(--lift);
+  font-size: 12.5px;
+  line-height: 1.35;
+  opacity: 0;
+  transition: opacity 0.13s;
+
+  &.show {
+    opacity: 1;
+  }
+  b {
+    display: block;
+    font-size: 13.5px;
+    font-weight: 650;
+    line-height: 1.3;
+    overflow-wrap: anywhere;
+  }
+  small {
+    display: block;
+    margin-bottom: 2px;
+    font: 600 11px var(--font-sans);
+    color: color-mix(in oklab, var(--tc) 62%, var(--ink));
+  }
+  p {
+    margin: 3px 0 0;
+    color: var(--muted);
+  }
+  p em {
+    margin-left: 9px;
+    font-style: normal;
+    color: var(--faint);
+  }
+  .bad {
+    color: var(--prio-high-ink);
+  }
+  dl {
+    display: grid;
+    grid-template-columns: auto 1fr;
+    gap: 5px 10px;
+    margin: 8px 0 0;
+    padding-top: 8px;
+    border-top: 1px solid var(--border);
+  }
+  dt {
+    color: var(--faint);
+  }
+  dd {
+    margin: 0;
+  }
+  span {
+    display: flex;
+    align-items: baseline;
+    gap: 6px;
+  }
+  span i {
+    flex: none;
+    width: 8px;
+    height: 8px;
+    border-radius: 2.5px;
+    background: var(--k);
+  }
+  .tl {
+    display: grid;
+    grid-template-columns: auto auto;
+    gap: 1px 18px;
+    margin-top: 5px;
+  }
+  .tl em {
+    margin-left: auto;
+    padding-left: 16px;
+    font: 600 11px var(--font-mono);
+    font-style: normal;
+    color: var(--muted);
+  }
+}
+
+/* ── In the hand ── */
+
+body.map-bars .map-page :is(.week, .wires, .mc:not(.up)) {
+  pointer-events: none;
+}
+body:is(.map-bars, .map-panning),
+body:is(.map-bars, .map-panning) * {
+  cursor: grabbing !important;
+}
+body.map-tying,
+body.map-tying * {
+  cursor: crosshair !important;
+}
+body.map-tying .map-page .tie {
+  display: none !important;
+}
+body:is(.map-bars, .map-tying) [data-sonner-toaster] {
+  opacity: 0;
+  pointer-events: none;
+}
+
+/* ── Narrower ── */
+
+@media (width < 94rem) {
+  .map-page:not([data-view="map"]) .map-far {
+    display: none;
+  }
+}
+@media (width < 64rem) {
+  .map-page .map-tools {
+    flex-wrap: wrap;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .map-page .time .wire .ln2 {
+    animation: none;
+  }
+}

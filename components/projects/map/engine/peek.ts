@@ -32,7 +32,7 @@ export class Peek {
     if (card === this.card) return;
     this.close();
     // A large card hides nothing.
-    if (!card || this.stage.at.size === 2) return;
+    if (!card || this.stage.at.size === 2 || this.stage.view) return;
     // From one to the next it opens at once.
     const soon = performance.now() - this.closedAt < 260;
     this.timer = window.setTimeout(() => this.open(card), soon ? 70 : 380);
