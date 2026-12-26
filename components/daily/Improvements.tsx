@@ -193,20 +193,27 @@ function Stage({
   );
 }
 
+/** What just opened is seen whole. */
+const intoView = (el: HTMLElement | null) =>
+  el?.scrollIntoView({ block: "nearest" });
+
 /** What they want in their own words. */
 function Words({
   label,
   placeholder,
   start = "",
+  isAsked = false,
   onSend,
   onClose,
 }: {
   label: string;
   placeholder: string;
   start?: string;
+  /** It is there because the card asks, so it waits to be pressed. */
+  isAsked?: boolean;
   /** `keys` when it was sent with Enter. */
   onSend: (words: string, keys: boolean) => void;
-  onClose: () => void;
+  onClose?: () => void;
 }) {
   const [words, setWords] = useState(start);
   const send = (keys: boolean) => {
@@ -215,6 +222,7 @@ function Words({
   };
   return (
     <form
+      ref={isAsked ? null : intoView}
       className="paper-words"
       onSubmit={(e) => {
         e.preventDefault();
@@ -222,7 +230,7 @@ function Words({
       }}
     >
       <textarea
-        autoFocus
+        autoFocus={!isAsked}
         rows={1}
         maxLength={500}
         enterKeyHint="send"
@@ -236,7 +244,7 @@ function Words({
             e.preventDefault();
             send(true);
           }
-          if (e.key === "Escape") {
+          if (e.key === "Escape" && onClose) {
             e.preventDefault();
             onClose();
           }
@@ -249,22 +257,32 @@ function Words({
   );
 }
 
+/** It is their answer already, so pressing it again changes nothing. */
+const isPick = (i: Improvement, option: number) =>
+  i.state === "picked" && i.pick === option;
+
 /** One to decide about: what it is, how each way looks, and the answers. Open again, it shows the answer it has. */
 function Idea({ i, deck, on }: { i: Improvement; deck: DeckState; on: On }) {
   const [slot, look] = useState<PictureSlot>("now");
   const [isWriting, write] = useState(false);
   const shots = shotsOf(i);
+  // With no picture the answers have the width to themselves too.
   const isStrip =
-    shots.length > 0 && shots[0].picture.w / shots[0].picture.h > STRIP;
+    !shots.length || shots[0].picture.w / shots[0].picture.h > STRIP;
   const isPicked = i.state === "picked";
   const isOff = i.state === "refused";
   const ownWords = isPicked && i.pick === null;
-  const has = (option: number) => isPicked && i.pick === option;
-  // The answer it has already only closes the card.
+  // Their answer to a question is what it gets built by.
+  const isAsked = i.question !== "" && i.state === "waiting";
   const pick = (option: number) => (e: MouseEvent) =>
     deck.answer(i.id, e, () => {
-      if (!has(option)) on.press(i, { kind: "pick", option });
+      if (!isPick(i, option)) on.press(i, { kind: "pick", option });
     });
+  const say = (words: string, keys: boolean) => {
+    write(false);
+    on.press(i, { kind: "words", words });
+    deck.next(i.id, keys);
+  };
 
   return (
     <div className="paper-idea" data-strip={isStrip || undefined}>
@@ -276,7 +294,15 @@ function Idea({ i, deck, on }: { i: Improvement; deck: DeckState; on: On }) {
         <h3>{i.title}</h3>
         {i.what && <p className="mt-1.5 max-w-[68ch]">{i.what}</p>}
         {i.question && (
-          <p className="mt-2 font-semibold">It needs an answer: {i.question}</p>
+          <p className="mt-2 mb-2 font-semibold">The run asks: {i.question}</p>
+        )}
+        {isAsked && (
+          <Words
+            isAsked
+            label={i.question}
+            placeholder="Your answer"
+            onSend={say}
+          />
         )}
       </div>
       {shots.length > 0 && (
@@ -302,7 +328,7 @@ function Idea({ i, deck, on }: { i: Improvement; deck: DeckState; on: On }) {
             hint={
               i.suggested === n ? `My pick${i.why ? `: ${i.why}` : ""}` : null
             }
-            on={has(n)}
+            on={isPick(i, n)}
             onPick={pick(n)}
             onLook={() => look(LETTERS[n].toLowerCase() as PictureSlot)}
           />
@@ -313,23 +339,25 @@ function Idea({ i, deck, on }: { i: Improvement; deck: DeckState; on: On }) {
             name="Yes, build it"
             line="The way it is shown here."
             hint={i.why ? `Why: ${i.why}` : null}
-            on={has(0)}
+            on={isPick(i, 0)}
             onPick={pick(0)}
             onLook={() => look("a")}
           />
         )}
       </div>
       <div className="paper-other">
-        <button
-          type="button"
-          className="paper-choice"
-          aria-expanded={isWriting}
-          aria-pressed={ownWords}
-          onClick={() => write(!isWriting)}
-        >
-          <Pencil className="size-3.5" />
-          Something else
-        </button>
+        {!isAsked && (
+          <button
+            type="button"
+            className="paper-choice"
+            aria-expanded={isWriting}
+            aria-pressed={ownWords}
+            onClick={() => write(!isWriting)}
+          >
+            <Pencil className="size-3.5" />
+            Something else
+          </button>
+        )}
         <button
           type="button"
           className="paper-choice"
@@ -384,11 +412,7 @@ function Idea({ i, deck, on }: { i: Improvement; deck: DeckState; on: On }) {
             placeholder="Say it in your words, like: A, but slower"
             start={ownWords ? i.words : ""}
             onClose={() => write(false)}
-            onSend={(words, keys) => {
-              write(false);
-              on.press(i, { kind: "words", words });
-              deck.next(i.id, keys);
-            }}
+            onSend={say}
           />
         )}
       </div>
@@ -616,6 +640,11 @@ export function Improvements({
   const [isLarge, setIsLarge] = useState(false);
   // Stays while the dialog leaves.
   const [large, setLarge] = useState<Large | null>(null);
+  // As it is now, not as it was when it opened.
+  const shown = large && {
+    ...large,
+    i: items.find((i) => i.id === large.i.id) ?? large.i,
+  };
   const enlarge = (next: Large) => {
     opener.current = document.activeElement;
     setLarge(next);
@@ -636,6 +665,15 @@ export function Improvements({
   const picks = built.filter((i) => i.asked);
   const fixes = built.filter((i) => !i.asked);
   const isMissed = wasMissed({ items, lastRead: data.lastRead }, data.now);
+  const came = (title: string, list: Improvement[]) =>
+    list.length > 0 && (
+      <div className="mt-4">
+        <h3 className="mb-2">{title}</h3>
+        {list.map((i) => (
+          <Built key={i.id} i={i} running={data.running} on={on} />
+        ))}
+      </div>
+    );
   const answered = (list: Improvement[]) =>
     list.map((i) => (
       <Answered
@@ -669,20 +707,7 @@ export function Improvements({
           Tonight’s run builds your picks first, then plans new ones.
         </p>
       )}
-      {[
-        { title: "Built from your picks", list: picks },
-        { title: "Fixed without asking", list: fixes },
-      ].map(
-        ({ title, list }) =>
-          list.length > 0 && (
-            <div key={title} className="mt-4">
-              <h3 className="mb-2">{title}</h3>
-              {list.map((i) => (
-                <Built key={i.id} i={i} running={data.running} on={on} />
-              ))}
-            </div>
-          ),
-      )}
+      {came("Built from your picks", picks)}
       <Deck deck={deck}>
         {waiting.length > 0 && <h3 className="mt-4">Pick what comes next</h3>}
         {cards.map((i) => (
@@ -738,6 +763,7 @@ export function Improvements({
           </div>
         )}
       </Deck>
+      {came("Fixed without asking", fixes)}
       <Dialog open={isLarge} onOpenChange={setIsLarge}>
         <DialogContent
           aria-describedby={undefined}
@@ -760,18 +786,15 @@ export function Improvements({
             (isThere ? from : heading.current)?.focus({ preventScroll: true });
           }}
         >
-          {large && (
+          {shown && (
             <Viewer
-              large={{
-                ...large,
-                // As it is now, not as it was when it opened.
-                i: items.find((i) => i.id === large.i.id) ?? large.i,
-              }}
-              onFlip={(slot) => setLarge({ ...large, slot })}
+              large={shown}
+              onFlip={(slot) => setLarge({ ...shown, slot })}
               onPick={(option) => {
-                press(large.i, { kind: "pick", option });
+                const { i } = shown;
+                if (!isPick(i, option)) press(i, { kind: "pick", option });
                 setIsLarge(false);
-                deck.next(large.i.id);
+                deck.next(i.id);
               }}
             />
           )}

@@ -320,6 +320,18 @@ describe("saying how it goes", () => {
     ]);
   });
 
+  it("gets a question back with the answer to it", async () => {
+    await report({
+      pickedAt: await pickedAt(),
+      state: "question",
+      text: "Tap or rain water?",
+    });
+    await press(K[0], { kind: "words", words: "Rain" });
+    expect((await read()).toBuild).toMatchObject([
+      { question: "Tap or rain water?", words: "Rain", pick: null },
+    ]);
+  });
+
   it("does not take a report with nothing to read, or a log", async () => {
     const at = await pickedAt();
     for (const text of ["", "failed at /Users/ana/garden/x.ts"]) {

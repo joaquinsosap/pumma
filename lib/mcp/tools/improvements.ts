@@ -106,7 +106,7 @@ const offerItem = z.strictObject({
     .url({ protocol: /^https$/ })
     .max(500)
     .nullish()
-    .describe("A page that shows more of it."),
+    .describe("A page that shows more of it, at an https address."),
   options: z
     .array(
       z.strictObject({
@@ -312,6 +312,7 @@ export const getImprovements = defineTool({
         p.fix ? "Sent back to fix." : null,
         p.pick === "yes" ? "Yes, as offered." : null,
         p.option ? `${p.pick}, ${p.option.name}.` : null,
+        p.question ? `You asked: "${p.question}"` : null,
         p.words ? `They said: "${p.words}"` : null,
         p.state === "building" ? "Being built." : null,
       ];

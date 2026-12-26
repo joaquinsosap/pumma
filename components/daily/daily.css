@@ -907,6 +907,7 @@ button.paper-q-line:hover > span {
   gap: 7px;
 }
 .paper-words {
+  scroll-margin-block: 72px 14px;
   display: flex;
   flex: 1 1 100%;
   align-items: flex-end;
