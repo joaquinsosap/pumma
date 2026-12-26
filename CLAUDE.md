@@ -151,6 +151,13 @@ handed back to the user to check.
   `useOptimistic(list, (list, change) => change(list))`, as in `TaskList`, so
   a tick survives the list under it moving. That list is a new array on every
   draw while a save is out: an effect that sets state must not depend on it.
+- **A list the right-click menu acts on stands still under it.** It is drawn from
+  `useStillUnderMenu(list)`, so nothing moves while the menu is open, and
+  `CalmRows` moves its rows once, when the change is in the page: it looks at
+  every `[data-task-id]` right before React changes them and right after. A card
+  that holds rows and can move itself carries `data-calm`, or its rows slide
+  twice. A list that takes the new tasks in a plain effect draws them a paint
+  late and jumps, which is why `KanbanBoard` uses a layout effect.
 - **`border-ink` can't mark a selection.** The tour section of `globals.css`
   forces `.border-ink` to a pale `var(--rim)`. Use a ring.
 - **The theme redraws any button that names a border or surface colour.** The

@@ -33,6 +33,7 @@ import { cn } from "@/lib/utils";
 import { hrefWithLife, type LifeView } from "@/lib/life-area";
 import { taskDetailHref } from "@/lib/task-links";
 import { Taggable } from "@/components/tags/TagMenuProvider";
+import { useStillUnderMenu } from "@/components/tags/CalmRows";
 import { useTimezone } from "@/components/shell/TimeZoneProvider";
 import {
   meetingGone,
@@ -58,7 +59,7 @@ function AgendaDayTasks({
   lifeView: LifeView;
   today: string;
 }) {
-  const sorted = sortCalendarDayTasks(tasks, day);
+  const sorted = useStillUnderMenu(sortCalendarDayTasks(tasks, day));
 
   if (!sorted.length) {
     return (

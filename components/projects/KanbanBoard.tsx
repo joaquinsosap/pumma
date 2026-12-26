@@ -2,7 +2,14 @@
 
 import { createPortal } from "react-dom";
 import { toast } from "sonner";
-import { useEffect, useMemo, useRef, useState, useTransition } from "react";
+import {
+  useEffect,
+  useLayoutEffect,
+  useMemo,
+  useRef,
+  useState,
+  useTransition,
+} from "react";
 import { Check, Pencil } from "@/components/icons";
 import {
   DndContext,
@@ -44,6 +51,7 @@ import { dropIndex } from "@/lib/kanban-drop";
 import { sortTasks, type ProjectTaskSort } from "@/lib/collection-sort";
 import { trySave } from "@/lib/try-save";
 import { cn } from "@/lib/utils";
+import { inPlace } from "@/lib/calm-moves";
 import {
   arrivalIsFresh,
   onNewTask,
@@ -297,7 +305,7 @@ export function KanbanBoard({
     () => makeBoardCollisionDetection(pointerRef, slotsRef),
     [],
   );
-  const { setDragActive } = useTagMenu();
+  const { setDragActive, activeId: menuOn } = useTagMenu();
   const tagMap = useMemo(() => new Map(tags.map((t) => [t.id, t])), [tags]);
   // What is drawn: the board less a card a delete has taken off or the server's copy no longer has.
   const { gone } = useRemoval();
@@ -335,12 +343,22 @@ export function KanbanBoard({
   // The server's copy is taken only with no card in the hand and no save out, since
   // an older copy put a dropped card back; another project's board is drawn at once.
   const drawnFor = useRef(boardId);
-  useEffect(() => {
+  // Before the paint, so a card changed from the right-click menu is seen moving once.
+  useLayoutEffect(() => {
     const switched = drawnFor.current !== boardId;
     if (!switched && (saving || activeId !== null)) return;
+    if (!switched && menuOn !== null) {
+      const still = itemsRef.current;
+      setBoard({
+        todo: inPlace(still.todo, tasks),
+        doing: inPlace(still.doing, tasks),
+        done: inPlace(still.done, tasks),
+      });
+      return;
+    }
     drawnFor.current = boardId;
     setBoard(groupByStatus(tasks, sort, sortReversed));
-  }, [tasks, sort, sortReversed, saving, activeId, boardId]);
+  }, [tasks, sort, sortReversed, saving, activeId, boardId, menuOn]);
 
   // A task the capture bar just made is brought in rather than appearing. The
   // bar's word and the card can arrive in either order (the card comes with
@@ -810,6 +828,7 @@ function KanbanCard({
 }) {
   // Only to look at: the card stays where it is, and opens like any other.
   const fixed = task.shared?.edit === false;
+  const { changing } = useTagMenu();
   const {
     attributes,
     listeners,
@@ -836,6 +855,7 @@ function KanbanCard({
       className={cn(
         "kanban-card touch-manipulation",
         !fixed && "cursor-grab active:cursor-grabbing",
+        changing.has(task.id) && "opacity-40",
         isDragging && "kanban-card--dragging opacity-35",
       )}
       {...attributes}

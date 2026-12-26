@@ -65,6 +65,7 @@ import { iso } from "@/lib/date";
 import { isAfter, isOn } from "@/lib/task-dates";
 import { cn } from "@/lib/utils";
 import { useTagMenu } from "@/components/tags/TagMenuProvider";
+import { useStillUnderMenu } from "@/components/tags/CalmRows";
 import { Topbar } from "@/components/shell/Topbar";
 import { useTimezone } from "@/components/shell/TimeZoneProvider";
 import { useIsDesktop } from "@/lib/use-media-query";
@@ -484,9 +485,12 @@ export function TasksView({
     }
   }, []);
   // Empty project groups stay, so there's somewhere to drop the first task into.
-  const shownGroups = useMemo(
-    () => taskGroups.filter((g) => g.items.length > 0 || dragEnabled),
-    [taskGroups, dragEnabled],
+  // A group the menu has just emptied stays until the menu closes.
+  const shownGroups = useStillUnderMenu(
+    useMemo(
+      () => taskGroups.filter((g) => g.items.length > 0 || dragEnabled),
+      [taskGroups, dragEnabled],
+    ),
   );
   // A search opens everything: a match inside a folded group would look like no match. A filter does not, since a saved one may always be on.
   const canFold = group !== "none" && !searching && !filteredProject;
@@ -994,6 +998,7 @@ function TaskGroupCard({
   return (
     <section
       ref={droppable ? setNodeRef : undefined}
+      data-calm
       className={cn(
         "overflow-hidden rounded-lg border bg-surface transition-colors",
         isOver

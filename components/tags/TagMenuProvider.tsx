@@ -51,6 +51,7 @@ import {
   tagsUsedInProject,
 } from "@/lib/project-tags";
 import { paint } from "@/lib/themes";
+import { CalmRows } from "@/components/tags/CalmRows";
 import { canCreateTag, filterTagsByName, tagQuery } from "@/lib/tag-suggest";
 import { isReservedTagName } from "@/lib/omni-reserved";
 import {
@@ -120,6 +121,8 @@ type TagMenuContextValue = {
    * one the menu is about to act on.
    */
   activeId: string | null;
+  /** Tasks changed from this menu whose change is not on screen yet: their rows step back. */
+  changing: ReadonlySet<string>;
   open: (target: Omit<TagTarget, "x" | "y"> & { x: number; y: number }) => void;
   /** Dismiss it — used when the thing it points at is about to move away. */
   close: () => void;
@@ -132,6 +135,15 @@ type TagMenuContextValue = {
 };
 
 const TagMenuContext = createContext<TagMenuContextValue | null>(null);
+
+const NONE: ReadonlySet<string> = new Set();
+
+/** One change from the menu, until the page with it is drawn. */
+type Touch = {
+  ids: string[];
+  /** The tasks as they were when its save was answered: the page after them has it. Null while the save is out. */
+  from: ShellTask[] | null;
+};
 
 export function useTagMenu() {
   const ctx = useContext(TagMenuContext);
@@ -162,6 +174,41 @@ export function TagMenuProvider({
   const [tagIds, setTagIds] = useState<string[]>([]);
   const [newTag, setNewTag] = useState("");
   const [pending, setPending] = useState(false);
+  const [touches, setTouches] = useState<Touch[]>([]);
+  const tasksNow = useRef(tasks);
+  useLayoutEffect(() => {
+    tasksNow.current = tasks;
+  }, [tasks]);
+
+  /** Called with the ids of a change, gives back what to call with its answer. */
+  const touch = (ids: string[]) => {
+    const sent: Touch = { ids, from: null };
+    setTouches((all) => [...all, sent]);
+    return (ok: boolean) => {
+      const from = tasksNow.current;
+      // Refused or lost: nothing moves, and the rows get their full colour back.
+      setTouches((all) =>
+        ok
+          ? all.map((t) => (t === sent ? { ids, from } : t))
+          : all.filter((t) => t !== sent),
+      );
+    };
+  };
+  const { landed, changing } = useMemo(() => {
+    const here = touches.filter((t) => !menu && t.from && t.from !== tasks);
+    const idsOf = (some: Touch[]) =>
+      some.length ? new Set(some.flatMap((t) => t.ids)) : NONE;
+    return {
+      landed: idsOf(here),
+      changing: idsOf(
+        touches.filter(
+          (t) => !here.includes(t) && !(menu && t.ids.includes(menu.id)),
+        ),
+      ),
+    };
+  }, [touches, menu, tasks]);
+  const forgetLanded = () =>
+    setTouches((all) => all.filter((t) => !t.from || t.from === tasks));
 
   useEffect(() => {
     if (menu) {
@@ -271,6 +318,7 @@ export function TagMenuProvider({
   const toggleAcrossSelection = async (tagId: string) => {
     if (!menu || !selectionIds || pending) return;
     const apply = selectionTagState(tagId) !== "all";
+    const answered = menu.entity === "task" ? touch(selectionIds) : null;
     setPending(true);
     const res = await trySave(() =>
       bulkToggleEntityTag({
@@ -281,6 +329,7 @@ export function TagMenuProvider({
       }),
     );
     setPending(false);
+    answered?.(Boolean(res?.ok));
     if (!res?.ok) return;
     const { changed, failed, error, said } = res.data ?? {
       changed: 0,
@@ -323,11 +372,13 @@ export function TagMenuProvider({
       tags,
     );
     setTagIds(nextTagIds);
+    const answered = menu.entity === "task" ? touch([menu.id]) : null;
     const res = await trySave(
       () => toggleEntityTag(menu.entity, menu.id, tagId, applied),
       () => setTagIds(menu.tagIds),
     );
     setPending(false);
+    answered?.(Boolean(res?.ok));
     if (!res?.ok) return;
     dirtyRef.current = true;
     if (res.data?.said) toast(res.data.said);
@@ -527,10 +578,12 @@ export function TagMenuProvider({
     if (!menu || bulkTargets.length === 0) return;
     const ids = bulkTargets;
     setPending(true);
+    const answered = touch(ids);
     close();
     void (async () => {
       const res = await trySave(() => bulkUpdateTasks({ ids, ...patch }));
       setPending(false);
+      answered(Boolean(res?.ok));
       if (!res?.ok) return;
       const { updated, refused, why } = res.data ?? {
         updated: ids.length,
@@ -547,13 +600,21 @@ export function TagMenuProvider({
   };
 
   const tagMenuValue = useMemo(
-    () => ({ activeId: menu?.id ?? null, open, close, setDragActive }),
-    [menu?.id, open, close, setDragActive],
+    () => ({
+      activeId: menu?.id ?? null,
+      changing,
+      open,
+      close,
+      setDragActive,
+    }),
+    [menu?.id, changing, open, close, setDragActive],
   );
 
   return (
     <TagMenuContext.Provider value={tagMenuValue}>
-      {children}
+      <CalmRows landed={landed} onLanded={forgetLanded}>
+        {children}
+      </CalmRows>
       {menu && pos && (
         <>
           {/* The backdrop and the menu both refuse selection.
@@ -840,7 +901,7 @@ export function Taggable({
   /** Rows of this surface's own, drawn above Delete. */
   actions?: MenuAction[];
 }) {
-  const { open, activeId } = useTagMenu();
+  const { open, activeId, changing } = useTagMenu();
   // Lighter than a real selection on purpose: this is "the menu is about to
   // act on THIS one", not "this is selected". Two states that look the same
   // would be worse than no marker at all.
@@ -861,6 +922,7 @@ export function Taggable({
         "select-none [-webkit-touch-callout:none] [&_input]:select-text [&_textarea]:select-text",
         menuTarget && !selection?.selected && "bg-primary/[0.09]",
         className,
+        changing.has(id) && "opacity-40",
       )}
       style={style}
       data-task-id={entity === "task" ? id : undefined}

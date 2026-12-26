@@ -5,6 +5,7 @@ import Link from "next/link";
 import { ChevronDown } from "@/components/icons";
 import type { Task, Tag } from "@/lib/schemas";
 import { Taggable } from "@/components/tags/TagMenuProvider";
+import { useStillUnderMenu } from "@/components/tags/CalmRows";
 import { TaskList } from "@/components/tasks/TaskList";
 import { PriorityChip } from "@/components/tasks/PriorityChip";
 import type { SelectionController } from "@/lib/use-task-selection";
@@ -45,7 +46,9 @@ export function CarryoverSection({
   const [open, setOpen] = useState(defaultOpen);
   // Less any a delete (the right-click menu, a bulk delete) has just taken off.
   const { gone } = useRemoval();
-  const tasks = given.filter((t) => !gone.has(removalKey.task(t.id)));
+  const tasks = useStillUnderMenu(
+    given.filter((t) => !gone.has(removalKey.task(t.id))),
+  );
   const collapsible = variant === "agenda";
   const timeZone = useTimezone();
   const today = iso(new Date(), timeZone);
@@ -107,6 +110,7 @@ export function CarryoverSection({
 
   return (
     <section
+      data-calm
       className={cn(
         "border border-dashed border-tasks/35 bg-tasks/[0.07] p-[9px_11px]",
         variant === "page" && "rounded-[13px] p-3",

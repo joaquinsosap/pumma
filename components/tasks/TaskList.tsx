@@ -28,6 +28,7 @@ import {
 } from "@/lib/actions/tasks";
 import { trySave } from "@/lib/try-save";
 import { Taggable } from "@/components/tags/TagMenuProvider";
+import { useStillUnderMenu } from "@/components/tags/CalmRows";
 import { TaskTimer } from "@/components/tasks/TaskTimer";
 import { DeleteButton } from "@/components/ui/delete-button";
 import { RangeIndicator } from "@/components/ui/range-indicator";
@@ -282,7 +283,9 @@ export function TaskList({
   const today = iso(new Date(), timeZone);
   const day = calendarDay ?? today;
 
-  const listed = isCalendar ? sortCalendarDayTasks(optimistic, day) : optimistic;
+  const listed = useStillUnderMenu(
+    isCalendar ? sortCalendarDayTasks(optimistic, day) : optimistic,
+  );
   const sendToJira = useSendToJira();
   const lockOf = useStatusLocks();
 
