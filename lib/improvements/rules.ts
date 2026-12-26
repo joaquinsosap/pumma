@@ -32,8 +32,10 @@ export type Press =
   | { kind: "fix"; words: string };
 
 /** What somebody had in front of them when they answered. Changed since, their A may be another A. */
-export const asSeen = (i: Pick<Improvement, "title" | "options">): string =>
-  [i.title, ...i.options.map((o) => o.name)].join("\n");
+export const asSeen = (
+  i: Pick<Improvement, "title" | "what" | "options">,
+): string =>
+  [i.title, i.what, ...i.options.flatMap((o) => [o.name, o.line])].join("\n");
 
 const AT_IT = "This one is being built right now.";
 const BUILT = "This one is built already.";

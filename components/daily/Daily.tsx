@@ -198,7 +198,16 @@ function TaskLine({
   );
 }
 
-function Plan({ report: r, day }: { report: DailyReport; day: Day }) {
+function Plan({
+  report: r,
+  day,
+  children,
+}: {
+  report: DailyReport;
+  day: Day;
+  /** What else goes in the wide column. */
+  children?: ReactNode;
+}) {
   const root = useRef<HTMLDivElement>(null);
   const positions = useRef(new Map<string, number>());
   // A check, capture or reschedule can change priority order. Ease the
@@ -330,6 +339,7 @@ function Plan({ report: r, day }: { report: DailyReport; day: Day }) {
           <p className="whitespace-pre-wrap py-2">{r.brief.text}</p>
         </Section>
       )}
+      {children}
     </div>
   );
 }
@@ -629,11 +639,14 @@ export function Daily({
                   asked={asked}
                 />
               )}
-              {ideasFirst && ideasSection}
+              {ideasSection}
             </div>
           )}
           <div className="paper-side">
-            <Plan report={r} day={day} />
+            <Plan report={r} day={day}>
+              {/* With nothing asked the day comes first, and this goes under it. */}
+              {!leads && ideasSection}
+            </Plan>
             <div className="paper-now">
               <Section
                 title="On the calendar"
@@ -726,7 +739,6 @@ export function Daily({
             </div>
           </div>
           <div className="paper-review">
-            {!ideasFirst && ideasSection}
             <Yesterday
               report={r}
               listed={apart(r.completed).filter((t) => !changed.has(t.id))}

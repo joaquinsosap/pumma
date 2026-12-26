@@ -97,6 +97,15 @@ describe("a press", () => {
     expect(res).toMatchObject({ ok: false, error: /changed/ });
     expect((await read(i)).state).toBe("waiting");
     expect(revalidatePath).toHaveBeenCalled();
+    // The same names, saying something else.
+    const other = await put({ key: "0a0a0a05" });
+    await changeImprovement("ana", other.id, (now) => ({
+      ...now!,
+      options: now!.options.map((o) => ({ ...o, line: "Not that at all." })),
+    }));
+    expect(await press(other, { kind: "pick", option: 0 })).toMatchObject({
+      ok: false,
+    });
   });
 
   it("is refused while it is being built", async () => {
