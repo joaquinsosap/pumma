@@ -190,6 +190,14 @@ waits in The Daily as "Yesterday's review" and changes no task: you confirm,
 correct or skip each line, and no tool can answer for you. `DAILY_REVIEW=0`
 takes the review off The Daily and refuses drafts.
 
+And it can offer things to build for you, PUMMA itself included. Each one shows
+in The Daily under "Improvements" with its pictures and up to four ways to do
+it, and one press picks a way. The app that builds it reads your picks in
+order and says how it went, so the next paper shows what came out. An answer
+you give in a chat counts too: your own words go along, and the page says it
+was given there and lets you take it back. Pictures are encrypted like the rest
+and deleted two weeks after something is built or turned down.
+
 ### What stops it
 
 Two independent checks run on every single request, both server-side:
