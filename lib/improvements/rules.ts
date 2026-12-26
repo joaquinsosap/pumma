@@ -12,23 +12,6 @@ export const LETTERS = ["A", "B", "C", "D"] as const;
 /** A run that says nothing for this long after it started has died, and the pick is theirs again. */
 const LOST_AFTER_MS = 6 * 3600_000;
 
-/** What the rules look at, so the page can hold less than the whole record. */
-type Answerable = Pick<
-  Improvement,
-  | "options"
-  | "state"
-  | "pick"
-  | "words"
-  | "saidIn"
-  | "pickedAt"
-  | "again"
-  | "note"
-  | "question"
-  | "startedAt"
-  | "seenAt"
-  | "refusedAt"
->;
-
 /** Being built at this moment, so nothing about it can change. */
 export const isBuilding = (
   i: Pick<Improvement, "state" | "startedAt">,
@@ -48,6 +31,10 @@ export type Press =
   | { kind: "good" }
   | { kind: "fix"; words: string };
 
+/** What somebody had in front of them when they answered. Changed since, their A may be another A. */
+export const asSeen = (i: Pick<Improvement, "title" | "options">): string =>
+  [i.title, ...i.options.map((o) => o.name)].join("\n");
+
 const AT_IT = "This one is being built right now.";
 const BUILT = "This one is built already.";
 const NOT_BUILT = "This one is not built yet.";
@@ -62,12 +49,12 @@ const NO_ANSWER = {
 } as const;
 
 /** The improvement after a press, or why it can't be. */
-export function pressed<T extends Answerable>(
-  i: T,
+export function pressed(
+  i: Improvement,
   press: Press,
   now: string,
   saidIn: "page" | "chat" = "page",
-): T | string {
+): Improvement | string {
   if (isBuilding(i, now)) return AT_IT;
   const answered = { ...i, ...NO_ANSWER, saidIn, pickedAt: now };
   switch (press.kind) {
@@ -122,6 +109,18 @@ export function pressed<T extends Answerable>(
       }
       return { ...i, ...NO_ANSWER, state: "waiting" };
   }
+}
+
+/** The press that puts an answer back to what it was here. */
+export function backTo(
+  i: Pick<Improvement, "state" | "pick" | "words" | "again">,
+): Press {
+  if (i.state === "refused") return { kind: "refuse" };
+  if (i.state !== "picked") return { kind: "undo" };
+  if (i.again) return { kind: "fix", words: i.words };
+  return i.pick === null
+    ? { kind: "words", words: i.words }
+    : { kind: "pick", option: i.pick };
 }
 
 /** How a helper says it is going with one they picked. */

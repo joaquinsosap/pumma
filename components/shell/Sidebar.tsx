@@ -111,7 +111,7 @@ type Counts = {
   habits: number;
   goals: number;
   projects: number;
-  /** Null with nothing to review: The Daily shows no zero. */
+  /** Null with nothing to answer: The Daily shows no zero. */
   toReview: number | null;
 };
 
@@ -324,7 +324,7 @@ export function Sidebar({
                         )}
                         title={
                           item.countKey === "toReview"
-                            ? `${count} to review`
+                            ? `${count} to answer`
                             : undefined
                         }
                       >
@@ -432,7 +432,7 @@ function SidebarRail({
               title={spaceShortcuts && shortcut ? `${item.label} (${shortcut})` : item.label}
               aria-label={
                 count
-                  ? `${item.label}, ${count}${review ? " to review" : ""}`
+                  ? `${item.label}, ${count}${review ? " to answer" : ""}`
                   : item.label
               }
               aria-current={active ? "page" : undefined}

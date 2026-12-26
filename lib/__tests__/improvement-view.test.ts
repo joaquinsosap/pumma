@@ -4,6 +4,7 @@ import {
   isOnPage,
   pictureAt,
   releaseOf,
+  shotsOf,
   sections,
   wasMissed,
 } from "@/lib/improvements/view";
@@ -142,5 +143,50 @@ describe("the picture for a place", () => {
       still: null,
     });
     expect(pictureAt({ pictures }, "b")).toBeNull();
+  });
+});
+
+describe("the pictures to flip through", () => {
+  const pictures = (["now", "a", "b", "after"] as const).map((slot) => ({
+    id: slot,
+    slot,
+    still: false,
+    w: 800,
+    h: 450,
+    bytes: 9,
+  }));
+  const labels = (over: Partial<Improvement>) =>
+    shotsOf(improvement({ pictures, ...over })).map((s) => s.label);
+
+  it("start with how it is, then each way to do it", () => {
+    expect(labels({})).toEqual(["Now", "A", "B"]);
+    expect(labels({ options: [] })).toEqual(["Now", "New"]);
+    expect(shotsOf(improvement({ pictures }))[1].line).toBe(
+      "Every morning. At seven, all of them.",
+    );
+  });
+
+  it("leave out a place with no picture", () => {
+    expect(labels({ pictures: [pictures[2]] })).toEqual(["B"]);
+    expect(labels({ pictures: [] })).toEqual([]);
+  });
+
+  it("are before and after once it is built", () => {
+    expect(labels({ state: "built", pick: 1 })).toEqual(["Before", "After"]);
+  });
+
+  it("never call the plan the result", () => {
+    const plans = pictures.slice(0, 3);
+    const shots = shotsOf(
+      improvement({ pictures: plans, state: "built", pick: 1 }),
+    );
+    expect(shots.map((s) => [s.label, s.slot])).toEqual([
+      ["Before", "now"],
+      ["Plan", "b"],
+    ]);
+    // Their own words were built, so no plan shows it.
+    expect(labels({ pictures: plans, state: "built", words: "Pink" })).toEqual([
+      "Before",
+    ]);
   });
 });

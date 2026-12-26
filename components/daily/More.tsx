@@ -3,6 +3,21 @@
 import { useState, type ReactNode } from "react";
 import { ChevronDown } from "@/components/icons";
 
+/** Opens and closes by its height. */
+export function Unfold({
+  open,
+  children,
+}: {
+  open: boolean;
+  children: ReactNode;
+}) {
+  return (
+    <div className="paper-more" inert={!open} data-expanded={open}>
+      <div className="min-h-0 overflow-hidden">{children}</div>
+    </div>
+  );
+}
+
 /** The first few of a list, the rest a click away. */
 export function More({
   items,
@@ -17,13 +32,7 @@ export function More({
       {items.slice(0, limit)}
       {items.length > limit && (
         <>
-          <div
-            className="paper-more"
-            inert={!expanded}
-            data-expanded={expanded}
-          >
-            <div className="min-h-0 overflow-hidden">{items.slice(limit)}</div>
-          </div>
+          <Unfold open={expanded}>{items.slice(limit)}</Unfold>
           <button
             type="button"
             className="paper-link flex min-h-10 items-center gap-1"

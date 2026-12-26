@@ -204,7 +204,7 @@ export function MobileDock({
                       {item.href === "/daily" && toReview > 0 && (
                         <span
                           className={reviewBadge}
-                          aria-label={`${toReview} to review`}
+                          aria-label={`${toReview} to answer`}
                         >
                           {badgeCount(toReview)}
                         </span>
@@ -291,7 +291,7 @@ export function MobileDock({
             })}
             <button
               type="button"
-              aria-label={toReview > 0 ? `More, ${toReview} to review` : "More"}
+              aria-label={toReview > 0 ? `More, ${toReview} to answer` : "More"}
               aria-expanded={moreOpen}
               onClick={() => setMoreOpen((v) => !v)}
               className={cn(

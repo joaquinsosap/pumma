@@ -1,7 +1,8 @@
 import { requireUserId } from "@/lib/auth/session";
 import { dailyReport } from "@/lib/daily";
-import { reviewDay } from "@/lib/daily-review/day";
+import { reviewDay, shiftDay } from "@/lib/daily-review/day";
 import { loadReview } from "@/lib/daily-review/load-server";
+import { loadImprovements } from "@/lib/improvements/load-server";
 import { meetingsOnDay } from "@/lib/meetings";
 import type { AgendaData } from "@/lib/data";
 import { Daily } from "./Daily";
@@ -18,11 +19,12 @@ export async function Edition({
 }) {
   const { today, timezone, lifeView } = data;
   const date = reviewDay(asked, today);
-  const review = await loadReview(await requireUserId(), date, {
-    today,
-    timezone,
-    life: lifeView,
-  });
+  const userId = await requireUserId();
+  const [review, improvements] = await Promise.all([
+    loadReview(userId, date, { today, timezone, life: lifeView }),
+    // An older day is read on its own.
+    date === shiftDay(today, -1) ? loadImprovements(userId) : null,
+  ]);
   const report = dailyReport({
     ...data,
     weekStart: data.settings?.weekStart ?? "mon",
@@ -38,6 +40,7 @@ export async function Edition({
       meetings={meetings}
       review={review}
       asked={date === asked}
+      improvements={improvements}
       life={lifeView}
       timezone={timezone}
       cookieName={cookie.name}

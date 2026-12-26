@@ -1,16 +1,20 @@
 // What the page shows of the improvements: what waits for a pick, what gets
 // built tonight and in which order, and what came out. Pure.
-import type { Improvement, PictureSlot } from "@/lib/schemas/improvement";
-
-/** An improvement without what the page has no use for. */
-export type Shown = Omit<Improvement, "userId" | "key" | "rev" | "updatedAt">;
+import { LETTERS } from "@/lib/improvements/rules";
+import {
+  PICTURE_SLOTS,
+  type Improvement,
+  type PictureSlot,
+} from "@/lib/schemas/improvement";
 
 export type ImprovementsData = {
-  items: Shown[];
+  items: Improvement[];
   /** When a helper last asked what was picked. */
   lastRead: string | null;
   /** When the PUMMA that is running was made. Null when it does not know. */
   running: string | null;
+  /** When this was read. The page goes by it, so both sides draw the same. */
+  now: string;
 };
 
 const HOUR = 3600_000;
@@ -24,7 +28,7 @@ const since = (at: string | null, now: string) =>
 
 /** Something built leaves by itself after a week, and something turned down stays a day, for a change of mind. */
 export function isOnPage(
-  i: Pick<Shown, "state" | "seenAt" | "builtAt" | "refusedAt">,
+  i: Pick<Improvement, "state" | "seenAt" | "builtAt" | "refusedAt">,
   now: string,
 ): boolean {
   if (i.state === "built") {
@@ -39,7 +43,7 @@ const before = (a: string | null, b: string | null) =>
 
 /** The order things get built in: what is being built, then what was sent back, then as they were picked. */
 export function inBuildOrder<
-  T extends Pick<Shown, "state" | "again" | "pickedAt" | "createdAt">,
+  T extends Pick<Improvement, "state" | "again" | "pickedAt" | "createdAt">,
 >(items: T[]): T[] {
   const turn = (i: T) => (i.state === "building" ? 0 : i.again ? 1 : 2);
   return items
@@ -52,7 +56,7 @@ export function inBuildOrder<
     );
 }
 
-export type Sections<T = Shown> = {
+export type Sections<T> = {
   /** Asks for a pick, the one that waited longest first. */
   waiting: T[];
   tonight: T[];
@@ -61,12 +65,12 @@ export type Sections<T = Shown> = {
   built: T[];
 };
 
-export function sections<T extends Shown>(
+export function sections<T extends Improvement>(
   items: T[],
   now: string,
 ): Sections<T> {
   const here = items.filter((i) => isOnPage(i, now));
-  const those = (state: Shown["state"]) =>
+  const those = (state: Improvement["state"]) =>
     here.filter((i) => i.state === state);
   return {
     waiting: those("waiting").sort((a, b) => before(a.createdAt, b.createdAt)),
@@ -78,7 +82,7 @@ export function sections<T extends Shown>(
 
 /** Whether a change to PUMMA is in the copy that runs here. Null for a change to something else. */
 export function releaseOf(
-  i: Pick<Shown, "pushedAt">,
+  i: Pick<Improvement, "pushedAt">,
   running: string | null,
 ): "live" | "next" | null {
   if (i.pushedAt === null) return null;
@@ -107,7 +111,7 @@ export type Picture = {
 
 /** The picture for a place, with its still beside it when it moves. */
 export function pictureAt(
-  i: Pick<Shown, "pictures">,
+  i: Pick<Improvement, "pictures">,
   slot: PictureSlot,
 ): Picture | null {
   const at = (still: boolean) =>
@@ -122,4 +126,44 @@ export function pictureAt(
     w: main.w,
     h: main.h,
   };
+}
+
+/** A picture to flip to: the button's word, and the line under it. */
+export type Shot = {
+  slot: PictureSlot;
+  label: string;
+  line: string;
+  picture: Picture;
+};
+
+const slotOf = (way: number) => PICTURE_SLOTS[1 + way];
+
+/** The pictures of one, in the order to look at them. Before and after once it is built, and the plan's own picture where there is none of the result. */
+export function shotsOf(
+  i: Pick<
+    Improvement,
+    "pictures" | "options" | "state" | "pick" | "result" | "asked"
+  >,
+): Shot[] {
+  const at = (slot: PictureSlot, label: string, line: string): Shot[] => {
+    const picture = pictureAt(i, slot);
+    return picture ? [{ slot, label, line, picture }] : [];
+  };
+  if (i.state === "built") {
+    const after = at("after", "After", i.result);
+    const plan =
+      i.pick === null
+        ? []
+        : at(slotOf(i.pick), "Plan", "The picture you picked from.");
+    return [
+      ...at("now", "Before", "How it was."),
+      ...(after.length ? after : plan),
+    ];
+  }
+  const ways = i.options.length
+    ? i.options.flatMap((o, n) =>
+        at(slotOf(n), LETTERS[n], [o.name, o.line].filter(Boolean).join(". ")),
+      )
+    : at(slotOf(0), "New", "How it would be.");
+  return [...at("now", "Now", "How it is today."), ...ways];
 }

@@ -47,6 +47,8 @@ const nextConfig: NextConfig = {
   // Keep the Mongo driver out of Turbopack route bundles — compiles much faster in dev.
   serverExternalPackages: ["mongodb"],
   reactStrictMode: true,
+  // When this copy was made, so The Daily can say whether something built is in it.
+  env: { BUILT_AT: isDev ? "" : new Date().toISOString() },
   async headers() {
     return [{ source: "/(.*)", headers: securityHeaders }];
   },

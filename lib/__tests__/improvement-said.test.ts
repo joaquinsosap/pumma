@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { answerSaid } from "@/lib/improvements/said";
+import { answerSaid, pressSaid } from "@/lib/improvements/said";
 import { improvement } from "./improvement-fixture";
 
 const said = (over: Parameters<typeof improvement>[0]) =>
@@ -24,10 +24,20 @@ describe("what they answered, for the list", () => {
     expect(said({ pick: 1, again: true, words: "It floods" })).toBe(
       "To fix: “It floods”",
     );
-    expect(said({ state: "refused" })).toMatch(/Turned down/);
+    expect(said({ state: "refused" })).toMatch(/won’t be suggested/);
   });
 
   it("reads whole when the option is gone", () => {
     expect(said({ pick: 3 })).toBe("Yes, as shown");
+  });
+});
+
+describe("what came of a press", () => {
+  it("names the letter, or none where there was one way", () => {
+    const press = { kind: "pick", option: 1 } as const;
+    expect(pressSaid(improvement(), press)).toMatch(/^B goes/);
+    expect(
+      pressSaid(improvement({ options: [] }), { ...press, option: 0 }),
+    ).toMatch(/^It goes/);
   });
 });

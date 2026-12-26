@@ -26,12 +26,15 @@ import { hrefWithLife, type LifeView } from "@/lib/life-area";
 import { isoDateInTz, addDaysToIsoDate } from "@/lib/timezone";
 import { noteHref } from "@/lib/note-href";
 import type { DailyReport } from "@/lib/daily";
+import { isOnPage, type ImprovementsData } from "@/lib/improvements/view";
 import { planSaid, restSaid } from "@/lib/daily-review/said";
 import { isAsking, tasksShown } from "@/lib/daily-review/screen";
 import type { ReviewView } from "@/lib/daily-review/view";
+import { Improvements } from "./Improvements";
 import { More } from "./More";
 import { News } from "./News";
 import { Review, receiptRows, reviewHref, taskHref } from "./Review";
+import { useImprovements } from "./use-improvements";
 import { useReview } from "./use-review";
 import "./daily.css";
 
@@ -42,6 +45,8 @@ type Props = {
   review: ReviewView | null | "off";
   /** The address asks for this review by its date. */
   asked: boolean;
+  /** Null with nothing to show. */
+  improvements: ImprovementsData | null;
   life: LifeView;
   timezone: string;
   cookieName: string;
@@ -429,6 +434,7 @@ export function Daily({
   meetings,
   review,
   asked,
+  improvements,
   timezone,
   life,
   cookieName,
@@ -442,6 +448,16 @@ export function Daily({
   const state = useReview(review === "off" ? null : review, life);
   const { view, said } = state;
   const asking = view !== null && (asked || isAsking(view));
+  const ideas = useImprovements(improvements);
+  const toPick = ideas.items.filter((i) => i.state === "waiting").length;
+  // With something to pick it goes first. There it stays for this visit, so the last pick does not make it jump.
+  const [ideasFirst, setIdeasFirst] = useState(toPick > 0);
+  if (toPick > 0 && !ideasFirst) setIdeasFirst(true);
+  const ideasSection = improvements &&
+    ideas.items.some((i) => isOnPage(i, improvements.now)) && (
+      <Improvements data={improvements} state={ideas} />
+    );
+  const leads = asking || (ideasSection && ideasFirst);
   // Nothing is on the paper twice: the review names these itself.
   const inReview = asking ? tasksShown(view) : null;
   const apart = <T extends { id: string }>(list: T[]) =>
@@ -533,34 +549,49 @@ export function Daily({
             </Link>
           </div>
         </header>
-        <nav className="paper-index" aria-label="Daily sections">
-          {asking ? (
-            <>
-              <button onClick={() => jump(".paper-ask")}>
-                Review {view.open > 0 && <b>{view.open}</b>}
-              </button>
-              <button onClick={() => jump(".paper-plan")}>
-                Today{" "}
-                <b>
-                  {r.plan.filter((t) => t.status === "done").length}/{planned}
-                </b>
-              </button>
-            </>
-          ) : (
-            <button onClick={() => jump(".paper-review")}>
-              Yesterday <b>{r.completed.length} ✓</b>
+        <nav
+          className="paper-index"
+          aria-label="Daily sections"
+          data-quiet={(!asking && !ideasSection) || undefined}
+        >
+          {asking && (
+            <button onClick={() => jump(".paper-asked")}>
+              <span>
+                <span className="paper-long">Yesterday’s </span>review
+              </span>
+              {view.open > 0 && <b>{view.open}</b>}
             </button>
           )}
-          <button onClick={() => jump(".paper-now")}>
-            Calendar <b>{meetings.length}</b>
-          </button>
-          <button onClick={() => jump(".paper-habits")}>
-            Habits{" "}
-            <b>
-              {r.habits.filter((h) => h.done).length}/{r.habits.length}
-            </b>
-          </button>
-          <button onClick={() => jump(".paper-news")}>News</button>
+          {ideasSection && (
+            <button onClick={() => jump(".paper-ideas")}>
+              Improvements {toPick > 0 && <b>{toPick}</b>}
+            </button>
+          )}
+          {/* Beside each other on a wide screen, where these need no way to them. */}
+          <span className="paper-far">
+            {asking ? (
+              <button onClick={() => jump(".paper-plan")}>
+                Today{" "}
+                <i>
+                  {r.plan.filter((t) => t.status === "done").length}/{planned}
+                </i>
+              </button>
+            ) : (
+              <button onClick={() => jump(".paper-review")}>
+                Yesterday <i>{r.completed.length} ✓</i>
+              </button>
+            )}
+            <button onClick={() => jump(".paper-now")}>
+              Calendar <i>{meetings.length}</i>
+            </button>
+            <button onClick={() => jump(".paper-habits")}>
+              Habits{" "}
+              <i>
+                {r.habits.filter((h) => h.done).length}/{r.habits.length}
+              </i>
+            </button>
+            <button onClick={() => jump(".paper-news")}>News</button>
+          </span>
         </nav>
         {review === null && (
           <div className="paper-section mb-4 flex flex-wrap items-center justify-between gap-x-4">
@@ -576,16 +607,19 @@ export function Daily({
             </button>
           </div>
         )}
-        <div className="paper-grid" data-ask={asking || undefined}>
-          {asking && (
+        <div className="paper-grid" data-ask={leads || undefined}>
+          {leads && (
             <div className="paper-ask">
-              <Review
-                key={view.date}
-                state={state}
-                view={view}
-                life={life}
-                asked={asked}
-              />
+              {asking && (
+                <Review
+                  key={view.date}
+                  state={state}
+                  view={view}
+                  life={life}
+                  asked={asked}
+                />
+              )}
+              {ideasFirst && ideasSection}
             </div>
           )}
           <div className="paper-side">
@@ -682,6 +716,7 @@ export function Daily({
             </div>
           </div>
           <div className="paper-review">
+            {!ideasFirst && ideasSection}
             <Yesterday
               report={r}
               listed={apart(r.completed).filter((t) => !changed.has(t.id))}

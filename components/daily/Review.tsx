@@ -578,7 +578,10 @@ export function Review({
   if (isOpen && inDialog === null) setOpen(false);
 
   return (
-    <section className="paper-section" aria-labelledby="paper-ask-title">
+    <section
+      className="paper-section paper-asked"
+      aria-labelledby="paper-ask-title"
+    >
       <div className="flex flex-wrap items-baseline justify-between gap-x-3">
         <h2 id="paper-ask-title" ref={heading} tabIndex={-1}>
           {reviewTitle(date, today)}

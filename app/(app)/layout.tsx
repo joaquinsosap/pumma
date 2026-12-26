@@ -27,6 +27,7 @@ import { loadShellData } from "@/lib/data";
 import { rememberDay } from "@/lib/daily-review/day-server";
 import { loadPending } from "@/lib/daily-review/load-server";
 import { iso } from "@/lib/date";
+import { countWaiting } from "@/lib/db/improvements";
 import { listTasks } from "@/lib/sharing/access";
 import { tutorialDisabled } from "@/lib/tutorial";
 import { displayName } from "@/lib/user-display";
@@ -79,11 +80,15 @@ export default async function AppLayout({
     const { timezone } = data;
     // Both sides of life, from the batch above.
     const everyTask = await listTasks(userId);
-    toReview = await loadPending(userId, {
-      today: iso(new Date(), timezone),
-      timezone,
-      life: lifeView,
-    });
+    const [questions, picks] = await Promise.all([
+      loadPending(userId, {
+        today: iso(new Date(), timezone),
+        timezone,
+        life: lifeView,
+      }),
+      countWaiting(userId).catch(() => 0),
+    ]);
+    toReview = questions + picks;
     // Once the page is out: it waits for nothing, and a failure here is nobody's error screen.
     after(() =>
       rememberDay(userId, everyTask, timezone, { opened: true }).catch((err) =>
