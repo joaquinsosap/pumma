@@ -142,6 +142,16 @@ describe("the view while a save runs", () => {
     });
   });
 
+  it("needs one less with each answer, and the changes after the last one", () => {
+    const answer = { pick: "done" as const, to: null, ticks: [] };
+    const press = (v: typeof view, id: string) => withPressed(id, answer, STAMP)(v);
+    const one = press(view, match.id);
+    expect(one.open).toBe(2);
+    const two = press(one, fresh.id);
+    expect(two.open).toBe(1);
+    expect(press(two, due.id).open).toBe(1);
+  });
+
   it("takes out work somebody added and took back", () => {
     const next = withoutRow(fresh.id)(view);
     expect(next.missing).toEqual([]);
@@ -219,7 +229,13 @@ describe("the work of the day by project", () => {
     const asked = row(1, "Garden");
     const known = row(2, "Garden");
     expect(places(aView({ worked: [asked], known: [known] }))).toEqual([
-      { id: id(100), title: "Garden", asked: [asked], known: [known] },
+      {
+        id: id(100),
+        title: "Garden",
+        color: asked.project!.color,
+        asked: [asked],
+        known: [known],
+      },
     ]);
   });
 });

@@ -33,6 +33,13 @@ export function writes(row: Pick<ReviewRow, "pick" | "to" | "ticks">): boolean {
   );
 }
 
+/** How much these still need: an answer each, and once all of them have one, a yes to the changes. */
+export const leftOf = (rows: Pick<ReviewRow, "pick">[]): number =>
+  Math.max(
+    rows.filter((r) => r.pick === null).length,
+    Math.min(rows.length, 1),
+  );
+
 /** The row with its answer taken back, open again. */
 export const withoutAnswer = (row: ReviewRow): ReviewRow => ({
   ...row,

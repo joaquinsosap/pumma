@@ -3,7 +3,7 @@
 import { useOptimistic, useState, useTransition } from "react";
 import { toast } from "sonner";
 import {
-  answerReviewRow,
+  answerReviewRows,
   applyReview,
   gatherSmall,
   linkReviewRow,
@@ -56,32 +56,45 @@ export function useReview(stored: ReviewView | null, life: LifeView) {
     return trySave(() => linkReviewRow({ date, id, stamp, taskId }));
   };
 
+  /** Saves answers, as drafts: one, or all the clear ones in one press. */
+  const answer = (answers: { row: ViewRow; answer: Answer }[]) => {
+    const sent = answers.map(({ row, answer }) => ({
+      row,
+      said: { id: row.id, stamp: oid(), ...answer },
+    }));
+    say(null);
+    start(async () => {
+      change((v) =>
+        sent.reduce(
+          (v, { row, said: { id, stamp, ...answer } }) =>
+            isOwn(row) && answer.pick === "skip"
+              ? withoutRow(id)(v)
+              : withPressed(id, answer, stamp)(v),
+          v,
+        ),
+      );
+      await trySave(() =>
+        answerReviewRows({ date, rows: sent.map((s) => s.said) }),
+      );
+    });
+  };
+
   return {
     view,
     /** What Apply answered, until the next change. */
     said: said?.date === date ? said : null,
 
-    answer(row: ViewRow, next: Answer) {
-      const stamp = oid();
-      const takesOut = isOwn(row) && next.pick === "skip";
-      say(null);
-      start(async () => {
-        change(
-          takesOut ? withoutRow(row.id) : withPressed(row.id, next, stamp),
-        );
-        await trySave(() =>
-          answerReviewRow({ date, id: row.id, stamp, ...next }),
-        );
-      });
-    },
-
+    answer: (row: ViewRow, next: Answer) => answer([{ row, answer: next }]),
+    answerAll: answer,
     write,
 
     /** Puts the small things on one line, ready to be applied. */
-    async gather(): Promise<void> {
+    async gather(): Promise<boolean> {
       say(null);
-      await trySave(() =>
-        gatherSmall({ date, id: `m:${oid()}`, stamp: oid() }),
+      return Boolean(
+        await trySave(() =>
+          gatherSmall({ date, id: `m:${oid()}`, stamp: oid() }),
+        ),
       );
     },
 

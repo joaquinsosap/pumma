@@ -1,7 +1,7 @@
 // What a press does to the review on the screen, and which rows get applied.
 // Pure: the same answers go to the server, which checks them again.
 import { quickFind, type FindContext } from "@/lib/quick-find";
-import type { Answer } from "@/lib/daily-review/answer";
+import { leftOf, type Answer } from "@/lib/daily-review/answer";
 import type { ReviewView, ViewRow } from "@/lib/daily-review/view";
 import type { ShellTask } from "@/lib/schemas";
 import type { ReviewPick } from "@/lib/schemas/daily-review";
@@ -29,6 +29,7 @@ export const chosen = (v: ReviewView) =>
 export type Place = {
   id: string | null;
   title: string;
+  color: string | null;
   asked: ViewRow[];
   known: ViewRow[];
 };
@@ -42,6 +43,7 @@ export function places(v: ReviewView): Place[] {
     const place = found.get(id) ?? {
       id,
       title: row.project?.title ?? "No project",
+      color: row.project?.color ?? null,
       asked: [],
       known: [],
     };
@@ -70,6 +72,11 @@ export const tasksShown = (v: ReviewView): Set<string> =>
     ...v.tracked.map((t) => t.id),
   ]);
 
+const counted = (v: ReviewView): ReviewView => ({
+  ...v,
+  open: leftOf(askedRows(v)),
+});
+
 /** The view with one row answered, while its save runs. */
 export const withPressed =
   (id: string, answer: Answer, stamp: string) =>
@@ -87,27 +94,21 @@ export const withPressed =
             }
           : r,
       );
-    return {
+    return counted({
       ...v,
       finished: put(v.finished),
       worked: put(v.worked),
       missing: put(v.missing),
       due: put(v.due),
       older: put(v.older),
-    };
+    });
   };
 
 /** The view with one row taken out: work somebody added here and took back. */
 export const withoutRow =
   (id: string) =>
-  (v: ReviewView): ReviewView => {
-    const missing = v.missing.filter((r) => r.id !== id);
-    return {
-      ...v,
-      missing,
-      open: v.open - (v.missing.length - missing.length),
-    };
-  };
+  (v: ReviewView): ReviewView =>
+    counted({ ...v, missing: v.missing.filter((r) => r.id !== id) });
 
 /** Added here by hand, so skipping it takes it out. */
 export const isOwn = (row: Pick<ViewRow, "id">) => row.id.startsWith("m:");

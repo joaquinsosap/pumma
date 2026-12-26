@@ -1,20 +1,27 @@
 "use client";
 
-import { memo, useLayoutEffect, useRef, useState, type ReactNode } from "react";
+import {
+  memo,
+  useLayoutEffect,
+  useRef,
+  useState,
+  type CSSProperties,
+  type ReactNode,
+} from "react";
 import Link from "next/link";
 import {
   Check,
   ChevronDown,
   ChevronLeft,
   ChevronRight,
+  MoreHorizontal,
   Plus,
-  Square,
   X,
 } from "@/components/icons";
 import { Dialog, DialogContent } from "@/components/ui/dialog";
+import { clearAnswers } from "@/lib/daily-review/choices";
 import { isReviewable, shiftDay } from "@/lib/daily-review/day";
 import {
-  dayCalled,
   didWhat,
   gapsSaid,
   longDay,
@@ -25,65 +32,28 @@ import {
 } from "@/lib/daily-review/said";
 import {
   allRows,
-  askedRows,
-  asksChecks,
   chosen,
-  isOwn,
-  offersDay,
   places,
   press,
   pressDay,
-  pressTick,
 } from "@/lib/daily-review/screen";
-import type {
-  Card,
-  Receipt,
-  ReviewView,
-  ViewRow,
-} from "@/lib/daily-review/view";
+import type { Receipt, ReviewView, ViewRow } from "@/lib/daily-review/view";
 import { oid } from "@/lib/date";
 import { hrefWithLife, type LifeView } from "@/lib/life-area";
-import type { ReviewPick } from "@/lib/schemas/daily-review";
+import { paint } from "@/lib/themes";
 import { cn } from "@/lib/utils";
-import { More } from "./More";
-import { FindTask, NameWork, PickDate, Preview, Where } from "./ReviewDialogs";
+import { Deck, useDeck } from "./Deck";
+import { More, Unfold } from "./More";
+import { Cards, ReviewQuestion, taskHref, type Ask } from "./ReviewCard";
+import { FindTask, NameWork, PickDate, Preview } from "./ReviewDialogs";
+import { Strip, type Lane } from "./Strip";
 import type { ReviewState } from "./use-review";
 
-export const taskHref = (id: string, life: LifeView) =>
-  hrefWithLife("/tasks?tab=all&task=" + encodeURIComponent(id), life);
+/** What was due has no project's colour: it is one part of the day. The ink in it keeps the letter on it readable in every look. */
+const DUE = "color-mix(in oklab, var(--notes) 80%, var(--ink))";
+
 export const reviewHref = (date: string, life: LifeView) =>
   hrefWithLife("/daily?review=" + date, life);
-
-function Choice({
-  on,
-  hint = false,
-  off,
-  onClick,
-  children,
-}: {
-  on: boolean;
-  /** How it looks to the helper: marked, never picked. */
-  hint?: boolean;
-  /** Why it can't be picked. */
-  off?: string | null;
-  onClick: () => void;
-  children: ReactNode;
-}) {
-  return (
-    <button
-      type="button"
-      className="paper-choice"
-      aria-pressed={on}
-      data-hint={hint || undefined}
-      disabled={!!off}
-      title={off ?? undefined}
-      onClick={onClick}
-    >
-      {children}
-      {hint && <span className="sr-only"> (looks right)</span>}
-    </button>
-  );
-}
 
 /** A list that opens on a click. */
 function Fold({
@@ -106,295 +76,48 @@ function Fold({
   );
 }
 
-type Ask = {
-  life: LifeView;
-  date: string;
-  today: string;
-  answer: ReviewState["answer"];
-  link: ReviewState["link"];
-  open: (kind: "date" | "work" | "place" | "link", row: ViewRow) => void;
-};
-
-/** One question: what the work was, and the answers it can have. */
-function Row({
-  row,
-  ask,
-  under,
-}: {
-  row: ViewRow;
-  ask: Ask;
-  /** Its project is the heading above. */
-  under?: boolean;
-}) {
-  const { today, answer } = ask;
-  const busy = row.state === "saving" ? "This one is being saved." : null;
-  const pick = (choice: ReviewPick) => answer(row, press(row, choice));
-  const moving = row.pick === "move" || offersDay(row);
-  const isToday = moving && (row.to === "today" || row.to === today);
-  const isDated = moving && row.to !== null && !isToday;
-  const status = busy ?? row.lock;
-  const edit = busy ?? row.held;
-  const [dueOn, dueAt] = row.due?.split("T") ?? [];
-  const when =
-    row.kind === "due" && dueOn === ask.date
-      ? dueAt?.slice(0, 5)
-      : dueOn && `${row.dueWord} ${shortDay(dueOn)}`;
-
-  const choice = (
-    label: string,
-    value: ReviewPick,
-    { off, hint }: { off?: string | null; hint?: boolean } = {},
-  ) => (
-    <Choice
-      on={row.pick === value}
-      hint={hint && row.pick === null}
-      off={off ?? busy}
-      onClick={() => pick(value)}
-    >
-      {label}
-    </Choice>
-  );
-  const days = (label: string) => (
-    <>
-      <Choice
-        on={isToday}
-        off={edit}
-        onClick={() => answer(row, pressDay(row, "today"))}
-      >
-        {label}
-      </Choice>
-      <Choice on={isDated} off={edit} onClick={() => ask.open("date", row)}>
-        {isDated ? dayCalled(row.to!, today) : "Pick date"}
-      </Choice>
-    </>
-  );
-
-  return (
-    <div className="paper-ask-row" data-review-row={row.id}>
-      <div className="paper-ask-what">
-        {row.taskId ? (
-          <Link
-            className="font-semibold hover:underline"
-            href={taskHref(row.taskId, ask.life)}
-          >
-            {row.title}
-          </Link>
-        ) : (
-          <b>{row.title}</b>
-        )}
-        {row.said && <p className="text-[13px]">{row.said}</p>}
-        {row.gathers.length > 0 && (
-          <ul className="paper-parts">
-            {row.gathers.map((title, i) => (
-              <li key={i}>{title}</li>
-            ))}
-          </ul>
-        )}
-        {row.why && <p className="text-[13px] text-muted">{row.why}</p>}
-        {row.kind === "new" && <Cards cards={row.cards} life={ask.life} />}
-        {row.maybe && (
-          <p className="paper-maybe">
-            <span>
-              Is this the same as{" "}
-              <Link
-                className="font-semibold hover:underline"
-                href={taskHref(row.maybe.id, ask.life)}
-              >
-                {row.maybe.title}
-              </Link>
-              {row.maybe.done ? ", done?" : "?"}
-            </span>
-            <button
-              type="button"
-              className="paper-choice"
-              disabled={!!busy}
-              onClick={() => void ask.link(row, row.maybe!.id)}
-            >
-              Same one
-            </button>
-          </p>
-        )}
-        <Where
-          row={row}
-          under={under}
-          onPlace={
-            row.unplaced && !busy ? () => ask.open("place", row) : undefined
-          }
-        >
-          {when && <span>{when}</span>}
-          {row.kind === "new" && !busy && (
-            <>
-              <button
-                type="button"
-                className="paper-link"
-                onClick={() => ask.open("work", row)}
-              >
-                Edit
-              </button>
-              <button
-                type="button"
-                className="paper-link"
-                onClick={() => ask.open("link", row)}
-              >
-                Link to a task
-              </button>
-            </>
-          )}
-        </Where>
-        {row.changed && (
-          <p className="text-[13px] text-muted">
-            This came in again with changes. It needs your answer.
-          </p>
-        )}
-        {(busy ?? row.held ?? row.lock) && (
-          <p className="text-[13px] text-muted">
-            {busy ?? row.held ?? row.lock}
-          </p>
-        )}
-        {row.problem && (
-          <p
-            role="alert"
-            className="text-[13px] font-medium text-[var(--task-ink)]"
-          >
-            {row.problem}
-          </p>
-        )}
-        {asksChecks(row) && (
-          <div
-            role="group"
-            aria-label={`Checklist of ${row.title}`}
-            className="mt-1.5"
-          >
-            <More
-              limit={5}
-              items={row.left.map((item) => (
-                <label key={item.id} className="paper-item">
-                  <input
-                    type="checkbox"
-                    className="size-4 shrink-0 accent-primary"
-                    checked={row.ticks.includes(item.id)}
-                    disabled={!!edit}
-                    onChange={() => answer(row, pressTick(row, item.id))}
-                  />
-                  <span>{item.title}</span>
-                  {item.likely && !row.ticks.includes(item.id) && (
-                    <span className="text-muted">looks done</span>
-                  )}
-                </label>
-              ))}
-            />
-          </div>
-        )}
-      </div>
-      <div className="paper-answers">
-        <div
-          role="group"
-          aria-label={`Your answer about ${row.title}`}
-          className="paper-choices"
-        >
-          {row.kind === "match" && (
-            <>
-              {choice("Done", "done", {
-                off: status,
-                hint: row.likely === "done",
-              })}
-              {choice("Still open", "still_open", {
-                hint: row.likely === "open",
-              })}
-              <Choice
-                on={row.pick === "wrong"}
-                off={busy}
-                onClick={() =>
-                  row.pick === "wrong" ? pick("wrong") : ask.open("link", row)
-                }
-              >
-                Wrong match
-              </Choice>
-            </>
-          )}
-          {row.kind === "new" && (
-            <>
-              {choice("Add done", "add_done", {
-                off: edit,
-                hint: row.likely === "done",
-              })}
-              {choice("Add open", "add_open", {
-                off: edit,
-                hint: row.likely === "open",
-              })}
-              {choice(isOwn(row) ? "Remove" : "Skip", "skip")}
-            </>
-          )}
-          {row.kind === "due" && (
-            <>
-              {choice("I did it", "done", { off: status })}
-              {days("Move to today")}
-              {choice("Leave open", "leave")}
-            </>
-          )}
-        </div>
-        {row.kind !== "due" && offersDay(row) && (
-          <div
-            role="group"
-            aria-label="When to do it"
-            className="paper-choices"
-          >
-            {days(row.taskId ? "Move to today" : "For today")}
-          </div>
-        )}
-      </div>
-    </div>
-  );
-}
-
-/** The tasks some work was on, as links. */
-function Cards({ cards, life }: { cards: Card[]; life: LifeView }) {
-  return (
-    <More
-      limit={3}
-      items={cards.map((c) => (
-        <Link key={c.id} className="paper-card" href={taskHref(c.id, life)}>
-          {c.done ? (
-            <Check className="size-3.5 shrink-0 text-habits" />
-          ) : (
-            <Square className="size-3.5 shrink-0 text-muted" />
-          )}
-          <span>
-            {c.title}
-            <span className="sr-only">{c.done ? " (done)" : " (open)"}</span>
-          </span>
-        </Link>
-      ))}
-    />
-  );
-}
-
 /** Work that needs no answer: what it was, and the tasks it is on. */
-function Known({ row, ask }: { row: ViewRow; ask: Ask }) {
+function Known({ row, color, ask }: { row: ViewRow; color: string; ask: Ask }) {
+  const [isOpen, setOpen] = useState(false);
   return (
-    <div className="paper-ask-row" data-review-row={row.id}>
-      <div className="paper-ask-what">
+    <div
+      className="paper-did"
+      style={{ "--lane": color } as CSSProperties}
+    >
+      <i className="paper-dot" />
+      <div>
         <b>{row.title}</b>
-        {row.said && <p className="text-[13px]">{row.said}</p>}
+        {row.said && <p className="text-[13px] text-muted">{row.said}</p>}
         {row.why && <p className="text-[13px] text-muted">{row.why}</p>}
         <Cards cards={row.cards} life={ask.life} />
-        <div className="paper-where">
-          <button
-            type="button"
-            className="paper-link"
-            onClick={() => ask.open("work", row)}
-          >
-            Make it a task
-          </button>
-          <button
-            type="button"
-            className="paper-link"
-            onClick={() => ask.open("link", row)}
-          >
-            Link to a task
-          </button>
-        </div>
+        {isOpen && (
+          <div className="flex flex-wrap gap-x-4">
+            <button
+              type="button"
+              className="paper-link min-h-9"
+              onClick={() => ask.open("work", row)}
+            >
+              Make it a task
+            </button>
+            <button
+              type="button"
+              className="paper-link min-h-9"
+              onClick={() => ask.open("link", row)}
+            >
+              Link to a task
+            </button>
+          </div>
+        )}
       </div>
+      <button
+        type="button"
+        className="paper-step"
+        aria-expanded={isOpen}
+        aria-label={`More for ${row.title}`}
+        onClick={() => setOpen(!isOpen)}
+      >
+        <MoreHorizontal className="size-4" />
+      </button>
     </div>
   );
 }
@@ -418,7 +141,7 @@ export const receiptRows = (receipt: Receipt[], life: LifeView) =>
     </div>
   ));
 
-/** Goes on showing what it did while the dialog leaves: its row has changed by then. */
+/** Goes on showing what it did while it leaves: what it was about has changed by then. */
 const Still = memo(
   function Still({ children }: { on: boolean; children: ReactNode }) {
     return children;
@@ -449,6 +172,12 @@ export function Review({
   // Stays while the dialog leaves. A new number starts the next one afresh.
   const [dialog, setDialog] = useState<{ n: number; on: Subject } | null>(null);
   const heading = useRef<HTMLHeadingElement>(null);
+  const apply = useRef<HTMLButtonElement>(null);
+  /** With every question answered the changes are next. */
+  const end = useRef<HTMLElement>(null);
+  useLayoutEffect(() => {
+    end.current = apply.current ?? heading.current;
+  });
   const opener = useRef<Element | null>(null);
   const isUp = useRef(false);
   const hasApplied = useRef(false);
@@ -470,16 +199,55 @@ export function Review({
   const { date, today } = v;
   const isYesterday = date === shiftDay(today, -1);
   const day = longDay(date).split(",")[0];
-  const rows = askedRows(v);
-  const reviewed = rows.filter((r) => r.pick !== null).length;
+  const lanes: Lane[] = places(v).map(({ id, color, ...place }) => ({
+    ...place,
+    id: id ?? "none",
+    color: color ? paint(color) : "var(--muted)",
+  }));
+  if (v.due.length) {
+    lanes.push({
+      id: "due",
+      title: isYesterday ? "Due yesterday" : `Due on ${day}`,
+      color: DUE,
+      asked: v.due,
+      known: [],
+    });
+  }
+  const rows = lanes.flatMap((lane) => lane.asked);
+  const left = rows.filter((r) => r.pick === null);
+  const clear = clearAnswers(left, today);
   const picked = chosen(v);
+  const deck = useDeck(
+    rows.map((r) => r.id),
+    (id) => left.some((r) => r.id === id),
+    end,
+  );
+  // The older ones are offered, so none of them opens by itself.
+  const older = useDeck(
+    v.older.map((r) => r.id),
+    (id) => v.older.some((r) => r.id === id && r.pick === null),
+    end,
+    true,
+  );
+  const deckOf = (r?: ViewRow) => (r && v.older.includes(r) ? older : deck);
   const ask: Ask = {
     life,
     date,
     today,
+    nothing:
+      v.notes === "here"
+        ? `Nothing you did ${isYesterday ? "yesterday" : "that day"} shows it finished.`
+        : null,
+    deck,
+    hasMore: left.length > 0,
     answer: state.answer,
     link: state.link,
     open: (kind, row) => show({ kind, id: row.id }),
+  };
+  const olderAsk: Ask = {
+    ...ask,
+    deck: older,
+    hasMore: v.older.some((r) => r.pick === null),
   };
   const notes = [
     v.notes === "waiting"
@@ -523,6 +291,12 @@ export function Review({
     }
     if (!on || !row) return null;
     const wrong = row.kind === "match";
+    /** With its new words or its task it is asked about, so its card is the one to see. */
+    const opens = async (saving: Promise<boolean>) => {
+      const isSaved = await saving;
+      if (isSaved) deck.show(row.id);
+      return isSaved;
+    };
     switch (on.kind) {
       case "date":
         return (
@@ -532,6 +306,7 @@ export function Review({
             onPick={(to) => {
               // Choosing the day it already has keeps it, unlike pressing it.
               if (row.to !== to) state.answer(row, pressDay(row, to));
+              deckOf(row).next(row.id);
             }}
             onClose={close}
           />
@@ -555,7 +330,7 @@ export function Review({
               tagIds: wrong ? [] : row.tagIds,
             }}
             home={row.project}
-            onSave={(work) => state.write(row.id, work)}
+            onSave={(work) => opens(state.write(row.id, work))}
             onClose={close}
           />
         );
@@ -563,10 +338,17 @@ export function Review({
         return (
           <FindTask
             row={row}
-            onLink={(taskId) => state.link(row, taskId)}
+            onLink={(taskId) => opens(state.link(row, taskId))}
             onNew={wrong ? () => ask.open("work", row) : undefined}
             onNone={
-              wrong ? () => state.answer(row, press(row, "wrong")) : undefined
+              wrong
+                ? () => {
+                    if (row.pick !== "wrong") {
+                      state.answer(row, press(row, "wrong"));
+                    }
+                    deck.next(row.id);
+                  }
+                : undefined
             }
             onClose={close}
           />
@@ -588,13 +370,13 @@ export function Review({
         </h2>
         <span aria-live="polite" className="paper-label text-muted">
           {rows.length
-            ? `${reviewed} of ${rows.length} reviewed`
+            ? `${rows.length - left.length} of ${rows.length} answered`
             : "Up to date"}
         </span>
       </div>
       <div className="flex items-center gap-1">
         <p className="min-w-0 flex-1 text-[13px] text-muted">
-          {[longDay(date), plan].filter(Boolean).join(" · ")}
+          {[longDay(date), plan].filter(Boolean).join(". ")}
         </p>
         {isReviewable(earlier, today) && (
           <Link
@@ -627,23 +409,6 @@ export function Review({
           </Link>
         )}
       </div>
-      {rows.length > 0 && (
-        <div
-          aria-hidden
-          className="my-3 flex"
-          style={{ gap: rows.length > 30 ? 1 : 4 }}
-        >
-          {rows.map((r, i) => (
-            <i
-              key={r.id}
-              className={cn(
-                "h-1 flex-1 rounded-full transition-colors",
-                i < reviewed ? "bg-primary" : "bg-border2",
-              )}
-            />
-          ))}
-        </div>
-      )}
       <p
         role="status"
         className={cn(
@@ -663,35 +428,54 @@ export function Review({
           ))}
         </div>
       )}
-      {places(v).map((place) => (
-        <div key={place.id ?? "none"} className="mt-4">
-          <h3>
-            {place.title} · {place.asked.length + place.known.length}
-          </h3>
-          {place.asked.map((r) => (
-            <Row key={r.id} row={r} ask={ask} under />
-          ))}
-          {place.known.length > 0 && (
-            <>
-              <p className="paper-label mt-2 text-muted">Nothing to answer</p>
-              {place.known.map((r) => (
-                <Known key={r.id} row={r} ask={ask} />
-              ))}
-            </>
-          )}
-        </div>
-      ))}
-      {v.due.length > 0 && (
-        <div className="mt-4">
-          <h3>
-            {isYesterday ? "Due yesterday" : `Due on ${day}`} · {v.due.length}
-          </h3>
-          <p className="mb-2 text-[13px] text-muted">
-            I couldn’t confirm these. Did you finish them elsewhere?
-          </p>
-          {v.due.map((r) => (
-            <Row key={r.id} row={r} ask={ask} />
-          ))}
+      <Strip
+        lanes={lanes}
+        date={date}
+        today={today}
+        open={deck.open}
+        onOpen={(id, e) => deck.show(id, e)}
+      />
+      {/* One alone is a press either way. */}
+      <Unfold open={clear.length > 1}>
+        <Still on={clear.length > 1}>
+          <div className="paper-clear">
+            <p>
+              {clear.length === left.length
+                ? `All ${clear.length} look clear from your work.`
+                : `${clear.length} of them look clear from your work.`}
+            </p>
+            <button
+              type="button"
+              className="paper-choice"
+              onClick={(e) => {
+                const taken = new Set(clear.map(({ row }) => row.id));
+                state.answerAll(clear);
+                deck.show(left.find((r) => !taken.has(r.id))?.id ?? null, e);
+              }}
+            >
+              Use those {clear.length} answers
+            </button>
+          </div>
+        </Still>
+      </Unfold>
+      <Deck deck={deck}>
+        {lanes.flatMap((lane) =>
+          lane.asked.map((r) => (
+            <ReviewQuestion key={r.id} row={r} color={lane.color} ask={ask} />
+          )),
+        )}
+      </Deck>
+      {v.known.length > 0 && (
+        <div className="mt-5">
+          <h3 className="mb-2">Also done, nothing to answer</h3>
+          <More
+            limit={4}
+            items={lanes.flatMap((lane) =>
+              lane.known.map((r) => (
+                <Known key={r.id} row={r} color={lane.color} ask={ask} />
+              )),
+            )}
+          />
         </div>
       )}
       {!rows.length &&
@@ -710,14 +494,19 @@ export function Review({
         Add something else I did
       </button>
       {v.small.length > 0 && (
-        <Fold title={`Small things · ${v.small.length}`}>
+        <Fold title={`Small things, ${v.small.length}`}>
           {v.small.map((r) => (
-            <Known key={r.id} row={r} ask={ask} />
+            <Known key={r.id} row={r} color="var(--muted)" ask={ask} />
           ))}
           <button
             type="button"
             className="paper-choice mb-3 mt-1"
-            onClick={() => void state.gather()}
+            onClick={async () => {
+              // The button goes with its list.
+              if (await state.gather()) {
+                end.current?.focus({ preventScroll: true });
+              }
+            }}
           >
             {v.small.length === 1
               ? "Save it as a done task"
@@ -726,12 +515,12 @@ export function Review({
         </Fold>
       )}
       {v.receipt.length > 0 && (
-        <Fold title={`Changed by this review · ${v.receipt.length}`}>
+        <Fold title={`Changed by this review, ${v.receipt.length}`}>
           <More limit={8} items={receiptRows(v.receipt, life)} />
         </Fold>
       )}
       {v.tracked.length > 0 && (
-        <Fold title={`Already tracked · ${v.tracked.length} done`}>
+        <Fold title={`Already on your list as done, ${v.tracked.length}`}>
           <More
             limit={8}
             items={v.tracked.map((t) => (
@@ -753,18 +542,26 @@ export function Review({
       )}
       {v.older.length > 0 && (
         <Fold
-          title={`Older overdue tasks · ${v.older.length}`}
+          title={`Older overdue tasks, ${v.older.length}`}
           open={olderOpen}
         >
           <p className="mb-2 text-[13px] text-muted">
             These were due before {day}.
           </p>
-          <More
-            limit={8}
-            items={v.older.map((r) => (
-              <Row key={r.id} row={r} ask={ask} />
-            ))}
-          />
+          <Deck deck={older}>
+            <More
+              limit={8}
+              at={v.older.findIndex((r) => r.id === older.open)}
+              items={v.older.map((r) => (
+                <ReviewQuestion
+                  key={r.id}
+                  row={r}
+                  color={DUE}
+                  ask={olderAsk}
+                />
+              ))}
+            />
+          </Deck>
         </Fold>
       )}
       {(v.waiting.length > 0 || v.elsewhere > 0) && (
@@ -775,7 +572,10 @@ export function Review({
               {v.waiting.map((d, i) => (
                 <span key={d.date}>
                   {i > 0 && ", "}
-                  <Link className="paper-link" href={reviewHref(d.date, life)}>
+                  <Link
+                    className="paper-link -my-2 inline-block py-2"
+                    href={reviewHref(d.date, life)}
+                  >
                     {shortDay(d.date)}
                   </Link>{" "}
                   ({d.count})
@@ -789,7 +589,7 @@ export function Review({
               {v.elsewhere} more on the {life === "work" ? "personal" : "work"}{" "}
               side.{" "}
               <Link
-                className="paper-link"
+                className="paper-link -my-2 inline-block py-2"
                 href={hrefWithLife(
                   asked ? "/daily?review=" + date : "/daily",
                   "both",
@@ -801,21 +601,24 @@ export function Review({
           )}
         </p>
       )}
-      {(rows.length > 0 || picked.length > 0) && (
-        <div className="mt-4 flex flex-wrap items-center justify-between gap-3 border-t border-border pt-3.5">
+      {/* Last, so it stays in sight all the way down to the older ones. */}
+      {picked.length > 0 && (
+        <div className="paper-apply paper-arrival">
           <div>
-            <b className="font-semibold">{picked.length} selected</b>
+            <b className="font-semibold">
+              {picked.length} {picked.length === 1 ? "answer" : "answers"} ready
+            </b>
             <p className="text-[13px] text-muted">
-              Only your choices will be applied.
+              Nothing changes until you say so.
             </p>
           </div>
           <button
+            ref={apply}
             type="button"
             className="paper-go"
-            disabled={!picked.length}
             onClick={() => show({ kind: "preview" })}
           >
-            Review changes
+            See the changes
           </button>
         </div>
       )}
@@ -831,7 +634,7 @@ export function Review({
               e.preventDefault();
             }
           }}
-          // Back to the button that opened it, or to where its row went.
+          // Back to the button that opened it, or to the question that is open now.
           onCloseAutoFocus={(e) => {
             e.preventDefault();
             // Another dialog took its place and has the focus.
@@ -844,18 +647,16 @@ export function Review({
               return;
             }
             const from = opener.current;
-            if (from instanceof HTMLElement && from.isConnected) {
-              from.focus();
-              return;
-            }
-            const moved = document.querySelector(
-              `[data-review-row="${on && "id" in on ? on.id : ""}"]`,
-            );
-            const next = moved?.querySelector<HTMLElement>(
-              ".paper-where button, .paper-choices button:enabled",
-            );
-            moved?.scrollIntoView({ block: "nearest" });
-            (next ?? heading.current)?.focus({ preventScroll: true });
+            const isThere =
+              from instanceof HTMLElement &&
+              from.isConnected &&
+              !from.closest("[inert]");
+            const next = isThere
+              ? from
+              : (deckOf(row).root.current?.querySelector<HTMLElement>(
+                  "[data-open]",
+                ) ?? end.current);
+            next?.focus({ preventScroll: true });
           }}
         >
           <Still on={isOpen}>{inDialog}</Still>

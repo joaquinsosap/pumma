@@ -40,6 +40,7 @@ import {
   Letter,
   Option,
   Question,
+  stayOnCard,
   useDeck,
   type DeckState,
 } from "./Deck";
@@ -347,7 +348,10 @@ function Idea({ i, deck, on }: { i: Improvement; deck: DeckState; on: On }) {
             <button
               type="button"
               className="paper-link min-h-8"
-              onClick={() => on.press(i, { kind: "undo" })}
+              onClick={(e) => {
+                stayOnCard(e);
+                on.press(i, { kind: "undo" });
+              }}
             >
               Take my answer back
             </button>

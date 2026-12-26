@@ -257,12 +257,18 @@ it("holds for every action, whoever sends the junk", async () => {
       life: "work",
       rows: rowIds.slice(0, 2).map((id) => ({ id, stamp })),
     }),
-    call("answerReviewRow", review.answerReviewRow, {
-      ...line,
-      id: rowIds[0],
-      pick: "still_open",
-      to: "today",
-      ticks: ["s1"],
+    call("answerReviewRows", review.answerReviewRows, {
+      date: yesterday,
+      rows: [
+        {
+          id: rowIds[0],
+          stamp,
+          pick: "still_open",
+          to: "today",
+          ticks: ["s1"],
+        },
+        { id: rowIds[2], stamp, pick: "add_done", to: null, ticks: [] },
+      ],
     }),
     call("writeReviewWork", review.writeReviewWork, {
       ...line,

@@ -439,13 +439,10 @@ function Change({
 /** The project and tags of a row, in the paper's small print. */
 export function Where({
   row,
-  under,
   onPlace,
   children,
 }: {
   row: ViewRow;
-  /** Its project is the heading above, so it is not named again. */
-  under?: boolean;
   /** Asks for the project instead of saying it has none. */
   onPlace?: () => void;
   children?: ReactNode;
@@ -467,22 +464,20 @@ export function Where({
     >
       Which project?
     </button>
-  ) : under ? null : (
+  ) : (
     <span key="project">{row.project?.title ?? "No project"}</span>
   );
-  const parts = project ? [project, ...named] : named;
+  const parts = [project, ...named];
   return (
     <div className="paper-where">
-      {parts.length > 0 && (
-        <span>
-          {parts.map((part, i) => (
-            <span key={part.key}>
-              {i > 0 && " · "}
-              {part}
-            </span>
-          ))}
-        </span>
-      )}
+      <span>
+        {parts.map((part, i) => (
+          <span key={part.key}>
+            {i > 0 && " · "}
+            {part}
+          </span>
+        ))}
+      </span>
       {children}
     </div>
   );

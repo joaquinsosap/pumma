@@ -25,13 +25,16 @@ export function useDeck(
   waits: (id: string) => boolean,
   /** Where the keyboard goes on once nothing is left to open. */
   end: RefObject<HTMLElement | null>,
+  /** None opens before somebody opens one. */
+  isShut = false,
 ) {
   const root = useRef<HTMLDivElement>(null);
   // Undefined until something is pressed: then it is whichever waits first.
   const [asked, ask] = useState<string | null>();
+  const first = isShut ? null : (ids.find(waits) ?? null);
   const open =
     asked === undefined || (asked !== null && !ids.includes(asked))
-      ? (ids.find(waits) ?? null)
+      ? first
       : asked;
   // Letters answer only for somebody moving with the keyboard. After a click they start a capture, as anywhere else.
   const [byKeys, setByKeys] = useState(false);
@@ -71,7 +74,7 @@ export function useDeck(
     ask(id);
   };
   // A press from the keyboard has no click count.
-  const show = (id: string | null, e: MouseEvent) => to(id, e.detail === 0);
+  const show = (id: string | null, e?: MouseEvent) => to(id, e?.detail === 0);
   /** Goes on from one that was answered to the next that waits. */
   const next = (id: string, keys = false) => {
     const at = ids.indexOf(id);
@@ -103,6 +106,12 @@ export function useDeck(
 }
 
 export type DeckState = ReturnType<typeof useDeck>;
+
+/** For a button that goes away with its own press: the keyboard goes on from its card. */
+export const stayOnCard = (e: MouseEvent<HTMLElement>) =>
+  e.currentTarget
+    .closest<HTMLElement>("[data-q]")
+    ?.focus({ preventScroll: true });
 
 /** Holds the questions and takes the keys: the arrows go from one to the next, and from there A to D answer. */
 export function Deck({
@@ -236,7 +245,7 @@ export function Option({
       type="button"
       className="paper-opt"
       aria-pressed={on}
-      data-hint={hint ? true : undefined}
+      data-hint={(hint && !off) || undefined}
       disabled={!!off}
       onClick={onPick}
       onFocus={onLook}

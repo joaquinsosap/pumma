@@ -15,7 +15,7 @@ vi.mock("@/lib/auth/session", () => ({
 }));
 
 import {
-  answerReviewRow,
+  answerReviewRows,
   applyReview,
   gatherSmall,
   linkReviewRow,
@@ -119,8 +119,8 @@ const page = () =>
 async function answer(key: string, pick: ReviewPick) {
   const stamp = newId();
   const id = `w:${key}`;
-  const said = { date: DAY, id, pick, to: null, ticks: [], stamp };
-  expect(await answerReviewRow(said)).toEqual({ ok: true });
+  const rows = [{ id, pick, to: null, ticks: [], stamp }];
+  expect(await answerReviewRows({ date: DAY, rows })).toEqual({ ok: true });
   return { id, stamp };
 }
 const apply = (rows: { id: string; stamp: string }[]) =>
@@ -487,10 +487,9 @@ describe("looking up what became of it", () => {
     });
     const id = `t:${moved.id}`;
     const stamp = newId();
-    const said = { date: DAY, id, stamp, pick: "move", to: "today", ticks: [] };
-    expect(await answerReviewRow({ ...said, pick: "move" })).toEqual({
-      ok: true,
-    });
+    const said = { id, stamp, pick: "move" as const, to: "today", ticks: [] };
+    const moves = answerReviewRows({ date: DAY, rows: [said] });
+    expect(await moves).toEqual({ ok: true });
     const before = (await lookUp()).days[0].items;
     expect(before.map((i) => i.state)).toEqual(["saved", "open", "open"]);
     await apply([{ id, stamp }]);

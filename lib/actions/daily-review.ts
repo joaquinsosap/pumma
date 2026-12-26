@@ -24,7 +24,6 @@ import type { Task } from "@/lib/schemas";
 import {
   REVIEW_PICKS,
   reviewRowSchema,
-  type DailyReview,
   type ReviewRow,
 } from "@/lib/schemas/daily-review";
 import { getTasksByIds, listProjects, listTags } from "@/lib/sharing/access";
@@ -76,95 +75,123 @@ type Around = {
   rows: ReviewRow[];
 };
 
+/** What to make of a row: the row, a line that says why not, or null to take it out. */
+type Change = (row: ReviewRow, around: Around) => ReviewRow | string | null;
+
 /**
- * Change one row as it is stored now, with its task as it is now. `change`
- * gives back the row, a line that says why not, or null to take the row out.
- * `start` is the row to begin from when the day has none by that id.
+ * Change rows as they are stored now, each with its task as it is now, in one
+ * save. A refused one stops none of the others: what comes back is why, a line
+ * for each. `start` is the row to begin from when the day has none by that id.
  */
-async function changeRow(
+async function changeRows(
   { userId, timeZone }: Open,
   date: string,
-  id: string,
-  change: (row: ReviewRow, around: Around) => ReviewRow | string | null,
-  start: ReviewRow | null = null,
-): Promise<ActionResult> {
-  const rowIn = (review: DailyReview | null) =>
-    review?.rows.find((r) => r.id === id) ?? start;
+  ids: string[],
+  change: Change,
+  start: (id: string) => ReviewRow | null = () => null,
+): Promise<string[]> {
+  const rowIn = (rows: ReviewRow[], id: string) =>
+    rows.find((r) => r.id === id) ?? start(id);
 
   for (let attempt = 0; attempt < 3; attempt++) {
-    const before = rowIn(
-      await changeReview(userId, date, timeZone, () => null),
+    const read = await changeReview(userId, date, timeZone, () => null);
+    const before = ids.map((id) => rowIn(read?.rows ?? [], id));
+    const taskIds = before
+      .flatMap((r) => (r ? [r.taskId, r.opId] : []))
+      .filter((x) => x !== null);
+    const tasks = await getTasksByIds(userId, taskIds);
+    const found = new Map(tasks.map((t) => [t.id, t]));
+    const locks = new Map(
+      await Promise.all(
+        tasks.map(async (t) => [t.id, await statusLockOf(userId, t)] as const),
+      ),
     );
-    if (!before) return { ok: false, error: ROW_GONE };
-    const ids = [before.taskId, before.opId].filter((x) => x !== null);
-    const found = new Map(
-      (await getTasksByIds(userId, ids)).map((t) => [t.id, t]),
-    );
-    const task = (before.taskId && found.get(before.taskId)) || null;
-    const lock = task && (await statusLockOf(userId, task));
 
-    const end = { error: null as string | null, relinked: false };
+    const end = { refused: [] as string[], relinked: false };
     await changeReview(userId, date, timeZone, (review) => {
-      end.error = null;
-      const { rows } = review;
-      const row = rowIn(review);
-      // Another tab put another task on it since: that one is read instead.
-      end.relinked = row !== null && row.taskId !== before.taskId;
-      if (!row || end.relinked) {
-        end.error = row ? null : ROW_GONE;
-        return null;
-      }
-      const at = rows.findIndex((r) => r.id === id);
-      const now = standing(settled(row, found, new Date().toISOString()), task);
-      const next =
-        busy(now) ??
-        (at < 0 && rows.length >= MAX_ROWS ? "This day is full." : null) ??
-        change(now, { task, lock, rows });
-      if (typeof next === "string") {
-        end.error = next;
-        return null;
-      }
-      if (at < 0) return next && { ...review, rows: [...rows, next] };
-      return {
-        ...review,
-        rows: rows.toSpliced(at, 1, ...(next ? [next] : [])),
-      };
+      end.refused = [];
+      end.relinked = false;
+      let { rows } = review;
+      ids.forEach((id, n) => {
+        const was = before[n];
+        const row = was && rowIn(rows, id);
+        if (!row) return void end.refused.push(ROW_GONE);
+        // Another tab put another task on it since: that one is read instead.
+        if (row.taskId !== was.taskId) return void (end.relinked = true);
+        const at = rows.findIndex((r) => r.id === id);
+        const task = (row.taskId && found.get(row.taskId)) || null;
+        const lock = (task && locks.get(task.id)) ?? null;
+        const now = standing(
+          settled(row, found, new Date().toISOString()),
+          task,
+        );
+        const next =
+          busy(now) ??
+          (at < 0 && rows.length >= MAX_ROWS ? "This day is full." : null) ??
+          change(now, { task, lock, rows });
+        if (typeof next === "string") return void end.refused.push(next);
+        if (at >= 0) rows = rows.toSpliced(at, 1, ...(next ? [next] : []));
+        else if (next) rows = [...rows, next];
+      });
+      return end.relinked || rows === review.rows ? null : { ...review, rows };
     });
     if (end.relinked) continue;
-    if (end.error) return { ok: false, error: end.error };
-    revalidatePath("/", "layout");
-    return { ok: true };
+    if (end.refused.length < ids.length) revalidatePath("/", "layout");
+    return end.refused;
   }
-  return { ok: false, error: "This one kept changing. Try again." };
+  return ids.map(() => "This one kept changing. Try again.");
 }
 
-const answerSchema = z.object({
-  ...place,
-  pick: z.enum(REVIEW_PICKS).nullable(),
-  to: dueTo,
-  ticks: z.array(z.string().min(1).max(64)).max(200),
+async function changeRow(
+  open: Open,
+  date: string,
+  id: string,
+  change: Change,
+  start: ReviewRow | null = null,
+): Promise<ActionResult> {
+  const [error] = await changeRows(open, date, [id], change, () => start);
+  return error === undefined ? { ok: true } : { ok: false, error };
+}
+
+const answersSchema = z.object({
+  date: isoDate,
+  rows: z
+    .array(
+      z.object({
+        id: rowId,
+        stamp: entityId,
+        pick: z.enum(REVIEW_PICKS).nullable(),
+        to: dueTo,
+        ticks: z.array(z.string().min(1).max(64)).max(200),
+      }),
+    )
+    .min(1)
+    .max(MAX_ROWS),
 });
 
-/** Answer a row, or take its answer back with no pick. */
-export async function answerReviewRow(
-  input: z.infer<typeof answerSchema>,
+/** Answer rows, or take an answer back with no pick. Each is held to what that row can have now. */
+export async function answerReviewRows(
+  input: z.infer<typeof answersSchema>,
 ): Promise<ActionResult> {
-  const parsed = answerSchema.safeParse(input);
+  const parsed = answersSchema.safeParse(input);
   if (!parsed.success) return { ok: false, error: refusal(parsed.error) };
-  const { date, id, stamp, ...answer } = parsed.data;
+  const { date, rows } = parsed.data;
   const open = await openDay(date);
   if (typeof open === "string") return { ok: false, error: open };
+  const answers = new Map(rows.map(({ id, ...answer }) => [id, answer]));
+  const adds = ({ pick }: Pick<ReviewRow, "pick">) =>
+    addPick.safeParse(pick).success;
+  const projects = rows.some(adds) ? await listProjects(open.userId) : [];
 
-  const adds = addPick.safeParse(answer.pick).success;
-  const projects = adds ? await listProjects(open.userId) : [];
-  return changeRow(
+  const refused = await changeRows(
     open,
     date,
-    id,
+    [...answers.keys()],
     (row, { task, lock }) => {
-      const refused = answerRefusal(row, answer, task, open.today, lock);
-      if (refused) return refused;
-      if (adds && row.projectId) {
+      const { stamp, ...answer } = answers.get(row.id)!;
+      const no = answerRefusal(row, answer, task, open.today, lock);
+      if (no) return no;
+      if (adds(answer) && row.projectId) {
         const project = projects.find((p) => p.id === row.projectId);
         if (!project) return PROJECT_GONE;
         const full = addRefusal(project);
@@ -176,11 +203,20 @@ export async function answerReviewRow(
         if (!task || !dueBy(task, date)) return ROW_GONE;
       }
       // Skipping what they added themselves takes it out.
-      if (answer.pick === "skip" && id.startsWith("m:")) return null;
+      if (answer.pick === "skip" && row.id.startsWith("m:")) return null;
       return withAnswer(row, answer, task, stamp);
     },
-    dueStart(id),
+    dueStart,
   );
+  if (!refused.length) return { ok: true };
+  const [error] = refused;
+  return {
+    ok: false,
+    error:
+      answers.size === 1
+        ? error
+        : `${refused.length} of ${answers.size} could not be answered. ${error}`,
+  };
 }
 
 /** A task that was due has no row until somebody answers it. */

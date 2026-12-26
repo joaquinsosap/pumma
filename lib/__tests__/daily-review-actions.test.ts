@@ -45,7 +45,7 @@ vi.mock("@/lib/db/tasks", async (original) => {
 });
 
 import {
-  answerReviewRow,
+  answerReviewRows,
   applyReview,
   gatherSmall,
   linkReviewRow,
@@ -104,7 +104,8 @@ type Said = { to?: string | null; ticks?: string[]; date?: string };
 async function pick(id: string, pick: ReviewPick | null, said: Said = {}) {
   const stamp = newId();
   const { to = null, ticks = [], date = DAY } = said;
-  const res = await answerReviewRow({ date, id, pick, to, ticks, stamp });
+  const rows = [{ id, pick, to, ticks, stamp }];
+  const res = await answerReviewRows({ date, rows });
   return { id, stamp, res };
 }
 const apply = (
@@ -215,6 +216,68 @@ describe("a draft", () => {
     const words = { title: "Oil it all", projectId: null, tagIds: [] };
     await writeReviewWork({ ...line, stamp: newId(), ...words });
     expect(await asked()).toEqual(["w:00000001", "w:00000002"]);
+  });
+});
+
+describe("several answers in one press", () => {
+  const said = (id: string, pick: ReviewPick, to: string | null = null) => ({
+    id,
+    pick,
+    to,
+    ticks: [],
+    stamp: newId(),
+  });
+  const picks = async () =>
+    (await getReview(me.id, DAY))!.rows.map((r) => [r.id, r.pick]);
+
+  it("are drafts, saved together", async () => {
+    const task = await put({ title: "Oil the hinges" });
+    const due = await put({ title: "Fix the sprinkler", due: DAY });
+    await suggest(
+      { id: "w:00000001", kind: "match", taskId: task.id },
+      { id: "w:00000002" },
+    );
+    const before = structuredClone(getStore().tasks);
+    const { rev } = getStore().dailyReviews[0];
+    const rows = [
+      said("w:00000001", "done"),
+      said("w:00000002", "add_open"),
+      said(`t:${due.id}`, "move", "today"),
+    ];
+    expect(await answerReviewRows({ date: DAY, rows })).toEqual({ ok: true });
+    expect(await picks()).toEqual([
+      ["w:00000001", "done"],
+      ["w:00000002", "add_open"],
+      [`t:${due.id}`, "move"],
+    ]);
+    expect(getStore().dailyReviews[0].rev).toBe(rev + 1);
+    expect(getStore().tasks).toEqual(before);
+  });
+
+  it("are saved without the ones that are refused, and it says how many", async () => {
+    await suggest({ id: "w:00000001" }, { id: "w:00000002", state: "saved" });
+    const rows = [
+      said("w:00000002", "add_done"),
+      said("w:00000009", "add_done"),
+      said("w:00000001", "add_done"),
+    ];
+    expect(await answerReviewRows({ date: DAY, rows })).toEqual({
+      ok: false,
+      error: "2 of 3 could not be answered. This one is already saved.",
+    });
+    expect(await picks()).toEqual([
+      ["w:00000001", "add_done"],
+      ["w:00000002", null],
+    ]);
+  });
+
+  it("answer a row once, however often it is named", async () => {
+    const own = `m:${newId()}`;
+    const work = { title: "Called the plumber", projectId: null, tagIds: [] };
+    await writeReviewWork({ date: DAY, id: own, stamp: newId(), ...work });
+    const rows = [said(own, "add_done"), said(own, "skip")];
+    expect(await answerReviewRows({ date: DAY, rows })).toEqual({ ok: true });
+    expect(await picks()).toEqual([]);
   });
 });
 

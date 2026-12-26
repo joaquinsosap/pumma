@@ -316,10 +316,162 @@ a.paper-row:hover {
   }
 }
 
-/* Yesterday's review */
+/* Yesterday's review: the day as a strip, a block for each thing */
+.paper-day {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 12px 18px;
+  margin: 16px 0 18px;
+}
+.paper-lane {
+  flex: var(--n) 1 calc(var(--n) * 46px);
+  min-width: 92px;
+  color: var(--muted);
+  font-size: 12.5px;
+}
+.paper-lane > div {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(28px, 1fr));
+  gap: 4px;
+  margin-bottom: 7px;
+}
+.paper-lane > span {
+  display: -webkit-box;
+  overflow: hidden;
+  line-height: 1.35;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+}
+.paper-block {
+  display: grid;
+  place-items: center;
+  height: 34px;
+  border-radius: 9px;
+  background: color-mix(in oklab, var(--lane) 20%, transparent);
+  color: var(--lane);
+  font: 600 14px/1 var(--font-mono);
+  transition:
+    background-color 0.35s var(--motion-ease),
+    color 0.2s,
+    box-shadow 0.2s;
+}
+button.paper-block {
+  background: transparent;
+  box-shadow: inset 0 0 0 1.5px var(--lane);
+}
+button.paper-block:hover {
+  background: color-mix(in oklab, var(--lane) 12%, transparent);
+}
+button.paper-block[aria-current] {
+  box-shadow: inset 0 0 0 3px var(--lane);
+}
+button.paper-block[data-on] {
+  background: var(--lane);
+  color: var(--on-primary);
+}
+button.paper-block[data-on][aria-current] {
+  box-shadow:
+    0 0 0 2px var(--surface),
+    0 0 0 4px var(--lane);
+}
+.paper-day[data-tight] .paper-lane {
+  flex-basis: calc(var(--n) * 28px);
+}
+.paper-day[data-tight] .paper-lane > div {
+  grid-template-columns: repeat(auto-fit, minmax(20px, 1fr));
+  gap: 3px;
+}
+.paper-day[data-tight] .paper-block {
+  height: 24px;
+  border-radius: 6px;
+  font-size: 12px;
+}
+.paper-clear {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 4px 14px;
+  margin-bottom: 10px;
+  padding: 4px 4px 4px 14px;
+  border-radius: 9px;
+  background: var(--hover);
+  font-size: 13px;
+}
+.paper-clear p {
+  flex: 1 1 240px;
+  padding: 6px 0;
+}
+.paper-dot {
+  width: 9px;
+  height: 9px;
+  flex-shrink: 0;
+  border-radius: 3px;
+  background: var(--lane);
+}
+/* A question has the room of a letter, and stays hollow until it has one. */
+.paper-q-line > .paper-dot {
+  margin: 0 8px;
+  background: none;
+  box-shadow: inset 0 0 0 1.5px var(--lane);
+}
+.paper-from > .paper-dot {
+  margin-right: -7px;
+}
+.paper-from > .paper-where {
+  gap: 2px 14px;
+  margin: 0;
+  font: inherit;
+  letter-spacing: 0;
+  text-transform: none;
+}
+.paper-told {
+  display: grid;
+  gap: 6px;
+  max-width: 68ch;
+  margin-top: 6px;
+}
+.paper-told:empty {
+  display: none;
+}
+/* What needs no answer. */
+.paper-did {
+  display: grid;
+  grid-template-columns: 9px minmax(0, 1fr) auto;
+  gap: 0 12px;
+  padding: 11px 0;
+  border-top: 1px solid var(--row-divider);
+  line-height: 1.4;
+}
+.paper-did > .paper-dot {
+  margin-top: 6px;
+}
+.paper-did b {
+  font-weight: 600;
+}
+/* Stays in sight for as long as the review is. */
+.paper-apply > .paper-go {
+  flex-shrink: 0;
+}
+.paper-apply {
+  position: sticky;
+  bottom: 10px;
+  z-index: 5;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px 14px;
+  margin: 12px -8px 0;
+  padding: 10px 10px 10px 16px;
+  border-radius: 12px;
+  background: var(--floating);
+  box-shadow:
+    0 0 0 1px var(--rim),
+    0 10px 26px -12px rgb(0 0 0 / 0.3);
+}
+/* A change, before it is made. */
 .paper-ask-row {
-  /* Clear of the section tabs above and the phone's bar below. */
-  scroll-margin-block: 72px;
   display: flex;
   flex-wrap: wrap;
   align-items: center;
@@ -329,7 +481,7 @@ a.paper-row:hover {
   padding: 12px 0;
   line-height: 1.4;
 }
-/* Too narrow for both, the answers go under the words. */
+/* Too narrow for both, what it does goes under the words. */
 .paper-ask-what {
   flex: 1 1 230px;
   min-width: 0;
@@ -366,7 +518,6 @@ a.paper-row:hover {
   text-decoration: underline;
 }
 .paper-parts {
-  margin: 3px 0;
   padding-left: 16px;
   list-style: disc;
   font-size: 13px;
@@ -376,18 +527,7 @@ a.paper-row:hover {
   flex-wrap: wrap;
   align-items: center;
   gap: 6px 12px;
-  margin: 6px 0;
   font-size: 13px;
-}
-.paper-answers {
-  display: grid;
-  gap: 6px;
-  min-width: 0;
-}
-.paper-choices {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 5px;
 }
 .paper-choice {
   min-height: 34px;
@@ -405,10 +545,6 @@ a.paper-row:hover {
     border-color 0.2s;
 }
 .paper-choice:hover:not(:disabled) {
-  border-color: var(--primary);
-}
-.paper-choice[data-hint] {
-  border-style: dashed;
   border-color: var(--primary);
 }
 .paper-choice[aria-pressed="true"] {
@@ -541,6 +677,13 @@ a.paper-row:hover {
   flex-shrink: 0;
   color: var(--muted);
   font-size: 13px;
+  font-weight: 400;
+}
+.paper-q-line > span > small {
+  display: block;
+}
+.paper-q-line small[role="alert"] {
+  color: var(--task-ink);
 }
 button.paper-q-line:hover > span {
   color: var(--primary);
@@ -857,6 +1000,12 @@ button.paper-thumb {
     grid-template-columns: minmax(0, 1fr);
   }
 }
+/* Four read as two and two until they fit side by side. */
+@container card (min-width: 421px) and (max-width: 699px) {
+  .paper-opts:has(> :nth-child(4)) {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
 @container card (max-width: 420px) {
   .paper-opts {
     grid-template-columns: minmax(0, 1fr);
@@ -883,8 +1032,19 @@ button.paper-thumb {
   .paper-q-card {
     padding: 14px 13px;
   }
-  .paper-q-line small {
+  .paper-q-line > small {
     display: none;
+  }
+  .paper-clear {
+    padding: 4px 8px 8px 12px;
+  }
+  .paper-clear > .paper-choice {
+    flex: 1;
+  }
+  /* One line of buttons, so it covers little of a small screen. */
+  .paper-apply {
+    flex-wrap: nowrap;
+    margin-inline: -5px;
   }
 }
 @media (max-width: 760px) {

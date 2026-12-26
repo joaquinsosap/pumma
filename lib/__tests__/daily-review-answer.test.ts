@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 import {
   PICKS,
   answerRefusal,
+  leftOf,
   movedOn,
   standing,
   withAnswer,
@@ -91,6 +92,18 @@ describe("what can be answered", () => {
 
   it("is always open to taking the answer back", () => {
     expect(refuse(due, answer(null), null)).toBeNull();
+  });
+});
+
+describe("how much some rows still need", () => {
+  it("is an answer each, and then a yes to the changes", () => {
+    const open = answer(null);
+    const said = answer("done");
+    expect(leftOf([])).toBe(0);
+    expect(leftOf([open, open, open])).toBe(3);
+    expect(leftOf([open, said, said])).toBe(1);
+    // All of them answered is not all of them done.
+    expect(leftOf([said, said, said])).toBe(1);
   });
 });
 

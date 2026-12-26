@@ -27,13 +27,14 @@ import { isoDateInTz, addDaysToIsoDate } from "@/lib/timezone";
 import { noteHref } from "@/lib/note-href";
 import type { DailyReport } from "@/lib/daily";
 import { isOnPage, type ImprovementsData } from "@/lib/improvements/view";
-import { planSaid, restSaid } from "@/lib/daily-review/said";
+import { planSaid, restSaid, reviewTitle } from "@/lib/daily-review/said";
 import { isAsking, tasksShown } from "@/lib/daily-review/screen";
 import type { ReviewView } from "@/lib/daily-review/view";
 import { Improvements } from "./Improvements";
 import { More } from "./More";
 import { News } from "./News";
-import { Review, receiptRows, reviewHref, taskHref } from "./Review";
+import { Review, receiptRows, reviewHref } from "./Review";
+import { taskHref } from "./ReviewCard";
 import { useImprovements } from "./use-improvements";
 import { useReview } from "./use-review";
 import "./daily.css";
@@ -556,9 +557,18 @@ export function Daily({
         >
           {asking && (
             <button onClick={() => jump(".paper-asked")}>
-              <span>
-                <span className="paper-long">Yesterday’s </span>review
-              </span>
+              {isYesterdays ? (
+                <span>
+                  <span className="paper-long">Yesterday’s </span>review
+                </span>
+              ) : (
+                <span>
+                  Review
+                  <span className="paper-long">
+                    {reviewTitle(view.date, today).slice("Review".length)}
+                  </span>
+                </span>
+              )}
               {view.open > 0 && <b>{view.open}</b>}
             </button>
           )}

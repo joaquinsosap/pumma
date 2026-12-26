@@ -7,7 +7,7 @@ import {
   type DailyReview,
   type ReviewRow,
 } from "@/lib/schemas/daily-review";
-import { coveredBy, standing } from "@/lib/daily-review/answer";
+import { coveredBy, leftOf, standing } from "@/lib/daily-review/answer";
 import { knownFiling, sideOfWork } from "@/lib/daily-review/filing";
 import { asking, isKnown, smallIn } from "@/lib/daily-review/known";
 import {
@@ -127,7 +127,7 @@ export type ReviewView = {
   loose: { project: string | null; count: number }[];
   /** Other days where work from a helper still waits. */
   waiting: { date: string; count: number }[];
-  /** Rows of this day not applied yet. The older list is offered, not counted. */
+  /** What this day still needs: see `leftOf`. The older list is offered, not counted. */
   open: number;
   /** All that waits here and on other days: the badge. */
   pending: number;
@@ -183,10 +183,10 @@ export function reviewView(input: ReviewInput): ReviewView {
   const tagById = new Map(tags.map((t) => [t.id, t]));
   const plate = input.tasks.filter(isOnMyPlate);
 
-  const shows = (area: Task["lifeArea"], view: LifeView = life) =>
-    filterByLifeView([{ lifeArea: area }], view).length > 0;
-  const rowShows = (row: ReviewRow, view: LifeView = life) =>
-    shows(taskOf(row)?.lifeArea ?? sideOfWork(row, lists), view);
+  const shows = (area: Task["lifeArea"]) =>
+    filterByLifeView([{ lifeArea: area }], life).length > 0;
+  const rowShows = (row: ReviewRow) =>
+    shows(taskOf(row)?.lifeArea ?? sideOfWork(row, lists));
 
   /** The rows of a day as they stand now, the ones about finished tasks left out. */
   const current = (day: DailyReview) =>
@@ -304,21 +304,19 @@ export function reviewView(input: ReviewInput): ReviewView {
   const due = list(late.filter(onDay));
   const older = list(late.filter((r) => !onDay(r)));
 
-  /** What a day still asks, apart from its older list. */
-  const openIn = (view: LifeView) =>
-    [...found, ...late.filter(onDay)].filter((r) => rowShows(r, view)).length;
   const others = input.days
     .filter((d) => d.date !== date && d.date < today)
     .map((d) => ({ date: d.date, rows: workIn(current(d)) }));
-  const waitingIn = (view: LifeView) =>
+  const waitingIn = (shown: (r: ReviewRow) => boolean) =>
     others
-      .map((d) => ({
-        date: d.date,
-        count: d.rows.filter((r) => rowShows(r, view)).length,
-      }))
+      .map((d) => ({ date: d.date, count: leftOf(d.rows.filter(shown)) }))
       .filter((d) => d.count > 0);
-  const total = (view: LifeView) =>
-    openIn(view) + waitingIn(view).reduce((n, d) => n + d.count, 0);
+  /** What this day still needs, apart from its older list, and the days before it. */
+  const total = (shown: (r: ReviewRow) => boolean) =>
+    waitingIn(shown).reduce(
+      (n, d) => n + d.count,
+      leftOf([...found, ...late.filter(onDay)].filter(shown)),
+    );
 
   // Named by the work that finished them, so not once more under "Already tracked".
   const mine = new Set([
@@ -393,9 +391,9 @@ export function reviewView(input: ReviewInput): ReviewView {
         : "none",
     coverage: review?.coverage ?? [],
     loose: [...loose].map(([project, count]) => ({ project, count })),
-    waiting: waitingIn(life),
-    open: matches.length + missing.length + due.length,
-    pending: total(life),
-    elsewhere: life === "both" ? 0 : total("both") - total(life),
+    waiting: waitingIn(rowShows),
+    open: leftOf([...matches, ...missing, ...due]),
+    pending: total(rowShows),
+    elsewhere: total((r) => !rowShows(r)),
   };
 }

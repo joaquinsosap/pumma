@@ -22,11 +22,19 @@ export function Unfold({
 export function More({
   items,
   limit = 4,
+  at = -1,
 }: {
   items: ReactNode[];
   limit?: number;
+  /** The one somebody is on. It unfolds for one of the rest. */
+  at?: number;
 }) {
   const [expanded, set] = useState(false);
+  const [was, setWas] = useState(-1);
+  if (at !== was) {
+    setWas(at);
+    if (at >= limit) set(true);
+  }
   return (
     <>
       {items.slice(0, limit)}

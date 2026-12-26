@@ -320,6 +320,14 @@ describe("the two sides of life", () => {
     expect(view(all)).toMatchObject({ pending: 3, elsewhere: 0 });
   });
 
+  it("still says so when all of it there is answered and nothing was changed", () => {
+    const rows = review.rows.map((r) =>
+      r.projectId ? { ...r, pick: "add_done" as const } : r,
+    );
+    const answered = { ...all, review: { ...review, rows } };
+    expect(view({ ...answered, life: "personal" }).elsewhere).toBe(1);
+  });
+
   it("keeps activity nobody could name, by project", () => {
     expect(view(all).loose).toEqual([
       { project: "Office", count: 3 },
