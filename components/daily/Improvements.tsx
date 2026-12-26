@@ -44,6 +44,7 @@ import {
   useDeck,
   type DeckState,
 } from "./Deck";
+import { More } from "./More";
 import type { ImprovementsState } from "./use-improvements";
 
 /** Wider than this it is a strip of the page, and goes over the answers instead of beside them. */
@@ -59,10 +60,13 @@ function Pic({
   picture,
   alt,
   on,
+  isNear = false,
 }: {
   picture: Picture;
   alt: string;
   on?: boolean;
+  /** Load it at once. The others wait until they are about to be seen. */
+  isNear?: boolean;
 }) {
   return (
     <picture data-on={on || undefined}>
@@ -73,7 +77,12 @@ function Pic({
         />
       )}
       {/* Behind the session, so not for the image optimiser. */}
-      <img src={picture.src} alt={alt} draggable={false} />
+      <img
+        loading={isNear ? "eager" : "lazy"} // before src, or some browsers don't wait
+        src={picture.src}
+        alt={alt}
+        draggable={false}
+      />
     </picture>
   );
 }
@@ -607,6 +616,7 @@ function Viewer({
             picture={s.picture}
             alt={`${s.label}: ${s.line}`}
             on={s === at}
+            isNear
           />
         ))}
       </div>
@@ -669,9 +679,11 @@ export function Improvements({
     list.length > 0 && (
       <div className="mt-4">
         <h3 className="mb-2">{title}</h3>
-        {list.map((i) => (
-          <Built key={i.id} i={i} running={data.running} on={on} />
-        ))}
+        <More
+          items={list.map((i) => (
+            <Built key={i.id} i={i} running={data.running} on={on} />
+          ))}
+        />
       </div>
     );
   const answered = (list: Improvement[]) =>
