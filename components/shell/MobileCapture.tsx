@@ -532,6 +532,8 @@ export function MobileCapture({
         type === "task" &&
         !parsed.due &&
         !planned &&
+        // Taken off this one task: it says nothing about the next.
+        !(defaultDueToday && pickedDue === null) &&
         !capture.presetToday &&
         !capture.noDay
       ) {
@@ -958,7 +960,7 @@ export function MobileCapture({
                             key={value}
                             type="button"
                             aria-pressed={active}
-                            onClick={() => setPickedDue(active && !defaultDueToday ? null : value)}
+                            onClick={() => setPickedDue(active ? null : value)}
                             className={cn(
                               "rounded-xl border px-4 py-2.5 font-mono text-[13px] font-semibold transition-colors",
                               active
@@ -982,7 +984,7 @@ export function MobileCapture({
                               ? pickedDue
                               : ""
                           }
-                          onChange={(e) => setPickedDue(e.target.value || (defaultDueToday ? td : null))}
+                          onChange={(e) => setPickedDue(e.target.value || null)}
                           className="w-[7.5rem] border-none bg-transparent text-[13px] text-ink outline-none"
                         />
                       </label>

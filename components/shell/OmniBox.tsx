@@ -58,6 +58,7 @@ import {
 import { RESERVED_TYPE_WORDS, RESERVED_WORDS } from "@/lib/omni-reserved";
 import { omniHint } from "@/lib/omni-hint";
 import { classifyDue } from "@/lib/nudge";
+import { dayToSave, NO_DAY, tapDay } from "@/lib/capture-day";
 import { NudgeOffer, useNudgeOffer } from "@/components/shell/NudgeOffer";
 import { useAssistant } from "@/components/assistant/AssistantProvider";
 import { isTutorialActive } from "@/lib/tutorial-lock";
@@ -686,8 +687,17 @@ export function OmniBox({
 
   // Days of work typed and no due date: it has none, unless one is picked.
   const planned = Boolean(parsed.start || parsed.end);
-  const taskDue =
-    parsed.due ?? pickedDue ?? (planned ? null : defaultTaskDue);
+  const taskDue = dayToSave({
+    typed: parsed.due,
+    picked: pickedDue,
+    planned,
+    byDefault: defaultTaskDue,
+  });
+  const pickDay = (day: string | null) => {
+    setPickedDue(tapDay(day, taskDue));
+    // Left on the chip, Enter would put the day back instead of saving.
+    inputRef.current?.focus();
+  };
 
   useEffect(() => {
     if (!isTask) {
@@ -825,6 +835,8 @@ export function OmniBox({
         type === "task" &&
         !parsed.due &&
         !planned &&
+        // Taken off this one task: it says nothing about the next.
+        pickedDue !== NO_DAY &&
         !capture.presetToday &&
         !capture.noDay
       ) {
@@ -1034,13 +1046,20 @@ export function OmniBox({
           {capture.presetToday && !aiMode && taskFields && !parsed.dateLabel && (
             <button
               type="button"
-              onClick={() => inputRef.current?.focus()}
-              className="shrink-0 rounded-lg bg-primary/10 px-2.5 py-1 font-mono text-xs font-semibold text-primary"
-              aria-label="Show task options"
+              onClick={() => pickDay(taskDue ?? defaultTaskDue)}
+              className={cn(
+                "shrink-0 rounded-lg border px-2.5 py-1 font-mono text-xs font-semibold",
+                taskDue
+                  ? "border-transparent bg-primary/10 text-primary"
+                  : "border-dashed border-faint2 text-faint",
+              )}
+              title={taskDue ? "Tap to save it with no day" : "Tap to put the day back"}
             >
-              {pickedDue && pickedDue !== iso(new Date(), timeZone)
-                ? formatDay(pickedDue, timeZone)
-                : "Today"}
+              {!taskDue
+                ? "No day"
+                : taskDue === iso(new Date(), timeZone)
+                  ? "Today"
+                  : formatDay(taskDue, timeZone)}
             </button>
           )}
           {mode === "capture" && parsed.dateLabel && (
@@ -1123,10 +1142,9 @@ export function OmniBox({
                   <DueQuickPick
                     mode="capture"
                     value={taskDue}
-                    onChange={setPickedDue}
-                    // With the setting off, nothing is due by default — so the picker
-                    // must be able to render "no date" instead of highlighting Today.
-                    nullable={planned || !defaultDueToday}
+                    onChange={pickDay}
+                    // The day can always be taken off, so the picker must be able to show none.
+                    nullable
                     clearable={planned || !defaultDueToday}
                     clearLabel="No date"
                   />
