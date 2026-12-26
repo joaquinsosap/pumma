@@ -132,6 +132,33 @@ handed back to the user to check.
   `rememberDay` once the page is out, and by the clock when a day begins. It
   is the only record of what was planned: a due date moved since hides it.
   A day keeps that PUMMA was opened and never when, so it has no `updatedAt`.
+- **What an answer in the review says and does is `choices.ts`, once.** The card,
+  the strip, the letters and the press for all the clear ones go through it,
+  and several answers are one save (`answerReviewRows`), each row held to its
+  own rule. The number on top is `leftOf`: the questions with no answer, and 1
+  with all of them answered until the changes are made. The menu adds the
+  improvements that wait for a pick.
+- **Only a person picks an improvement.** `offer_improvements` and
+  `report_improvement` never touch a pick, and `pick_improvement` is for words
+  the person says in that chat: the page marks it so. What can be pressed or
+  reported when is `lib/improvements/rules.ts`, for the screen and the server.
+  A press sends what was on the screen (`asSeen`) and a report the `pickedAt`
+  it read, so neither lands on something that changed since.
+- **Pictures of improvements are no field.** They come in at
+  `/api/improvements/pictures`, open in `middleware.ts`, with a key from the
+  tool's reply that lasts 15 minutes. Their kind is read from their first
+  bytes, they are stored through `sealBytes`, and no crypto spec lists them.
+  The clock in the app process (`pictures-loop.ts`) deletes them two weeks
+  after the thing is built or turned down: the privacy page promises that.
+- **"Live" compares two times.** `next.config.ts` stamps `BUILT_AT`, and an
+  improvement pushed before it counts as live. The development server has no
+  stamp, so everything there waits for a release.
+- **The capture bar takes Tab, a space and any letter typed outside a field.**
+  `components/daily/Deck.tsx` presses its own buttons on a space, and takes Tab
+  and A to D only while somebody moves with the keyboard (`byKeys`). A new key
+  there stops the event, or it also lands in the bar.
+- **A closed account draws one more page.** Its cookie is good for up to a
+  minute, so whatever the layout writes asks for `data.user` first.
 - **`app/billing/route.ts` answers no page on purpose.** `/billing` is the
   site's. When a save sends somebody there, Next asks the app for that page
   first, and the app's own "not found" was drawn over what they had open. The
