@@ -19,6 +19,12 @@ import {
   submitDailyReview,
 } from "@/lib/mcp/tools/daily-review";
 import {
+  getImprovements,
+  offerImprovements,
+  pickImprovement,
+  reportImprovement,
+} from "@/lib/mcp/tools/improvements";
+import {
   createTask, createNote, createProject, createGoal, createHabit, createMeeting,
   updateTask, setTaskDates, completeTask, moveTask, updateNote, updateProject, updateGoal, updateHabit,
   updateMeeting, logHabit, setGoalProgress, setTaskTicket,
@@ -38,6 +44,10 @@ export const MCP_TOOLS = [
   getAgenda,
   getDailyReview,
   submitDailyReview,
+  getImprovements,
+  offerImprovements,
+  pickImprovement,
+  reportImprovement,
   createTask,
   createNote,
   createProject,

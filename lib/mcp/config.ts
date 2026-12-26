@@ -30,6 +30,10 @@ export function mcpResourceUrl(): string {
   return `${baseUrl().replace(/\/+$/, "")}/api/mcp`;
 }
 
+/** Where a helper sends the pictures of what it offers. A file does not fit in a tool call. */
+export const pictureUploadUrl = (): string =>
+  `${baseUrl().replace(/\/+$/, "")}/api/improvements/pictures`;
+
 /**
  * Operator kill switch, distinct from the per-user setting.
  *

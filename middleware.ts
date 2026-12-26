@@ -5,12 +5,14 @@ import { nextPath } from "@/lib/auth/next-path";
 // Reachable without a session. Everything else redirects to /login.
 const PUBLIC_PATHS = ["/login", "/register"];
 
-/** Open signed in or not: the pages a link opens, into a project or into an account, and what each asks about its link. */
+/** Open signed in or not, each by its exact address: the pages a link opens, into a project or into an account, and what each asks about its link. */
 const OPEN_PATHS = [
   "/join",
   "/api/shared/invite",
   "/welcome",
   "/api/account/link",
+  // Where a helper sends a picture. It has no cookie: the key it holds is checked there.
+  "/api/improvements/pictures",
 ];
 
 /**
