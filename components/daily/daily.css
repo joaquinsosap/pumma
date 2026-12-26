@@ -984,9 +984,12 @@ button.paper-thumb {
   flex: 1;
   min-width: 0;
 }
+/* No larger than twice its own size, or a small crop is a blur. */
 .paper-large img {
   width: 100%;
+  max-width: calc(var(--w) * 2px);
   height: 100%;
+  max-height: calc(var(--h) * 2px);
   margin: auto;
   object-fit: contain;
 }
@@ -1049,17 +1052,26 @@ button.paper-thumb {
   }
 }
 @media (max-width: 760px) {
+  /* Both sides are worked out. Safari takes a height in percent for none and leaves a gap beside the picture. */
   .paper-large picture {
+    --tall: min(58dvh, calc(var(--h) * 0.8px));
     flex: none;
     min-width: 100%;
   }
   .paper-large img {
-    width: auto;
+    width: calc(var(--tall) * var(--w) / var(--h));
     max-width: none;
-    height: min(58dvh, 100%);
-    margin-inline: auto;
+    height: var(--tall);
   }
-  .paper-large[data-strip] img {
-    height: 110px;
+  .paper-large[data-strip] picture {
+    --tall: min(110px, calc(var(--h) * 1px));
+  }
+  .paper-large[data-fits] picture {
+    width: 100%;
+  }
+  .paper-large[data-fits] img {
+    width: 100%;
+    max-width: calc(min(58dvh, var(--h) * 2px) * var(--w) / var(--h));
+    height: auto;
   }
 }

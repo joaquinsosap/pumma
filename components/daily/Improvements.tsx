@@ -49,6 +49,8 @@ import type { ImprovementsState } from "./use-improvements";
 
 /** Wider than this it is a strip of the page, and goes over the answers instead of beside them. */
 const STRIP = 3;
+/** Up to this wide it is still readable whole on a phone. */
+const FITS = 520;
 
 type Large = { i: Improvement; slot: PictureSlot };
 type On = {
@@ -69,7 +71,10 @@ function Pic({
   isNear?: boolean;
 }) {
   return (
-    <picture data-on={on || undefined}>
+    <picture
+      data-on={on || undefined}
+      style={{ "--w": picture.w, "--h": picture.h } as CSSProperties}
+    >
       {picture.still && (
         <source
           media="(prefers-reduced-motion: reduce)"
@@ -609,6 +614,7 @@ function Viewer({
       <div
         className="paper-large"
         data-strip={at.picture.w / at.picture.h > STRIP || undefined}
+        data-fits={at.picture.w <= FITS || undefined}
       >
         {shots.map((s) => (
           <Pic
