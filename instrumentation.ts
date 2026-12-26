@@ -13,6 +13,9 @@ export async function register() {
     // The plan each day begins with, for the review in The Daily.
     const { startDayLoop } = await import("@/lib/daily-review/day-loop");
     startDayLoop();
+    const { startPicturesLoop } =
+      await import("@/lib/improvements/pictures-loop");
+    startPicturesLoop();
 
     if (process.env.DATA_SOURCE === "mongodb") {
       const { warmMongoConnection } = await import("@/lib/mongodb");

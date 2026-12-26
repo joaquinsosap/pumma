@@ -65,6 +65,9 @@ vi.mock("@/lib/mongodb", () => {
       find: (filter: Filter) => cursor(all(filter)),
       findOne: async (filter: Filter) => structuredClone(all(filter)[0] ?? null),
       countDocuments: async (filter: Filter) => all(filter).length,
+      distinct: async (key: string) => [
+        ...new Set([...rows.values()].map((r) => r[key])),
+      ],
       insertOne: async (row: Row) => {
         interrupt();
         if (rows.has(row._id)) {
@@ -172,6 +175,7 @@ describe.each([
       expect.objectContaining({ _id: "p2", createdAt: ago(1) }),
     ]);
     for (const p of held) expect(p).not.toHaveProperty("bytes");
+    expect(await repo.usersWithPictures()).toEqual(["ana", "leo"]);
     await repo.deletePictures("ana", ["p1", "p3"]);
     expect((await repo.listPictures("ana")).map((p) => p._id)).toEqual(["p2"]);
     expect(await repo.listPictures("leo")).toHaveLength(1);

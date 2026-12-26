@@ -91,6 +91,10 @@ export async function listPictures(
   );
 }
 
+export async function usersWithPictures(): Promise<string[]> {
+  return [...new Set(getStore().improvementPictures.map((p) => p.userId))];
+}
+
 export async function deletePictures(
   userId: string,
   ids: string[],

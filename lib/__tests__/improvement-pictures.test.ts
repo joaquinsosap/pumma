@@ -16,9 +16,13 @@ import {
   tooOld,
   type Held,
 } from "@/lib/improvements/pictures";
-import { dropOldPictures, keepPicture } from "@/lib/improvements/pictures-server";
+import {
+  dropAllOldPictures,
+  dropOldPictures,
+  keepPicture,
+} from "@/lib/improvements/pictures-server";
 import type { Improvement } from "@/lib/schemas/improvement";
-import { resetStore } from "@/lib/store/memory";
+import { getStore, resetStore } from "@/lib/store/memory";
 import { ago, improvement, NOW } from "./improvement-fixture";
 
 const ID = "aaaaaaaaaaaaaaaaaaaaaaaa";
@@ -194,5 +198,24 @@ describe("old pictures", () => {
     vi.useRealTimers();
     expect((await now()).pictures).toEqual([]);
     expect(await listPictures("ana")).toEqual([]);
+  });
+
+  it("leave everybody's, also when one account can't be read", async () => {
+    const file = (userId: string) => ({
+      _id: `p-${userId}`,
+      userId,
+      improvementId: ID,
+      type: "image/gif" as const,
+      size: 40,
+      bytes: gif(),
+      createdAt: ago(20 * DAY),
+    });
+    for (const userId of ["ana", "leo", "mia"]) await addPicture(file(userId));
+    // A row that does not parse.
+    getStore().improvements.push({ _id: ID, userId: "ana" } as never);
+    await dropAllOldPictures();
+    expect(await listPictures("ana")).toHaveLength(1);
+    expect(await listPictures("leo")).toEqual([]);
+    expect(await listPictures("mia")).toEqual([]);
   });
 });

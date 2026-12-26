@@ -7,6 +7,7 @@ import {
   deletePictures,
   getImprovements,
   listPictures,
+  usersWithPictures,
 } from "@/lib/db/improvements";
 import { pictureIn } from "@/lib/improvements/picture";
 import {
@@ -129,4 +130,12 @@ export async function dropOldPictures(userId: string): Promise<void> {
   );
   await clear(userId, held, old.clear);
   await deletePictures(userId, old.drop);
+}
+
+/** The same for everybody who has some. */
+export async function dropAllOldPictures(): Promise<void> {
+  for (const userId of await usersWithPictures()) {
+    // One account's trouble is not everybody's. The next pass tries again.
+    await dropOldPictures(userId).catch(() => {});
+  }
 }

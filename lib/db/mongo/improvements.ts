@@ -140,6 +140,10 @@ export async function listPictures(
     .toArray();
 }
 
+export async function usersWithPictures(): Promise<string[]> {
+  return (await pictures()).distinct("userId");
+}
+
 export async function deletePictures(
   userId: string,
   ids: string[],

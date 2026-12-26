@@ -11,4 +11,5 @@ export const changeImprovement = impl.changeImprovement;
 export const addPicture = impl.addPicture;
 export const readPicture = impl.readPicture;
 export const listPictures = impl.listPictures;
+export const usersWithPictures = impl.usersWithPictures;
 export const deletePictures = impl.deletePictures;
