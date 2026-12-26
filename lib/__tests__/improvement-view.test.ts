@@ -1,0 +1,146 @@
+// What The Daily shows of the improvements, in which order and for how long.
+import { describe, expect, it } from "vitest";
+import {
+  isOnPage,
+  pictureAt,
+  releaseOf,
+  sections,
+  wasMissed,
+} from "@/lib/improvements/view";
+import type { Improvement } from "@/lib/schemas/improvement";
+import { ago, improvement, NOW } from "./improvement-fixture";
+
+const DAY = 24;
+const one = (id: string, over: Partial<Improvement>) =>
+  improvement({ id, ...over });
+const ids = (list: { id: string }[]) => list.map((i) => i.id);
+
+describe("the sections", () => {
+  it("puts the one that waited longest first", () => {
+    const { waiting } = sections(
+      [
+        one("new", { createdAt: ago(1) }),
+        one("old", { createdAt: ago(50) }),
+      ],
+      NOW,
+    );
+    expect(ids(waiting)).toEqual(["old", "new"]);
+  });
+
+  it("builds what is being built, then what was sent back, then in the order picked", () => {
+    const { tonight } = sections(
+      [
+        one("second", { state: "picked", pickedAt: ago(2) }),
+        one("first", { state: "picked", pickedAt: ago(9) }),
+        one("back", { state: "picked", again: true, pickedAt: ago(1) }),
+        one("now", { state: "building", pickedAt: ago(3), startedAt: ago(0) }),
+      ],
+      NOW,
+    );
+    expect(ids(tonight)).toEqual(["now", "back", "first", "second"]);
+  });
+
+  it("shows the latest built and turned down first", () => {
+    const { built, refused } = sections(
+      [
+        one("b1", { state: "built", builtAt: ago(30) }),
+        one("b2", { state: "built", builtAt: ago(3) }),
+        one("r1", { state: "refused", refusedAt: ago(5) }),
+        one("r2", { state: "refused", refusedAt: ago(1) }),
+      ],
+      NOW,
+    );
+    expect(ids(built)).toEqual(["b2", "b1"]);
+    expect(ids(refused)).toEqual(["r2", "r1"]);
+  });
+});
+
+describe("how long each stays", () => {
+  const built = (over: Partial<Improvement>) =>
+    isOnPage(improvement({ state: "built", ...over }), NOW);
+  const refused = (hours: number) =>
+    isOnPage(improvement({ state: "refused", refusedAt: ago(hours) }), NOW);
+
+  it("a built one for a week, or until they say it is good", () => {
+    expect(built({ builtAt: ago(7 * DAY - 1) })).toBe(true);
+    expect(built({ builtAt: ago(7 * DAY + 1) })).toBe(false);
+    expect(built({ builtAt: ago(1), seenAt: ago(0) })).toBe(false);
+  });
+
+  it("a turned down one for a day, for a change of mind", () => {
+    expect(refused(23)).toBe(true);
+    expect(refused(25)).toBe(false);
+  });
+
+  it("one that waits or was picked, as long as it takes", () => {
+    for (const state of ["waiting", "picked", "building"] as const) {
+      const old = improvement({ state, createdAt: ago(400 * DAY) });
+      expect(isOnPage(old, NOW), state).toBe(true);
+    }
+  });
+});
+
+describe("whether it is out", () => {
+  it("tells a copy that has it from one that waits for a release", () => {
+    expect(releaseOf({ pushedAt: ago(5) }, ago(1))).toBe("live");
+    expect(releaseOf({ pushedAt: ago(1) }, ago(5))).toBe("next");
+  });
+
+  it("claims nothing it can't know", () => {
+    // Not a change to PUMMA.
+    expect(releaseOf({ pushedAt: null }, ago(1))).toBeNull();
+    // A copy that does not know when it was made.
+    expect(releaseOf({ pushedAt: ago(5) }, null)).toBe("next");
+  });
+});
+
+describe("a night nobody came", () => {
+  const picked = (hours: number, over: Partial<Improvement> = {}) => [
+    improvement({ state: "picked", pickedAt: ago(hours), ...over }),
+  ];
+
+  it("is said once a whole night went by since the pick", () => {
+    expect(wasMissed({ items: picked(31), lastRead: ago(40) }, NOW)).toBe(true);
+    expect(wasMissed({ items: picked(31), lastRead: null }, NOW)).toBe(true);
+    expect(wasMissed({ items: picked(20), lastRead: null }, NOW)).toBe(false);
+  });
+
+  it("is not said when they came, or left a reason", () => {
+    expect(wasMissed({ items: picked(31), lastRead: ago(10) }, NOW)).toBe(false);
+    const held = picked(31, { note: "The tests failed." });
+    expect(wasMissed({ items: held, lastRead: null }, NOW)).toBe(false);
+    expect(wasMissed({ items: [improvement()], lastRead: null }, NOW)).toBe(
+      false,
+    );
+  });
+});
+
+describe("the picture for a place", () => {
+  const at = (id: string, still: boolean) => ({
+    id,
+    slot: "a" as const,
+    still,
+    w: 800,
+    h: 450,
+    bytes: 9,
+  });
+
+  it("comes with its still when it moves", () => {
+    const pictures = [at("moving", false), at("quiet", true)];
+    expect(pictureAt({ pictures }, "a")).toEqual({
+      src: "/api/improvements/pictures/moving",
+      still: "/api/improvements/pictures/quiet",
+      w: 800,
+      h: 450,
+    });
+  });
+
+  it("is the still alone while the other is on its way, and nothing without either", () => {
+    const pictures = [at("quiet", true)];
+    expect(pictureAt({ pictures }, "a")).toMatchObject({
+      src: "/api/improvements/pictures/quiet",
+      still: null,
+    });
+    expect(pictureAt({ pictures }, "b")).toBeNull();
+  });
+});

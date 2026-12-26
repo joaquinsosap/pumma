@@ -7,6 +7,10 @@ import type {
   ProjectMemberDoc,
 } from "@/lib/schemas";
 import type { DailyReviewDoc } from "@/lib/schemas/daily-review";
+import type {
+  ImprovementDoc,
+  ImprovementPictureDoc,
+} from "@/lib/schemas/improvement";
 
 export type MemoryStore = SeedData & {
   seeded: boolean;
@@ -17,6 +21,9 @@ export type MemoryStore = SeedData & {
   accountLinks: AccountLinkDoc[];
   /** The reviews in The Daily. Made as the days go by. */
   dailyReviews: DailyReviewDoc[];
+  /** What a helper offers to build. Never seeded: a sample account has no helper. */
+  improvements: ImprovementDoc[];
+  improvementPictures: ImprovementPictureDoc[];
 };
 
 const globalForStore = globalThis as unknown as {
@@ -32,6 +39,8 @@ function freshStore(): MemoryStore {
     projectInvites: [],
     accountLinks: [],
     dailyReviews: [],
+    improvements: [],
+    improvementPictures: [],
     seeded: true,
   };
 }

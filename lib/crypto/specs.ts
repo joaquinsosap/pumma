@@ -64,6 +64,21 @@ export const SPECS = {
       { path: "coverage", fields: ["source"] },
     ],
   },
+  // What a helper wants to build and what its person said to it. The pictures are sealed as bytes, see sealBytesFor.
+  improvements: {
+    fields: [
+      "title",
+      "what",
+      "where",
+      "link",
+      "why",
+      "question",
+      "words",
+      "note",
+      "result",
+    ],
+    arrays: [{ path: "options", fields: ["name", "line"] }],
+  },
 } as const satisfies Record<string, Spec>;
 
 // Deliberately absent:

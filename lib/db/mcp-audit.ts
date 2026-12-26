@@ -7,4 +7,5 @@ export const recordMcpCall = impl.recordMcpCall;
 // Not React-cached: the settings page wants what happened, including the call
 // that is finishing as the page renders.
 export const listMcpAudit = impl.listMcpAudit;
+export const lastMcpCall = impl.lastMcpCall;
 export const deleteMcpAudit = impl.deleteMcpAudit;

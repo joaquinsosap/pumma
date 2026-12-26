@@ -5,6 +5,9 @@ import {
   decryptField,
   encryptField,
   isCiphertext,
+  isSealedBytes,
+  openBytes,
+  sealBytes,
   sealField,
 } from "@/lib/crypto/fields";
 
@@ -161,5 +164,43 @@ describe("blind index for tag names", () => {
 
   it("does not contain the value it stands for", () => {
     expect(blindIndex("job-hunting", KEY)).not.toContain("job");
+  });
+});
+
+describe("a file, sealed as bytes", () => {
+  const FILES = [
+    Buffer.from([]),
+    Buffer.from([0xff, 0xd8, 0xff, 0xe0]),
+    Buffer.from("GIF89a, and more"),
+    randomBytes(200_000),
+  ];
+
+  it("comes back byte for byte, from any view on the bytes", () => {
+    for (const file of FILES) {
+      const sealed = sealBytes(new Uint8Array(file), KEY);
+      expect(openBytes(sealed, KEY).equals(file)).toBe(true);
+      // The database hands back a slice of a larger buffer.
+      const wide = Buffer.concat([Buffer.from("xx"), sealed]);
+      expect(openBytes(wide.subarray(2), KEY).equals(file)).toBe(true);
+    }
+  });
+
+  it("is told from a picture nobody sealed", () => {
+    expect(isSealedBytes(sealBytes(FILES[1], KEY))).toBe(true);
+    for (const head of [[0xff, 0xd8], [0x89, 0x50], [0x47, 0x49], [0x52, 0x49]]) {
+      const plain = Buffer.concat([Buffer.from(head), randomBytes(100)]);
+      expect(isSealedBytes(plain)).toBe(false);
+      expect(() => openBytes(plain, KEY)).toThrow();
+    }
+  });
+
+  it("does not open with another key, changed, or cut short", () => {
+    const sealed = sealBytes(FILES[3], KEY);
+    expect(() => openBytes(sealed, OTHER)).toThrow();
+    const changed = Buffer.from(sealed);
+    changed[changed.length - 1] ^= 1;
+    expect(() => openBytes(changed, KEY)).toThrow();
+    expect(() => openBytes(sealed.subarray(0, 1000), KEY)).toThrow();
+    expect(() => openBytes(sealed.subarray(0, 20), KEY)).toThrow();
   });
 });

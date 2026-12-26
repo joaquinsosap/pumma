@@ -7,7 +7,13 @@
 // if a field is in a spec below, it is encrypted at rest, and there is exactly
 // one file to read to know that.
 import { getDb } from "@/lib/mongodb";
-import { blindIndex, decryptField, sealField } from "@/lib/crypto/fields";
+import {
+  blindIndex,
+  decryptField,
+  openBytes,
+  sealBytes,
+  sealField,
+} from "@/lib/crypto/fields";
 import { getUserDek } from "@/lib/crypto/user-key";
 import {
   mapContent,
@@ -73,6 +79,12 @@ export async function blindIndexFor(
 ): Promise<string> {
   return blindIndex(value, await dekFor(userId));
 }
+
+/** A file on its way into Mongo and out again. It is no field of a spec: a spec holds text. */
+export const sealBytesFor = async (userId: string, bytes: Uint8Array) =>
+  sealBytes(bytes, await dekFor(userId));
+export const openBytesFor = async (userId: string, sealed: Uint8Array) =>
+  openBytes(sealed, await dekFor(userId));
 
 /**
  * Decrypt many documents with one key lookup.

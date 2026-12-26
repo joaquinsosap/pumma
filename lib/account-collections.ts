@@ -10,6 +10,7 @@ export const EXPORTED_COLLECTIONS = [
   "goals",
   "habitEntries",
   "habits",
+  "improvements",
   "lifeDays",
   "lifeWeeks",
   "notes",
@@ -38,6 +39,8 @@ export const DELETE_ONLY_COLLECTIONS = [
   "projectInvites",
   // The unused way into an account somebody was given.
   "accountLinks",
+  // Pictures of the app a helper made. They leave by themselves, and a file of bytes is no use in an export.
+  "improvementPictures",
 ] as const;
 
 /** Rows keyed by `_id` rather than `userId`: the app profile and the Better Auth user. Handled by name in each backend. */

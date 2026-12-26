@@ -91,6 +91,9 @@ async function main() {
       .collection("dailyReviews")
       .createIndex({ userId: 1, date: 1 }, { unique: true });
     await db.collection("dailyReviews").createIndex({ date: 1 });
+    // What a helper offers to build. The badge counts the ones that wait on every page.
+    await db.collection("improvements").createIndex({ userId: 1, state: 1 });
+    await db.collection("improvementPictures").createIndex({ userId: 1 });
 
     // Shared projects. "What did I join" and "who is in mine" are both asked on
     // every page and again and again by an open one, so both need an index.

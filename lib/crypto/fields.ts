@@ -78,6 +78,30 @@ export function decryptField(value: string, dek: Buffer): string {
   ]).toString("utf8");
 }
 
+const BYTES_V1 = 1;
+const BYTES_HEAD = 1 + IV_BYTES + TAG_BYTES;
+
+/** The same envelope for a file, kept as bytes: base64 would make it a third bigger. */
+export function sealBytes(bytes: Uint8Array, dek: Buffer): Buffer {
+  const iv = randomBytes(IV_BYTES);
+  const c = createCipheriv("aes-256-gcm", dek, iv);
+  const ct = Buffer.concat([c.update(bytes), c.final()]);
+  return Buffer.concat([Buffer.from([BYTES_V1]), iv, c.getAuthTag(), ct]);
+}
+
+/** Has the shape sealBytes writes. No picture begins with that byte. */
+export const isSealedBytes = (bytes: Uint8Array): boolean =>
+  bytes[0] === BYTES_V1 && bytes.length >= BYTES_HEAD;
+
+/** Opens what sealBytes wrote, and throws on anything else: a file has no past in the clear. */
+export function openBytes(sealed: Uint8Array, dek: Buffer): Buffer {
+  if (!isSealedBytes(sealed)) throw new Error("These bytes are not sealed.");
+  const iv = sealed.subarray(1, 1 + IV_BYTES);
+  const d = createDecipheriv("aes-256-gcm", dek, iv);
+  d.setAuthTag(sealed.subarray(1 + IV_BYTES, BYTES_HEAD));
+  return Buffer.concat([d.update(sealed.subarray(BYTES_HEAD)), d.final()]);
+}
+
 /**
  * A deterministic, non-reversible stand-in for a value, so a unique index and
  * an equality lookup still work on something we can no longer read.

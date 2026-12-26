@@ -51,6 +51,22 @@ export async function listMcpAudit(
   }));
 }
 
+/** When this account last had an answer from a tool. The log keeps ninety days. */
+export async function lastMcpCall(
+  userId: string,
+  tool: string,
+): Promise<string | null> {
+  const db = await getDb();
+  const row = await db
+    .collection(COLLECTION)
+    .find({ userId, tool, ok: true })
+    .project<{ at: string }>({ at: 1 })
+    .sort({ at: -1 })
+    .limit(1)
+    .next();
+  return row ? String(row.at) : null;
+}
+
 /** Used by account deletion, which must leave nothing behind. */
 export async function deleteMcpAudit(userId: string): Promise<number> {
   const db = await getDb();

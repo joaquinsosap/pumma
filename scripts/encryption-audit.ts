@@ -11,9 +11,9 @@
  *
  * Exits non-zero when it finds plaintext, so it can gate a deploy.
  */
-import { MongoClient } from "mongodb";
+import { MongoClient, type Binary } from "mongodb";
 import { loadScriptEnv } from "./_env";
-import { isCiphertext } from "../lib/crypto/fields";
+import { isCiphertext, isSealedBytes } from "../lib/crypto/fields";
 import {
   SPECS,
   specFor,
@@ -89,6 +89,21 @@ async function main() {
             }
           });
         }
+      }
+    }
+
+    // Pictures are sealed as bytes, which no spec lists.
+    const pictures = db
+      .collection("improvementPictures")
+      .find({}, { projection: { userId: 1, bytes: 1 } });
+    for await (const doc of pictures) {
+      if (isSealedBytes((doc.bytes as Binary).value())) encrypted += 1;
+      else if (demoIds.has(String(doc.userId))) demo += 1;
+      else {
+        plaintext += 1;
+        console.log(
+          `  PLAINTEXT  improvementPictures.bytes  _id=${String(doc._id)}`,
+        );
       }
     }
 

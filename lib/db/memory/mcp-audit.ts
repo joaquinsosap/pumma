@@ -23,6 +23,14 @@ export async function listMcpAudit(
     .slice(0, limit);
 }
 
+export async function lastMcpCall(
+  userId: string,
+  tool: string,
+): Promise<string | null> {
+  const row = rows().find((r) => r.userId === userId && r.tool === tool && r.ok);
+  return row?.at ?? null;
+}
+
 export async function deleteMcpAudit(userId: string): Promise<number> {
   const all = rows();
   const before = all.length;
