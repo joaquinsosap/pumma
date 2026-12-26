@@ -90,11 +90,14 @@ export default async function AppLayout({
     ]);
     toReview = questions + picks;
     // Once the page is out: it waits for nothing, and a failure here is nobody's error screen.
-    after(() =>
-      rememberDay(userId, everyTask, timezone, { opened: true }).catch((err) =>
-        console.error("[daily-review] could not save the day", err),
-      ),
-    );
+    // An account that was just closed still draws one page, and nothing of it is written again.
+    if (data.user) {
+      after(() =>
+        rememberDay(userId, everyTask, timezone, { opened: true }).catch(
+          (err) => console.error("[daily-review] could not save the day", err),
+        ),
+      );
+    }
   }
   // Only a connected Jira sends moves or marks tickets.
   const jiraMap = s?.jiraTokenLast4 ? statusMap : null;
