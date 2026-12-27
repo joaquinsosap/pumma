@@ -165,6 +165,13 @@
       transform 0.42s cubic-bezier(0.3, 1.35, 0.5, 1),
       width 0.42s cubic-bezier(0.3, 1.35, 0.5, 1);
   }
+  /* The main tags decide what is on the page, so they stand by its name and stand out. */
+  .main-tags button {
+    padding-inline: 13px;
+    font-size: 13px;
+    font-weight: 700;
+    text-transform: uppercase;
+  }
   .tool {
     display: inline-flex;
     align-items: center;

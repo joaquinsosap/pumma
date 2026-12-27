@@ -742,6 +742,16 @@ export class Stage {
     this.planned = this.signature(list, W, H);
   }
 
+  /** Another part of the project comes: no box stays for having been here. */
+  startOver(): void {
+    this.places.scroller.scrollTop = 0;
+    this.picked.clear();
+    this.seen.clear();
+    this.keys = [];
+    this.focus = null;
+    this.plan = null;
+  }
+
   /** The next layout is planned from nothing. */
   forgetPlan(): void {
     this.plan = null;

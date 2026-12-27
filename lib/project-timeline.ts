@@ -146,6 +146,40 @@ export function lineOrder<T extends Span & { order: number }>(bars: T[]): T[] {
 }
 
 /**
+ * The lanes from top to bottom so that the work runs down the page: what ends
+ * first is higher, and a lane stands under the ones it waits for. Two that wait
+ * for each other go by their days.
+ */
+export function laneFlow(
+  lanes: ReadonlyMap<string, { id: string; span: Span }[]>,
+  links: readonly Link[],
+): string[] {
+  const laneOf = new Map(
+    [...lanes].flatMap(([key, list]) => list.map(({ id }) => [id, key])),
+  );
+  const waits = new Map([...lanes.keys()].map((key) => [key, new Set<string>()]));
+  for (const [before, then] of links) {
+    const [a, b] = [laneOf.get(before), laneOf.get(then)];
+    if (a !== undefined && b !== undefined && a !== b) waits.get(b)!.add(a);
+  }
+  const ends = (key: string) =>
+    Math.max(-Infinity, ...lanes.get(key)!.map(({ span }) => span.b));
+  const starts = (key: string) =>
+    Math.min(Infinity, ...lanes.get(key)!.map(({ span }) => span.a));
+  const left = [...lanes.keys()].sort(
+    (p, q) => ends(p) - ends(q) || starts(p) - starts(q) || 0,
+  );
+  const out: string[] = [];
+  while (left.length) {
+    const free = left.findIndex((key) =>
+      left.every((other) => other === key || !waits.get(key)!.has(other)),
+    );
+    out.push(...left.splice(Math.max(0, free), 1));
+  }
+  return out;
+}
+
+/**
  * Two that were linked the wrong way round, trading places: the second begins
  * where the first one did, and the first follows it. Both keep their length.
  */

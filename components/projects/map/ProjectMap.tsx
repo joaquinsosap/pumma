@@ -27,9 +27,12 @@ import { onBarDraft, type BarDraft } from "@/lib/bar-draft";
 import { hrefWithLife, parseLifeView } from "@/lib/life-area";
 import { onNewTask } from "@/lib/new-task-arrival";
 import {
+  apart,
   boxTagIds,
   DIVIDES,
   labelsOf,
+  MAIN_MAX,
+  mainTags,
   sortLabels,
   tagRanks,
   type Divide,
@@ -61,6 +64,7 @@ import {
 import { HowTo } from "./HowTo";
 import { ProjectSwitch } from "./ProjectSwitch";
 import { Segments } from "./Segments";
+import { useMainTag } from "./use-main-tag";
 import { useMapSaves } from "./use-map-saves";
 import "./map.css";
 import "./timeline.css";
@@ -166,10 +170,9 @@ export function ProjectMap({
     // One that was deleted since divides nothing.
     const lanes = (layout.lanes ?? []).filter((id) => boxes.has(id));
     const picked = lanes.length ? new Set(lanes) : null;
-    const ranks = tagRanks(
-      boxTags,
-      own.map((t) => ({ labels: t.tagIds, status: t.status })),
-    );
+    const labelled = own.map((t) => ({ labels: t.tagIds, status: t.status }));
+    const ranks = tagRanks(boxTags, labelled);
+    const main = new Set(mainTags(boxTags, labelled, layout.main));
     const card = (t: Task): MapTask => ({
       id: t.id,
       title: t.title,
@@ -180,16 +183,24 @@ export function ProjectMap({
       ...planOf(t),
       after: t.after ?? [],
       completedAt: t.completedAt ?? null,
-      ...sortLabels(labelsOf(t.tagIds, boxes), ranks, picked),
+      ...sortLabels(labelsOf(t.tagIds, boxes), ranks, picked, main),
       subs: t.subtasks.length,
       subsDone: t.subtasks.filter((s) => s.done).length,
       refused: taskRefusal(t, "edit"),
       locked: locks(t),
     });
+    const cards = own.map(card);
+    // Only the tags that color something now have to look different from each other.
+    const coloring = new Set(
+      cards.filter((c) => c.status !== "done").map((c) => c.labels[0]),
+    );
+    const colors = new Map(
+      apart(boxTags.filter((t) => coloring.has(t.id))).map((t) => [t.id, t]),
+    );
     return {
       projectId: project.id,
-      tasks: own.map(card),
-      tags: boxTags,
+      tasks: cards,
+      tags: boxTags.map((t) => colors.get(t.id) ?? t),
       ranks,
       layout: { ...layout, lanes },
       today,
@@ -199,7 +210,11 @@ export function ProjectMap({
     };
   }, [own, tags, project, today, locks]);
 
-  const { shown, undos, ...saves } = useMapSaves(base, tasks);
+  const { shown: all, undos, ...saves } = useMapSaves(base, tasks);
+  const { shown, main, mainId, setMain, filed, keepHidden } = useMainTag(
+    all,
+    saves.save,
+  );
 
   const engine = useRef<Engine | null>(null);
   const [choices, setChoices] = useState(FIRST);
@@ -239,7 +254,7 @@ export function ProjectMap({
 
   // The engine lives as long as the page and calls whatever this draw brought.
   const host: Host = {
-    save: saves.save,
+    save: (next) => saves.save(keepHidden(next)),
     arrange: saves.arrange,
     choose,
     look: (next, only) => {
@@ -305,7 +320,12 @@ export function ProjectMap({
   }, []);
 
   useEffect(() => engine.current?.look(view), [view]);
-  useEffect(() => engine.current?.setData(shown), [shown]);
+  const lookedAt = useRef(mainId);
+  useEffect(() => {
+    if (lookedAt.current !== mainId) engine.current?.startOver();
+    lookedAt.current = mainId;
+    engine.current?.setData(shown);
+  }, [shown, mainId]);
 
   // The card stands on the page while it is typed, and goes when the bar is left.
   useEffect(() => {
@@ -347,8 +367,12 @@ export function ProjectMap({
     };
   }, []);
   useEffect(
-    () => onNewTask(({ id, from }) => engine.current?.arrived(id, from)),
-    [],
+    () =>
+      onNewTask(({ id, from }) => {
+        filed(id);
+        engine.current?.arrived(id, from);
+      }),
+    [filed],
   );
 
   const isDesktop = useIsDesktop();
@@ -359,7 +383,7 @@ export function ProjectMap({
     if (taskId && !task) void setTaskId(null);
   }, [taskId, task, setTaskId]);
 
-  const { length: all } = shown.tasks;
+  const { length: count } = shown.tasks;
   const done = shown.tasks.filter((t) => t.status === "done").length;
   const undated = shown.tasks.filter(
     (t) => t.status !== "done" && !dateOf(t),
@@ -373,7 +397,17 @@ export function ProjectMap({
   const showing = shown.tasks.filter((t) => t.status !== "done" || choices.done);
   for (const { labels, rest } of showing) {
     for (const id of [...labels, ...rest]) {
+      // On every card that shows, so it tells none apart.
+      if (id === mainId) continue;
       counts.set(id, (counts.get(id) ?? 0) + 1);
+    }
+  }
+  /** The same over all of the project, for the main tags. */
+  const mainCounts = new Map<string, number>();
+  for (const { labels, rest, status } of all.tasks) {
+    if (status === "done") continue;
+    for (const id of [...labels, ...rest]) {
+      mainCounts.set(id, (mainCounts.get(id) ?? 0) + 1);
     }
   }
   const { layout } = shown;
@@ -405,28 +439,58 @@ export function ProjectMap({
   );
   const dividing =
     choices.divide === "tag" && (view === "map" || choices.lanes === "divide");
+  const laneKey =
+    view === "map" || choices.lanes === "divide"
+      ? choices.divide
+      : choices.lanes;
+  const laneName = IN_LANES.find(([key]) => key === laneKey)![1];
   const laneList = (
     <Popover>
       <PopoverTrigger asChild>
-        <button
-          type="button"
-          // Its place stays, so the buttons beside it don't move under the mouse.
-          className={`tool ${dividing ? "" : "invisible max-lg:hidden"}`}
-          title="Which tags divide the page"
-        >
-          {lanes.length ? `${lanes.length} tags` : "Pick tags"}
+        <button type="button" className="tool" title="How the page is divided">
+          {view === "map" ? "Boxes" : "Lanes"}{" "}
+          <b className="text-ink">
+            {dividing && lanes.length ? `${lanes.length} tags` : laneName}
+          </b>
         </button>
       </PopoverTrigger>
-      <PopoverContent align="end" className="w-[290px] p-2.5">
-        <PickTags
-          title="Divide by these tags"
-          about="The rest goes to one more, Everything else."
-          tags={shown.tags}
-          counts={counts}
-          picked={lanes}
-          onPick={(ids) => arrange({ lanes: ids })}
-          auto="All of them"
-        />
+      <PopoverContent align="end" className="w-[300px] p-2.5">
+        <div
+          role="group"
+          aria-label={view === "map" ? "Divide by" : "Lanes"}
+          className="flex flex-wrap gap-1"
+        >
+          {(view === "map" ? DIVIDED : IN_LANES).map(([key, name]) => (
+            <button
+              key={key}
+              type="button"
+              aria-pressed={key === laneKey}
+              onClick={() =>
+                choose(
+                  key === "links" || key === "none"
+                    ? { lanes: key }
+                    : { lanes: "divide", divide: key },
+                )
+              }
+              className={`h-8 flex-auto cursor-pointer rounded-md px-3 text-[12.5px] font-semibold ${key === laneKey ? "bg-primary text-background" : "bg-hover text-muted hover:text-ink"}`}
+            >
+              {name}
+            </button>
+          ))}
+        </div>
+        {dividing && (
+          <div className="mt-3">
+            <PickTags
+              title="Only these tags"
+              about="The rest goes to one more, Everything else."
+              tags={shown.tags}
+              counts={counts}
+              picked={lanes}
+              onPick={(ids) => arrange({ lanes: ids })}
+              auto="All of them"
+            />
+          </div>
+        )}
       </PopoverContent>
     </Popover>
   );
@@ -453,12 +517,51 @@ export function ProjectMap({
           lifeView={lifeView}
           view={view}
         />
+        {(main.length > 0 || view !== "map") && (
+          <div className="flex flex-none items-center gap-1">
+            {main.length > 0 && (
+              <Segments
+                className="main-tags"
+                label="Which tasks show"
+                options={[
+                  ...main.map(({ id, name }) => [id, name] as const),
+                  ["all", "All"],
+                ]}
+                value={mainId ?? "all"}
+                onChange={setMain}
+              />
+            )}
+            <Popover>
+              <PopoverTrigger asChild>
+                <button
+                  type="button"
+                  className="tool"
+                  title="Which tags have a button here"
+                >
+                  {main.length ? "…" : "Main tags"}
+                </button>
+              </PopoverTrigger>
+              <PopoverContent align="start" className="w-[290px] p-2.5">
+                <PickTags
+                  title="Main tags"
+                  about={`Each one is a button that shows only its tasks. Up to ${MAIN_MAX}.`}
+                  tags={all.tags}
+                  counts={mainCounts}
+                  picked={layout.main ?? []}
+                  max={MAIN_MAX}
+                  onPick={(ids) => arrange({ main: ids })}
+                  auto="Pick for me"
+                />
+              </PopoverContent>
+            </Popover>
+          </div>
+        )}
         <div className="map-far">
           <div className="track wide-only">
-            <i style={{ transform: `scaleX(${all ? done / all : 0})` }} />
+            <i style={{ transform: `scaleX(${count ? done / count : 0})` }} />
           </div>
-          <span aria-label={`${done} of ${all} tasks done`}>
-            {done}/{all}
+          <span aria-label={`${done} of ${count} tasks done`}>
+            {done}/{count}
           </span>
         </div>
         <ProjectDatesButton project={project} tasks={tasks} />
@@ -470,54 +573,30 @@ export function ProjectMap({
             onChange={host.look}
           />
           {view === "map" && (
-            <>
-              <Segments
-                label="Divide by"
-                options={DIVIDED}
-                value={choices.divide}
-                onChange={(divide) => choose({ divide })}
-              />
-              <Segments
-                className="wide-only"
-                label="Card size"
-                options={SIZES}
-                value={choices.size}
-                onChange={(size) => choose({ size })}
-              />
-            </>
-          )}
-          {view === "timeline" && (
-            <>
-              <Segments
-                label="Lanes"
-                options={IN_LANES}
-                value={
-                  choices.lanes === "divide" ? choices.divide : choices.lanes
-                }
-                onChange={(next) =>
-                  choose(
-                    next === "links" || next === "none"
-                      ? { lanes: next }
-                      : { lanes: "divide", divide: next },
-                  )
-                }
-              />
-              <button
-                type="button"
-                className="tool"
-                aria-pressed={choices.tray}
-                onClick={() => choose({ tray: !choices.tray })}
-                title={
-                  choices.tray
-                    ? "Close the list of what has no days"
-                    : "Open the list of what has no days, to drag from"
-                }
-              >
-                No days <small>{undated}</small>
-              </button>
-            </>
+            <Segments
+              className="wide-only"
+              label="Card size"
+              options={SIZES}
+              value={choices.size}
+              onChange={(size) => choose({ size })}
+            />
           )}
           {view !== "venn" && laneList}
+          {view === "timeline" && undated > 0 && (
+            <button
+              type="button"
+              className="tool"
+              aria-pressed={choices.tray}
+              onClick={() => choose({ tray: !choices.tray })}
+              title={
+                choices.tray
+                  ? "Close the list of what has no days"
+                  : "Open the list of what has no days, to drag from"
+              }
+            >
+              No days <small>{undated}</small>
+            </button>
+          )}
           {view === "venn" && (
             <Popover>
               <PopoverTrigger asChild>
@@ -576,7 +655,7 @@ export function ProjectMap({
       <div ref={scroller} className="scroller">
         <div ref={world} className="world" />
       </div>
-      {!all && (
+      {!count && (
         <div className="nothing">
           <div className="pointer-events-auto flex flex-col items-center gap-3">
             <p className="m-0">

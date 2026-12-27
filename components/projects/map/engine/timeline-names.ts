@@ -10,12 +10,12 @@ import type { Timeline } from "./timeline";
 import type { MapTask } from "./types";
 
 /** Heights of a line: a name of one line of words, and one of two. */
-const LINE = 31;
-const TWO = 45;
+const LINE = 27;
+const TWO = 39;
 /** Height of a bar inside its line. */
-export const BAR = 21;
+export const BAR = 20;
 const WEIGHT = 500;
-const SIZE = 13;
+const SIZE = 12.5;
 
 /** Where a line is on the page. */
 export type Row = { y: number; h: number };
@@ -42,7 +42,8 @@ export class Names {
 
   /** Room for the words, between the edge and the bars. */
   private get room(): number {
-    return this.time.left - (this.time.few ? 26 : 58);
+    const { left, side, few } = this.time;
+    return left - side - (few ? 26 : 58);
   }
 
   heightOf({ title, id }: MapTask): number {
@@ -61,8 +62,8 @@ export class Names {
 
   /** After the bars have got their places. */
   write(): void {
-    const { stage, left } = this.time;
-    this.el.style.setProperty("--nw", `${left - 10}px`);
+    const { stage, left, side } = this.time;
+    this.el.style.setProperty("--nw", `${left - side - 10}px`);
     this.el.style.setProperty("--rw", `${this.time.right}px`);
     for (const [id, row] of this.rows) {
       const task = stage.byId.get(id)!;

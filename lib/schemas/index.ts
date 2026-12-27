@@ -468,6 +468,8 @@ export const projectLayoutSchema = z.object({
   lanes: z.array(z.string()).optional(),
   /** The tags that are circles in the Venn. None picked: PUMMA chooses. */
   circles: z.array(z.string()).optional(),
+  /** The main tags: each one is a button that shows only its tasks. None picked: PUMMA chooses. */
+  main: z.array(z.string()).optional(),
 });
 
 /** A name over some of a project's tags. A tag can be in several, which is what they share. */

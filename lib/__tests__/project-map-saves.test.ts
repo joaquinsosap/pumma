@@ -353,7 +353,11 @@ describe("the arrangement of the page", () => {
     });
   });
 
-  const arrange = (more: { lanes?: string[]; circles?: string[] }) =>
+  const arrange = (more: {
+    lanes?: string[];
+    circles?: string[];
+    main?: string[];
+  }) =>
     setProjectLayoutAction({
       projectId: project.id,
       order: [],
@@ -381,6 +385,14 @@ describe("the arrangement of the page", () => {
     await arrange({ lanes: [] });
     expect((await kept()).lanes).toBeUndefined();
     expect((await kept()).circles).toEqual([bug.id, idea.id]);
+  });
+
+  it("keeps the main tags the same way", async () => {
+    await arrange({ main: [bug.id, "f".repeat(24)] });
+    await arrange({ lanes: [idea.id] });
+    expect((await kept()).main).toEqual([bug.id]);
+    await arrange({ main: [] });
+    expect((await kept()).main).toBeUndefined();
   });
 
   it("refuses more circles than can be drawn crossing", async () => {

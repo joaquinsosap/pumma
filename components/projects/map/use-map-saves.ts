@@ -97,8 +97,8 @@ export function useMapSaves(base: MapData, tasks: Task[]) {
       const { why, tagId } = res.data ?? {};
       // With tags picked to divide the page, the new one is one of them.
       if (tagId && base.layout.lanes?.length) {
-        const { order, folded, lanes, circles } = base.layout;
-        const layout = { order, folded, circles, lanes: [...lanes, tagId] };
+        const { lanes, ...others } = base.layout;
+        const layout = { ...others, lanes: [...lanes, tagId] };
         await trySave(() => setProjectLayoutAction({ projectId, ...layout }));
       }
       if (why) toast(why);
@@ -160,6 +160,7 @@ export function useMapSaves(base: MapData, tasks: Task[]) {
             ...{ projectId, order, folded },
             lanes: layout.lanes ?? [],
             circles: layout.circles ?? [],
+            main: layout.main ?? [],
           }),
         );
       });

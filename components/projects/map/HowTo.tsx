@@ -48,6 +48,10 @@ const HOW: Record<ViewName, [what: string, how: string][]> = {
       "Up or down past the others. Click it to fold the lane.",
     ],
     [
+      "The main tags",
+      "The buttons beside the project's name. Each one shows only its tasks. The dots after them pick others.",
+    ],
+    [
       "Link two tasks",
       "Point at a bar and drag one of its round dots onto the line of another task. Click a link to flip it or cut it.",
     ],

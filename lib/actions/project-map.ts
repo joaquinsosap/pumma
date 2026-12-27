@@ -13,6 +13,7 @@ import { deriveLifeAreaFromTags } from "@/lib/life-area-sync";
 import {
   boxTagIds,
   labelsOf,
+  MAIN_MAX,
   relabel,
   TO_SORT,
   withLabels,
@@ -222,11 +223,12 @@ const layoutSchema = z.object({
   /** Left out by a page opened before they were there: what is kept stays. */
   lanes: z.array(entityId).max(300).optional(),
   circles: z.array(entityId).max(CIRCLES_MAX).optional(),
+  main: z.array(entityId).max(MAIN_MAX).optional(),
 });
 
 /**
  * How this person arranged a project's page: the boxes in their order, the
- * folded ones, and the tags picked to divide it and to be circles. In somebody else's project it is kept on their own row for it.
+ * folded ones, and the tags picked to divide it, to be circles and to be its main ones. In somebody else's project it is kept on their own row for it.
  */
 export async function setProjectLayoutAction(
   input: z.infer<typeof layoutSchema>,
@@ -245,12 +247,17 @@ export async function setProjectLayoutAction(
   // Tags deleted since stay out, so the list never grows with ids of nothing.
   const boxes = boxTagIds(tags, project).add(TO_SORT);
   const was = project.layout;
-  const { lanes = was?.lanes, circles = was?.circles } = picked;
+  const {
+    lanes = was?.lanes,
+    circles = was?.circles,
+    main = was?.main,
+  } = picked;
   const here = (ids: string[]) =>
     [...new Set(ids)].filter((id) => id !== TO_SORT && boxes.has(id));
   const layout = {
     ...(lanes?.length ? { lanes: here(lanes) } : {}),
     ...(circles?.length ? { circles: here(circles) } : {}),
+    ...(main?.length ? { main: here(main) } : {}),
     order: [...new Set(order)].filter((id) => boxes.has(id)),
     folded: [...new Set(folded)].filter(
       (key) => !key.startsWith("tag:") || boxes.has(key.slice(4)),

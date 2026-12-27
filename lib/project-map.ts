@@ -129,13 +129,106 @@ export function tagRanks(
 }
 
 /**
+ * The main tags of a project: the ones that decide which of its tasks show at
+ * all. The ones somebody picked, or else its releases ("v1", "v2") that still
+ * have something open, the first release first.
+ */
+export function mainTags(
+  tags: { id: string; name: string }[],
+  cards: { labels: string[]; status: string }[],
+  picked: string[] = [],
+): string[] {
+  const here = new Set(tags.map((t) => t.id));
+  const own = picked.filter((id) => here.has(id));
+  if (own.length) return own;
+  const open = new Set(
+    cards.filter((c) => c.status !== "done").flatMap((c) => c.labels),
+  );
+  return tags
+    .filter(({ id, name }) => RELEASE.test(name) && open.has(id))
+    .sort((a, b) => a.name.localeCompare(b.name, "en", { numeric: true }))
+    .map(({ id }) => id);
+}
+
+/** As many main tags as fit beside the project's name. */
+export const MAIN_MAX = 5;
+
+/** Colours far apart from each other, for the tags that would look the same side by side. */
+const APART = [
+  "oklch(0.62 0.21 25)",
+  "oklch(0.58 0.16 250)",
+  "oklch(0.62 0.16 150)",
+  "oklch(0.74 0.15 80)",
+  "oklch(0.55 0.2 300)",
+  "oklch(0.65 0.12 195)",
+  "oklch(0.64 0.2 350)",
+  "oklch(0.68 0.17 50)",
+  "oklch(0.7 0.17 125)",
+  "oklch(0.48 0.17 274)",
+  "oklch(0.5 0.08 60)",
+  "oklch(0.58 0.03 250)",
+];
+/** Two colours closer than this can't be told apart on a thin bar. */
+const NEAR = 0.075;
+/** This far from all the others a colour is clear, so the first such one is taken. */
+const CLEAR = 0.085;
+
+/** Where a colour stands, so that how far two are is how different they look. */
+function placeOf(color: string): [number, number, number] | null {
+  const m = /^oklch\(\s*([\d.]+)\s+([\d.]+)\s+([\d.]+)/.exec(color);
+  if (!m) return null;
+  const [l, c, h] = m.slice(1).map(Number);
+  const turn = (h * Math.PI) / 180;
+  // Hue tells more than lightness once a bar is tinted.
+  return [l * 0.4, c * Math.cos(turn), c * Math.sin(turn)];
+}
+
+const between = (a: string, b: string): number => {
+  const [p, q] = [placeOf(a), placeOf(b)];
+  if (!p || !q) return a === b ? 0 : 1;
+  return Math.hypot(p[0] - q[0], p[1] - q[1], p[2] - q[2]);
+};
+
+/**
+ * The tags in colours that can be told apart. A tag keeps its own colour unless
+ * one before it already looks like that; then it takes the freest one left.
+ */
+export function apart<T extends { id: string; color: string }>(tags: T[]): T[] {
+  const used: string[] = [];
+  const far = (color: string) =>
+    Math.min(1, ...used.map((other) => between(color, other)));
+  const later: T[] = [];
+  const colors = new Map<string, string>();
+  for (const tag of tags) {
+    if (far(tag.color) < NEAR) {
+      later.push(tag);
+      continue;
+    }
+    used.push(tag.color);
+    colors.set(tag.id, tag.color);
+  }
+  for (const tag of later) {
+    const next =
+      APART.find((color) => far(color) >= CLEAR) ??
+      APART.reduce((a, b) => (far(b) > far(a) ? b : a));
+    // Nothing left that is any clearer than its own.
+    const color = far(next) > far(tag.color) ? next : tag.color;
+    used.push(color);
+    colors.set(tag.id, color);
+  }
+  return tags.map((tag) => ({ ...tag, color: colors.get(tag.id)! }));
+}
+
+/**
  * A card's labels with the one that says where it stands first. With tags
- * picked only those count, and the others are kept apart in `rest`.
+ * picked only those count, and the others are kept apart in `rest`. So are the
+ * main tags: they say which cards show, never where one stands.
  */
 export function sortLabels(
   labels: string[],
   ranks: Ranks,
   picked: ReadonlySet<string> | null,
+  main: ReadonlySet<string> = new Set(),
 ): { labels: string[]; rest: string[] } {
   if (picked) {
     return {
@@ -144,7 +237,11 @@ export function sortLabels(
     };
   }
   const rank = (id: string) => ranks[id] ?? 0;
-  return { labels: [...labels].sort((a, b) => rank(a) - rank(b)), rest: [] };
+  const own = labels.filter((id) => !main.has(id));
+  return {
+    labels: own.sort((a, b) => rank(a) - rank(b)),
+    rest: labels.filter((id) => main.has(id)),
+  };
 }
 
 /**
@@ -228,6 +325,25 @@ export function withChanges<T extends Card>(
   return cards.map((card) => {
     const change = byId.get(card.id);
     return change ? { ...card, ...change } : card;
+  });
+}
+
+/**
+ * The same changes, with the links to cards that are not on the page kept: the
+ * page only knows the ones it shows, and a save replaces the whole list.
+ */
+export function withHidden(
+  changes: CardChange[],
+  cards: Pick<Card, "id" | "after">[],
+  shown: ReadonlySet<string>,
+): CardChange[] {
+  const all = new Map(cards.map((c) => [c.id, c]));
+  return changes.map((change) => {
+    if (!change.after) return change;
+    const away = (all.get(change.id)?.after ?? []).filter(
+      (id) => all.has(id) && !shown.has(id) && !change.after!.includes(id),
+    );
+    return away.length ? { ...change, after: [...change.after, ...away] } : change;
   });
 }
 

@@ -37,48 +37,47 @@ export function curve(s: Point, e: Point): string {
   );
 }
 
-/** Out of a bar and into the next, before it turns. */
-const OUT = 7;
+/** How far in from its last day a link leaves a bar. */
+const IN = 9;
 
 /**
- * A link that is there, in straight lines with round corners, so many of them
- * can be told apart. To a bar that begins right after, it comes in from above
- * or below; to one farther on, from its left; to one that begins too early, it
- * goes back between the two lines.
+ * A link that is there: out of the bottom of one bar near its end, straight
+ * down, and into the start of the next. So the words beside a bar stay clear,
+ * and all that go to the same task meet on its line. `wide` is how wide the
+ * first bar is. To one that begins too early it goes back between the lines.
  */
-export function elbow(s: Point, e: Point, bar: number): Drawn {
+export function elbow(s: Point, e: Point, bar: number, wide: number): Drawn {
   const down = e.y > s.y ? 1 : -1;
+  const x = s.x - Math.min(IN, wide / 2);
+  const out = `M${n(x)} ${n(s.y + (down * bar) / 2)}`;
+  const into = (at: number): string => {
+    const y = e.y - down * (bar / 2 + 1);
+    return (
+      `M${n(at - 4.5)} ${n(y - down * 7.5)}L${n(at)} ${n(y)}` +
+      `L${n(at + 4.5)} ${n(y - down * 7.5)}Z`
+    );
+  };
   if (Math.abs(e.y - s.y) < 2) {
     return { d: `M${n(s.x)} ${n(s.y)}H${n(e.x - 4)}`, head: point(e) };
   }
-  const room = e.x - s.x;
-  if (room > -2 && room < OUT * 2 + 6) {
-    const x = Math.max(s.x, e.x) + OUT;
-    const y = e.y - down * (bar / 2 + 1);
-    return {
-      d: `M${n(s.x)} ${n(s.y)}H${n(x - 5)}q5 0 5 ${5 * down}V${n(y - down * 5)}`,
-      head:
-        `M${n(x - 4.5)} ${n(y - down * 7.5)}L${n(x)} ${n(y)}` +
-        `L${n(x + 4.5)} ${n(y - down * 7.5)}Z`,
-    };
-  }
-  const x = s.x + OUT;
   const v = 5 * down;
-  if (room > 0) {
+  if (e.x - x > 11) {
     return {
-      d:
-        `M${n(s.x)} ${n(s.y)}H${n(x - 5)}q5 0 5 ${v}V${n(e.y - v)}` +
-        `q0 ${v} 5 ${v}H${n(e.x - 5)}`,
+      d: `${out}V${n(e.y - v)}q0 ${v} 5 ${v}H${n(e.x - 5)}`,
       head: point(e),
     };
   }
-  const back = e.x - OUT * 2;
-  const mid = e.y - down * (bar / 2 + 5);
+  const top = e.y - down * (bar / 2 + 6);
+  // Its start is right under: straight down onto it.
+  if (x >= e.x + 4 && x < e.x + 40) return { d: `${out}V${n(top)}`, head: into(x) };
+  const at = e.x + 10;
+  const mid = e.y - down * (bar / 2 + 12);
+  const h = 4 * Math.sign(at - x);
   return {
     d:
-      `M${n(s.x)} ${n(s.y)}H${n(x - 5)}q5 0 5 ${v}V${n(mid - v)}q0 ${v} -5 ${v}` +
-      `H${n(back + 5)}q-5 0 -5 ${v}V${n(e.y - v)}q0 ${v} 5 ${v}H${n(e.x - 5)}`,
-    head: point(e),
+      `${out}V${n(mid - 4 * down)}q0 ${4 * down} ${h} ${4 * down}` +
+      `H${n(at - h)}q${h} 0 ${h} ${4 * down}V${n(top)}`,
+    head: into(at),
   };
 }
 
@@ -142,7 +141,8 @@ export class Arrows {
       const key = keyOf(before, then);
       seen.add(key);
       const wire = this.wires.get(key) ?? this.make(key);
-      const { d, head } = elbow(s, e, stage.at.cards[then].h);
+      const wide = stage.cards.get(before)!.p.w;
+      const { d, head } = elbow(s, e, stage.at.cards[then].h, wide);
       wire.wide.setAttribute("d", d);
       wire.line.setAttribute("d", d);
       wire.tip.setAttribute("d", head);

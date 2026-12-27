@@ -1,10 +1,12 @@
 // What a project's page is divided by, and what a move on it changes.
 import { describe, expect, it } from "vitest";
 import {
+  apart,
   boxOf,
   boxOrder,
   boxTagIds,
   labelsOf,
+  mainTags,
   ordersAt,
   relabel,
   sortLabels,
@@ -12,6 +14,7 @@ import {
   takenBack,
   TO_SORT,
   withChanges,
+  withHidden,
   withLabels,
   type Card,
 } from "@/lib/project-map";
@@ -313,5 +316,101 @@ describe("which tag claims a task", () => {
       "combat",
       "v1",
     ]);
+  });
+});
+
+describe("the main tags, which decide what shows", () => {
+  const all = [
+    { id: "b", name: "v10" },
+    { id: "a", name: "v2" },
+    { id: "c", name: "v1" },
+    { id: "d", name: "combat" },
+  ];
+  const cards = [
+    { labels: ["a", "d"], status: "todo" },
+    { labels: ["b"], status: "doing" },
+    { labels: ["c"], status: "done" },
+  ];
+
+  it("are the releases with something open, the first one first", () => {
+    expect(mainTags(all, cards)).toEqual(["a", "b"]);
+  });
+
+  it("are the ones somebody picked, as they picked them", () => {
+    expect(mainTags(all, cards, ["d", "a"])).toEqual(["d", "a"]);
+  });
+
+  it("goes back to the releases once the picked ones are gone", () => {
+    expect(mainTags(all, cards, ["deleted"])).toEqual(["a", "b"]);
+  });
+
+  it("never say where a card stands, and are kept for the save", () => {
+    expect(sortLabels(["v1", "combat"], {}, null, new Set(["v1"]))).toEqual({
+      labels: ["combat"],
+      rest: ["v1"],
+    });
+    expect(sortLabels(["v1"], {}, null, new Set(["v1"]))).toEqual({
+      labels: [],
+      rest: ["v1"],
+    });
+  });
+});
+
+describe("a link to a card that is not on the page", () => {
+  const cards = [
+    { id: "x", after: ["here", "away", "deleted"] },
+    { id: "here", after: [] },
+    { id: "away", after: [] },
+  ];
+  const shown = new Set(["x", "here"]);
+
+  it("stays when the others change", () => {
+    expect(withHidden([{ id: "x", after: [] }], cards, shown)).toEqual([
+      { id: "x", after: ["away"] },
+    ]);
+  });
+
+  it("is not added twice, nor to a change that leaves the links alone", () => {
+    const changes = [{ id: "x", after: ["away"] }, { id: "x", start: null }];
+    expect(withHidden(changes, cards, shown)).toEqual(changes);
+  });
+});
+
+describe("colours that can be told apart", () => {
+  const blue = "oklch(0.58 0.14 245)";
+  const red = "oklch(0.64 0.18 25)";
+
+  it("leaves tags that already differ alone", () => {
+    const two = [
+      { id: "a", color: blue },
+      { id: "b", color: red },
+    ];
+    expect(apart(two)).toEqual(two);
+  });
+
+  it("gives another one to a tag that looks like one before it", () => {
+    const [a, b, c] = apart([
+      { id: "a", color: blue },
+      { id: "b", color: "oklch(0.57 0.14 250)" },
+      { id: "c", color: red },
+    ]);
+    expect([a.color, c.color]).toEqual([blue, red]);
+    expect(b.color).not.toBe("oklch(0.57 0.14 250)");
+  });
+
+  it("gives twelve tags of one colour twelve colours", () => {
+    const many = Array.from({ length: 12 }, (_, i) => ({
+      id: String(i),
+      color: blue,
+    }));
+    expect(new Set(apart(many).map((t) => t.color)).size).toBe(12);
+  });
+
+  it("never touches a colour it can't read", () => {
+    const odd = [
+      { id: "a", color: "#123456" },
+      { id: "b", color: "tomato" },
+    ];
+    expect(apart(odd)).toEqual(odd);
   });
 });

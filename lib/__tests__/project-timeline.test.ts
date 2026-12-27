@@ -10,6 +10,7 @@ import {
   flipped,
   groupsByArrow,
   inARow,
+  laneFlow,
   lineOrder,
   linksOf,
   pushed,
@@ -243,5 +244,52 @@ describe("the days that show at first", () => {
     expect(daysToFit([{ a: 1, b: 20 }], 30)).toEqual({ a: -2, b: 32 });
     expect(daysToFit([], null)).toEqual({ a: -2, b: 14 });
     expect(daysToFit([{ a: 1, b: 400 }], null).b).toBe(58);
+  });
+});
+
+describe("the lanes from top to bottom", () => {
+  const lanes = (all: Record<string, [string, number, number][]>) =>
+    new Map(
+      Object.entries(all).map(([key, list]) => [
+        key,
+        list.map(([id, a, b]) => ({ id, span: { a, b } })),
+      ]),
+    );
+
+  it("go by when their work ends", () => {
+    const all = lanes({ release: [["r", 1, 19]], story: [["s", 1, 1]] });
+    expect(laneFlow(all, [])).toEqual(["story", "release"]);
+  });
+
+  it("put a lane under the ones it waits for, so no link goes up", () => {
+    const all = lanes({
+      economy: [["xp", 4, 6]],
+      npcs: [
+        ["balance", 1, 3],
+        ["heroes", 7, 9],
+      ],
+    });
+    expect(laneFlow(all, [["balance", "xp"]])).toEqual(["npcs", "economy"]);
+  });
+
+  it("still puts all of them somewhere when two wait for each other", () => {
+    const all = lanes({
+      a: [
+        ["a1", 1, 1],
+        ["a2", 5, 5],
+      ],
+      b: [["b1", 3, 3]],
+      c: [["c1", 9, 9]],
+    });
+    const links: Link[] = [
+      ["a1", "b1"],
+      ["b1", "a2"],
+      ["a2", "c1"],
+    ];
+    expect(laneFlow(all, links)).toEqual(["b", "a", "c"]);
+  });
+
+  it("puts a lane with nothing on it first, and never loses it", () => {
+    expect(laneFlow(lanes({ a: [["x", 1, 2]], b: [] }), [])).toEqual(["b", "a"]);
   });
 });

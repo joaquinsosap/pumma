@@ -167,6 +167,12 @@ export function createProjectMap(
       }
     },
 
+    /** The next cards are another part of the project: from the top, as on a first look. */
+    startOver() {
+      stage.startOver();
+      timeline.startOver();
+    },
+
     choose: (next: Choices) => stage.choose(next),
 
     /** Another way to look at the same cards, with only this box on the page when one is named. */

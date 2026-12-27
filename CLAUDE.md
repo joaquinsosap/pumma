@@ -243,6 +243,11 @@ handed back to the user to check.
   nearly every task comes last (`tagRanks`, `lib/project-map.ts`). With tags
   picked, the others are in `card.rest`: a save sends `labels` and `rest`
   together, or the ones nobody picked come off the task.
+- **A main tag ("v1") decides what a project's page shows, never a lane.** It
+  stays in `card.rest` (`mainTags`, `use-main-tag.ts`). The engine only gets the
+  tasks that show, so a save of `after` goes through `withHidden`, or the links
+  to the others are lost. The colours there come from `apart()`: two tags that
+  look alike don't stay so, and nothing is written on the tag.
 - **The drawings of a project's page stand still in a hidden pane.** Colours
   that fade stay at their first value there, so a screenshot shows cards in a
   colour they don't have. Read the computed style before fixing one.
