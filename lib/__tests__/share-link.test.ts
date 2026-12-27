@@ -88,6 +88,8 @@ describe("what a link says about itself", () => {
     expect(kindOf("https://www.instagram.com/somebody/reel/x/")).toBe("Instagram reel");
     expect(kindOf("https://www.instagram.com/p/x/")).toBe("Instagram post");
     expect(kindOf("https://www.instagram.com/somebody/")).toBe("Instagram page");
+    expect(kindOf("https://www.instagram.com/share/AbC12dEfG")).toBe("From Instagram");
+    expect(kindOf("https://www.instagram.com/share/reel/AbC12dEfG/")).toBe("Instagram reel");
     expect(kindOf("https://youtu.be/x")).toBe("YouTube video");
     expect(kindOf("https://www.youtube.com/shorts/x")).toBe("YouTube short");
     expect(kindOf("https://vm.tiktok.com/x")).toBe("TikTok video");

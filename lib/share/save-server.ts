@@ -67,7 +67,7 @@ import {
   readIn,
   taskRefusal,
 } from "@/lib/sharing/rules";
-import { dayOfStamp } from "@/lib/timezone";
+import { dayOfStamp, formatTimeHMInTz } from "@/lib/timezone";
 import { pickTimezone } from "@/lib/timezone-server";
 import { noteBody } from "@/lib/validation";
 
@@ -171,10 +171,15 @@ export async function saveShare(
     notes.find((n) => isSame(n, n.body, found));
   if (before) return answerAgain(before);
 
+  const now = new Date();
   const shared = await sharedTag(userId, tags);
   const tagIds = withLifeTags(shared ? [shared] : [], "both", tags);
   const doc = {
-    ...sharedContent(found, today),
+    ...sharedContent(
+      found,
+      { day: today, time: formatTimeHMInTz(now, timeZone) },
+      new Set([...tasks, ...notes].map((row) => row.title)),
+    ),
     userId,
     tagIds,
     priority: "med" as const,
@@ -189,7 +194,7 @@ export async function saveShare(
     completedAt: null,
     ...(found.text ? { guestText: true } : {}),
     sourceUrl: keptLink(found.url),
-    sourceAt: new Date().toISOString(),
+    sourceAt: now.toISOString(),
     sourceFrom: from,
   };
   const _id = shareId(userId, found);

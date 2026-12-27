@@ -113,6 +113,8 @@ export function siteOf(link: string | null | undefined): string | null {
 /** Sites whose links say nothing by themselves, and what one of them is. First match wins. */
 const KINDS: [RegExp, string][] = [
   [/^instagram\.com\/(?:[^/]+\/)?reels?\//, "Instagram reel"],
+  // What Instagram's own share button gives: "/share/code", a reel or a post, and only opening it would tell which.
+  [/^instagram\.com\/share\/(?!p\/)/, "From Instagram"],
   [/^instagram\.com\/stories\//, "Instagram story"],
   [/^instagram\.com\/(?:[^/]+\/)?(?:p|tv)\//, "Instagram post"],
   [/^instagram\.com\//, "Instagram page"],

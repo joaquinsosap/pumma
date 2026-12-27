@@ -97,9 +97,21 @@ describe("sharing something", () => {
       status: "todo",
       lifeArea: "both",
     });
-    expect(task.title).toMatch(/^Instagram reel, [A-Z][a-z]{2} \d+$/);
+    expect(task.title).toMatch(/^Instagram reel, [A-Z][a-z]{2} \d+, \d\d:\d\d$/);
     expect(task.guestText).toBeFalsy();
     expect(await tagNames(task.tagIds)).toEqual(["personal", "shared", "work"]);
+  });
+
+  it("names two of a kind apart when they come in the same minute", async () => {
+    vi.useFakeTimers({ now: new Date("2026-12-27T11:49:26Z"), toFake: ["Date"] });
+    try {
+      await shared("https://www.instagram.com/share/AbC12dEfG");
+      await shared("https://www.instagram.com/share/HiJ34kLmN");
+    } finally {
+      vi.useRealTimers();
+    }
+    const names = (await mine()).map((t) => t.title).sort();
+    expect(names[1]).toBe(`${names[0]} (2)`);
   });
 
   it("takes an app's words as words: no tag, no day, and a stranger's", async () => {
@@ -372,7 +384,7 @@ describe("the day it is", () => {
       await updateSettings(me.id, { timezone: "America/Montevideo" });
       await shared(REEL);
       expect((await mine())[0]).toMatchObject({
-        title: "Instagram reel, Dec 26",
+        title: "Instagram reel, Dec 26, 23:10",
         createdAt: "2026-12-26",
       });
     } finally {

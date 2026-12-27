@@ -45,16 +45,38 @@ export function sharedWhen(
 
 const nameOf = (url: string | null) => (url ? kindOf(url) : "Something shared");
 
-/** What it is called when neither the app nor the person said: "Instagram reel, Dec 26". */
-export const autoTitle = (url: string | null, day: string): string =>
-  `${nameOf(url)}, ${monthDay(day)}`;
+/** The day and the hour something was shared, on the person's own clock. */
+export type SharedAt = { day: string; time: string };
+
+/**
+ * What it is called when neither the app nor the person said: "Instagram reel,
+ * Dec 26, 23:10". Several shared in one minute get a number, or a row of them
+ * reads as one thing.
+ */
+export function autoTitle(
+  url: string | null,
+  { day, time }: SharedAt,
+  taken: ReadonlySet<string> = new Set(),
+): string {
+  const title = `${nameOf(url)}, ${monthDay(day)}, ${time}`;
+  let next = title;
+  for (let n = 2; taken.has(next); n++) next = `${title} (${n})`;
+  return next;
+}
+
+/** What PUMMA called some of them at first. A better name still replaces it. */
+const OLD_NAMES: Record<string, string> = { "From Instagram": "Instagram page" };
 
 /** Whether it still has that name, so a better one replaces nobody's words. */
 export function isAutoTitle(title: string, url: string | null): boolean {
-  const start = `${nameOf(url)}, `;
-  return (
-    title.startsWith(start) &&
-    /^[A-Z][a-z]{2} \d{1,2}$/.test(title.slice(start.length))
+  const name = nameOf(url);
+  return [name, OLD_NAMES[name]].some(
+    (start) =>
+      start !== undefined &&
+      title.startsWith(`${start}, `) &&
+      /^[A-Z][a-z]{2} \d{1,2}(?:, \d\d:\d\d(?: \(\d+\))?)?$/.test(
+        title.slice(start.length + 2),
+      ),
   );
 }
 
@@ -67,9 +89,10 @@ export function namedAfter(text: string): { title: string; rest: string } {
 /** How a share is stored: the app's own words name it, and the link is a field of its own. */
 export function sharedContent(
   found: FoundLink,
-  day: string,
+  at: SharedAt,
+  taken?: ReadonlySet<string>,
 ): { title: string; description: string } {
-  if (!found.text) return { title: autoTitle(found.url, day), description: "" };
+  if (!found.text) return { title: autoTitle(found.url, at, taken), description: "" };
   const { title, rest } = namedAfter(found.text);
   return { title, description: rest };
 }

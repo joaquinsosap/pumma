@@ -11,7 +11,10 @@ import {
 } from "@/lib/share/words";
 
 const REEL = "https://www.instagram.com/reel/AbC/";
+/** The kind of link Instagram's own share button gives. */
+const FROM_INSTAGRAM = "https://www.instagram.com/share/AbC12dEfG";
 const DAY = "2026-12-26";
+const AT = { day: DAY, time: "23:10" };
 
 const tag = (id: string, name: string, over: Partial<Tag> = {}): Tag => ({
   id,
@@ -29,7 +32,7 @@ const TAGS = [tag("t1", "roblox"), tag("t2", "idea")];
 
 describe("the name of a shared thing", () => {
   it("is what the app sent with it", () => {
-    expect(sharedContent({ url: REEL, text: "How to light a scene" }, DAY)).toEqual({
+    expect(sharedContent({ url: REEL, text: "How to light a scene" }, AT)).toEqual({
       title: "How to light a scene",
       description: "",
     });
@@ -37,20 +40,44 @@ describe("the name of a shared thing", () => {
 
   it("is the start of a long text, which is kept whole below", () => {
     const text = "One two three four five six seven eight nine ten eleven twelve thirteen\nsecond line";
-    const { title, description } = sharedContent({ url: REEL, text }, DAY);
+    const { title, description } = sharedContent({ url: REEL, text }, AT);
     expect(title).toBe("One two three four five six seven eight nine ten eleven twelve…");
     expect(description).toBe(text);
   });
 
   it("says what the link is when nobody said anything", () => {
-    expect(sharedContent({ url: REEL, text: "" }, DAY).title).toBe("Instagram reel, Dec 26");
-    expect(autoTitle("https://example.com/a", "2027-01-02")).toBe("example.com, Jan 2");
+    expect(sharedContent({ url: REEL, text: "" }, AT).title).toBe("Instagram reel, Dec 26, 23:10");
+    expect(autoTitle("https://example.com/a", { day: "2027-01-02", time: "08:05" })).toBe(
+      "example.com, Jan 2, 08:05",
+    );
+  });
+
+  it("gets a number when several come in the same minute", () => {
+    const taken = new Set<string>();
+    const names = [1, 2, 3].map(() => {
+      const title = autoTitle(FROM_INSTAGRAM, AT, taken);
+      taken.add(title);
+      return title;
+    });
+    expect(names).toEqual([
+      "From Instagram, Dec 26, 23:10",
+      "From Instagram, Dec 26, 23:10 (2)",
+      "From Instagram, Dec 26, 23:10 (3)",
+    ]);
+    for (const name of names) expect(isAutoTitle(name, FROM_INSTAGRAM)).toBe(true);
   });
 
   it("is told apart from a name somebody gave", () => {
-    expect(isAutoTitle("Instagram reel, Dec 26", REEL)).toBe(true);
+    expect(isAutoTitle("Instagram reel, Dec 26, 23:10", REEL)).toBe(true);
     expect(isAutoTitle("Instagram reel, lights", REEL)).toBe(false);
+    expect(isAutoTitle("Instagram reel, Dec 26, 23:10 lights", REEL)).toBe(false);
     expect(isAutoTitle("Lights", REEL)).toBe(false);
+  });
+
+  it("is still known the way it was written before", () => {
+    expect(isAutoTitle("Instagram reel, Dec 26", REEL)).toBe(true);
+    expect(isAutoTitle("Instagram page, Dec 27", FROM_INSTAGRAM)).toBe(true);
+    expect(isAutoTitle("Instagram page, Dec 27", REEL)).toBe(false);
   });
 });
 
