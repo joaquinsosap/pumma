@@ -86,6 +86,7 @@ export const getTaskTool = defineTool({
       ...(start ? [`start ${start}`] : []),
       ...(end ? [`end ${end}`] : []),
       task.due ? `due ${task.due}` : "no due date",
+      ...(task.after?.length ? [`comes after ${task.after.join(", ")}`] : []),
     ];
     const lines = hasOthersWords(task)
       ? [...facts, ...othersSection("Written by other people too", words)]
@@ -116,6 +117,8 @@ export const getTaskTool = defineTool({
         start,
         end,
         due: task.due,
+        // What has to be finished first, as set_task_links takes it.
+        after: task.after ?? [],
         projectId: task.projectId,
         goalId: task.goalId,
         lifeArea: task.lifeArea,

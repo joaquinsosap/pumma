@@ -67,6 +67,8 @@ function detailOf(t: Task, tags: Map<string, Tag>, timeZone: string) {
     createdAt: t.createdAt,
     /** The day it was finished, on the user's own calendar. */
     completedOn: dayOfStamp(t.completedAt, timeZone),
+    /** What has to be finished first. */
+    after: t.after ?? [],
     subtasks: t.subtasks.map((s) => ({
       id: s.id,
       title: s.title,
@@ -79,6 +81,7 @@ function detailLine(d: ReturnType<typeof detailOf>): string {
   const bits: string[] = [d.lifeArea];
   if (d.tags.length) bits.push(`tags ${d.tags.map((t) => t.name).join(", ")}`);
   if (d.completedOn) bits.push(`finished ${d.completedOn}`);
+  if (d.after.length) bits.push(`comes after ${d.after.join(", ")}`);
   if (d.subtasks.length) {
     const list = d.subtasks.map((s) => `[${s.done ? "x" : " "}] ${s.id} ${s.title}`);
     bits.push(`checklist ${list.join("; ")}`);
@@ -201,7 +204,7 @@ export const listTasksTool = defineTool({
       .boolean()
       .optional()
       .describe(
-        "Also give each task's tags, life area, the day it was finished, and its checklist with ids.",
+        "Also give each task's tags, life area, the day it was finished, the tasks it comes after, and its checklist with ids.",
       ),
   }),
   handler: async (input, caller) => {

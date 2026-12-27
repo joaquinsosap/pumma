@@ -66,6 +66,7 @@ import {
   setDates,
   type AskedDates,
 } from "@/lib/task-dates";
+import { AFTER_MAX, closesCircle, linksOf } from "@/lib/project-timeline";
 import { isoDateInTz } from "@/lib/timezone";
 import {
   assertMcpAllowed,
@@ -953,6 +954,95 @@ export const setTaskDates = defineTool({
         ...saved.map(
           (s) =>
             `  ${s.id}  had ${JSON.stringify(s.before)}  has ${JSON.stringify(s.after)}`,
+        ),
+        ...left.map((l) => `  ${l.id}  not changed: ${l.why}`),
+      ].join("\n"),
+      data: { ok: saved.length > 0, saved, left },
+      entityIds: saved.map((s) => s.id),
+    };
+  },
+});
+
+export const setTaskLinks = defineTool({
+  name: "set_task_links",
+  title: "Link tasks in order",
+  description:
+    "Say which tasks come before others in the same project, for up to 100 tasks in one call. They show as lines on the project's timeline. " +
+    "For each task, after is the whole list of tasks it waits for: the ones you leave out are unlinked, and an empty list takes all of them off. " +
+    "Dates don't move: set them with set_task_dates. Two tasks can't wait for each other, directly or through others. " +
+    "The reply gives the list each task had before, so keep it to put it back. A task that can't be linked is left alone and named in the reply; the rest are saved.",
+  opClass: "update",
+  inputSchema: z.object({
+    tasks: z
+      .array(
+        z.strictObject({
+          id: z.string(),
+          after: z
+            .array(z.string())
+            .max(AFTER_MAX)
+            .describe("Ids of the tasks that have to be finished first."),
+        }),
+      )
+      .min(1)
+      .max(100),
+  }),
+  handler: async ({ tasks: asked }, caller) => {
+    const rows = await listTasks(caller.userId);
+    const byId = new Map(rows.map((t) => [t.id, t]));
+    // As they will be, so the order of the list doesn't matter to a circle.
+    const waits = new Map(rows.map((t) => [t.id, t.after ?? []]));
+    const saved: { id: string; before: string[]; after: string[] }[] = [];
+    const left: { id: string; why: string }[] = [];
+    const good = asked.flatMap(({ id, after: given }) => {
+      const task = byId.get(id);
+      const after = [...new Set(given)];
+      const stray = after.find(
+        (o) => o === id || byId.get(o)?.projectId !== task?.projectId,
+      );
+      const why = !task
+        ? "No task with that id."
+        : !task.projectId
+          ? "It is in no project, and links are between tasks of one."
+          : (taskRefused(task, "edit") ??
+            (stray === id
+              ? "It can't come after itself."
+              : stray
+                ? `Task ${stray} is not in the same project.`
+                : null));
+      if (why) {
+        left.push({ id, why });
+        return [];
+      }
+      waits.set(id, after);
+      return [{ id, after }];
+    });
+    for (const { id, after } of good) {
+      const { projectId, after: had = [] } = byId.get(id)!;
+      const near = rows.filter((t) => t.projectId === projectId);
+      const before = had.filter((o) => near.some((t) => t.id === o));
+      const others = near.map((t) => ({
+        id: t.id,
+        after: t.id === id ? [] : waits.get(t.id)!,
+      }));
+      const links = linksOf(others);
+      const round = after.find((o) => closesCircle(links, o, id));
+      if (round) {
+        waits.set(id, before);
+        left.push({ id, why: `Task ${round} already waits for it.` });
+        continue;
+      }
+      if (!(await updateSharedTask(caller.userId, id, { after }))) {
+        left.push({ id, why: "It was deleted meanwhile." });
+        continue;
+      }
+      saved.push({ id, before, after });
+    }
+    return {
+      text: [
+        `Linked ${saved.length} of ${asked.length} tasks.`,
+        ...saved.map(
+          (s) =>
+            `  ${s.id}  came after ${JSON.stringify(s.before)}  comes after ${JSON.stringify(s.after)}`,
         ),
         ...left.map((l) => `  ${l.id}  not changed: ${l.why}`),
       ].join("\n"),

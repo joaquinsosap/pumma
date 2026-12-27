@@ -27,7 +27,7 @@ import {
 import { listShared, reportShared } from "@/lib/mcp/tools/share";
 import {
   createTask, createNote, createProject, createGoal, createHabit, createMeeting,
-  updateTask, setTaskDates, completeTask, moveTask, updateNote, updateProject, updateGoal, updateHabit,
+  updateTask, setTaskDates, setTaskLinks, completeTask, moveTask, updateNote, updateProject, updateGoal, updateHabit,
   updateMeeting, logHabit, setGoalProgress, setTaskTicket,
 } from "@/lib/mcp/tools/write";
 import {
@@ -59,6 +59,7 @@ export const MCP_TOOLS = [
   createMeeting,
   updateTask,
   setTaskDates,
+  setTaskLinks,
   completeTask,
   setTaskTicket,
   moveTask,
