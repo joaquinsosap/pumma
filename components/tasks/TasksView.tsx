@@ -57,7 +57,7 @@ import type { Task, Tag, Project } from "@/lib/schemas";
 import type { SelectionController } from "@/lib/use-task-selection";
 import { TaskList } from "@/components/tasks/TaskList";
 import { CarryoverSection } from "@/components/tasks/CarryoverSection";
-import { TaskDetailPanel } from "@/components/tasks/TaskDetailPanel";
+import { sealedClass, TaskDetailPanel } from "@/components/tasks/TaskDetailPanel";
 import { BulkEditPanel } from "@/components/tasks/BulkEditPanel";
 import { SelectionBar } from "@/components/tasks/SelectionBar";
 import { BottomSheet } from "@/components/ui/bottom-sheet";
@@ -830,7 +830,7 @@ export function TasksView({
               Only ONE is mounted at a time — `hidden lg:block` would keep both
               alive, and two editors autosaving the same task overwrite each
               other's drafts. */}
-          <div className="hidden min-h-0 overflow-hidden bg-surface2/20 lg:block">
+          <div className="relative hidden min-h-0 overflow-hidden bg-surface2/20 lg:block">
             {selection.active ? (
               isDesktop && (
                 <BulkEditPanel
@@ -844,7 +844,7 @@ export function TasksView({
               isDesktop && (
                 <div
                   key={selectedTask.id}
-                  className="animate-pumma-swap h-full"
+                  className={cn("animate-pumma-swap", sealedClass)}
                 >
                   <TaskDetailPanel
                     task={selectedTask}

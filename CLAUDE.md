@@ -185,6 +185,11 @@ handed back to the user to check.
   that holds rows and can move itself carries `data-calm`, or its rows slide
   twice. A list that takes the new tasks in a plain effect draws them a paint
   late and jumps, which is why `KanbanBoard` uses a layout effect.
+- **A text box beside a long list lays the whole list out again for each
+  letter.** With 400 tasks on the page that was a tenth of a second a key. The
+  panel's holder has `sealedClass` (`TaskDetailPanel.tsx`): `contain: strict`
+  does this only on a box with a place of its own, never on a flex or grid
+  item. Measure typing with many rows, the sample data has 16.
 - **`border-ink` can't mark a selection.** The tour section of `globals.css`
   forces `.border-ink` to a pale `var(--rim)`. Use a ring.
 - **The theme redraws any button that names a border or surface colour.** The

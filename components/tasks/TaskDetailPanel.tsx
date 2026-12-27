@@ -2,7 +2,6 @@
 
 import {
   useCallback,
-  useLayoutEffect,
   useOptimistic,
   useRef,
   useState,
@@ -24,6 +23,7 @@ import {
 } from "@/lib/actions/tasks";
 import { toggleEntityTag } from "@/lib/actions/tags";
 import { TagPicker } from "@/components/tags/TagPicker";
+import { DescriptionBox, DescriptionDraft } from "@/components/tasks/TaskDescription";
 import { TaskDates } from "@/components/tasks/TaskDates";
 import { TaskTimer } from "@/components/tasks/TaskTimer";
 import { TicketBlock } from "@/components/tasks/TicketBlock";
@@ -80,19 +80,12 @@ type Props = {
   };
 };
 
-/** The box grows with what is written in it, up to most of the screen, so a
- *  long description is read and edited without a four-line window onto it. */
-function fitToWords(el: HTMLTextAreaElement) {
-  const frame = el.parentElement;
-  if (!frame) return;
-  // The frame holds its room while the box is measured small, or the panel's scroll is cut short and jumps.
-  frame.style.minHeight = `${frame.offsetHeight}px`;
-  el.style.height = "auto";
-  const edges = el.offsetHeight - el.clientHeight;
-  const most = Math.round(window.innerHeight * 0.6);
-  el.style.height = `${Math.min(el.scrollHeight + edges, most)}px`;
-  frame.style.minHeight = "";
-}
+/**
+ * Where the panel sits beside a list, in a parent that is `relative` and has its size from the page.
+ * The browser lays out the whole page for one letter typed in here, every task of a long list too,
+ * unless the box around it has a place of its own and `contain`: on a grid or flex item that does nothing.
+ */
+export const sealedClass = "absolute inset-0 [contain:strict]";
 
 /** One checklist row. Its title draft lives only while the input has focus, so a title changed elsewhere still shows. */
 function SubtaskRow({
@@ -257,7 +250,7 @@ export function TaskDetailPanel({
         // It is not just wasted: revalidating the root layout empties the
         // client router cache for every route, so each refresh made the
         // sidebar re-prefetch all of its links. This is the panel's hot
-        // path — it fires on every debounced keystroke in the description and
+        // path — it fires on every debounced keystroke in the title and
         // on every field change.
         await trySave(() => updateTaskDetail({ id: task.id, ...patch }), onFail);
       });
@@ -265,24 +258,8 @@ export function TaskDetailPanel({
     [task.id],
   );
 
-  // Autosaves, and survives closing the panel / switching tasks mid-sentence.
-  const [description, setDescription, flushDescription] = useAutosaveDraft(
-    task.description,
-    task.id,
-    (id, value, over) => saveWords("description", id, value, over),
-  );
-
-  const descriptionRef = useRef<HTMLTextAreaElement>(null);
-  const holdDescription = useCallback((el: HTMLTextAreaElement | null) => {
-    if (!el) return;
-    descriptionRef.current = el;
-    fitToWords(el);
-  }, []);
-  useLayoutEffect(() => {
-    if (descriptionRef.current) fitToWords(descriptionRef.current);
-  }, [description]);
-  // The same text in a wide editor, for when the panel is too narrow to write in.
-  const [wideOpen, setWideOpen] = useState(false);
+  const flushRef = useRef<() => void>(null);
+  const flushDescription = useCallback(() => flushRef.current?.(), []);
 
   // Closing commits any pending description first. The unmount cleanup above is
   // a backstop, but an action fired while the tree is being torn down inside a
@@ -591,67 +568,8 @@ export function TaskDetailPanel({
               )}
             </p>
           ) : (
-          <div className="relative">
-            <textarea
-              ref={holdDescription}
-              value={description}
-              onChange={(e) => setDescription(e.target.value)}
-              onBlur={flushDescription}
-              placeholder="Add notes, context, links…"
-              rows={wide ? 12 : 4}
-              className="block w-full resize-none overflow-y-auto rounded-lg border border-border bg-surface2/50 py-2.5 pl-3 pr-9 text-[14px] leading-relaxed text-ink outline-none transition-colors placeholder:text-faint2 focus:border-faint"
-            />
-            <button
-              type="button"
-              onClick={() => setWideOpen(true)}
-              title="Open wide"
-              aria-label="Open the description in a wide editor"
-              className="absolute right-1.5 top-1.5 flex h-6 w-6 items-center justify-center rounded-md border border-border bg-surface text-faint transition-colors hover:border-faint hover:text-ink"
-            >
-              <Maximize2 className="h-3 w-3" strokeWidth={2.4} />
-            </button>
-          </div>
+            <DescriptionBox title={task.title} wide={wide} />
           )}
-          <Dialog
-            open={wideOpen}
-            onOpenChange={(open) => {
-              // Leaving the wide editor is a commit, the same as leaving the box.
-              if (!open) flushDescription();
-              setWideOpen(open);
-            }}
-          >
-            {/* Portaled out of the page, but React still hands its touches up
-                to whatever rendered it. On a phone that is the bottom sheet,
-                which reads a downward swipe as "close me": scrolling the text
-                would shut the panel under the editor. */}
-            <DialogContent
-              className="flex h-[min(80dvh,720px)] max-w-3xl flex-col gap-3 p-5"
-              onTouchStart={(e) => e.stopPropagation()}
-              onTouchMove={(e) => e.stopPropagation()}
-              onTouchEnd={(e) => e.stopPropagation()}
-            >
-              <DialogTitle className="pr-8 text-[15px] font-bold leading-snug">
-                {task.title}
-              </DialogTitle>
-              <div className="font-mono text-[10px] font-semibold uppercase tracking-widest text-faint2">
-                Description
-              </div>
-              <textarea
-                autoFocus
-                // Opens ready to carry on writing, not at the first character.
-                onFocus={(e) => {
-                  const end = e.currentTarget.value.length;
-                  e.currentTarget.setSelectionRange(end, end);
-                }}
-                value={description}
-                onChange={(e) => setDescription(e.target.value)}
-                onBlur={flushDescription}
-                placeholder="Add notes, context, links…"
-                className="min-h-0 w-full flex-1 resize-none rounded-lg border border-border bg-surface2/50 px-4 py-3 text-[14.5px] leading-relaxed text-ink outline-none transition-colors placeholder:text-faint2 focus:border-faint"
-              />
-              <div className="font-mono text-[10px] text-faint2">autosaves</div>
-            </DialogContent>
-          </Dialog>
         </section>
 
         {(!viewOnly || subtasks.length > 0) && (
@@ -731,9 +649,15 @@ export function TaskDetailPanel({
     </aside>
   );
 
-  if (!expand) return panel(false);
+  const draft = {
+    task,
+    flushRef,
+    save: (id: string, value: string, over: string[]) =>
+      saveWords("description", id, value, over),
+  };
+  if (!expand) return <DescriptionDraft {...draft}>{panel(false)}</DescriptionDraft>;
   return (
-    <>
+    <DescriptionDraft {...draft}>
       {expand.open ? expand.behind : panel(false)}
       <Dialog open={expand.open} onOpenChange={expand.onOpenChange}>
         <DialogContent
@@ -750,6 +674,6 @@ export function TaskDetailPanel({
           {panel(true)}
         </DialogContent>
       </Dialog>
-    </>
+    </DescriptionDraft>
   );
 }

@@ -24,7 +24,7 @@ import { SortMenu } from "@/components/ui/sort-menu";
 import { updateSettingsAction } from "@/lib/actions/settings";
 import { JoinedProjectPanel } from "@/components/projects/JoinedProjectPanel";
 import { ProjectDetailPanel } from "@/components/projects/ProjectDetailPanel";
-import { TaskDetailPanel } from "@/components/tasks/TaskDetailPanel";
+import { sealedClass, TaskDetailPanel } from "@/components/tasks/TaskDetailPanel";
 import { BulkEditPanel } from "@/components/tasks/BulkEditPanel";
 import { SelectionBar } from "@/components/tasks/SelectionBar";
 import { BottomSheet } from "@/components/ui/bottom-sheet";
@@ -545,24 +545,26 @@ export function ProjectsView({
                     each other (see lib/use-media-query). */}
                 <div
                   key={editingTask.id}
-                  className="hidden min-h-0 overflow-hidden animate-pumma-swap lg:block"
+                  className="relative hidden min-h-0 overflow-hidden animate-pumma-swap lg:block"
                 >
                   {isDesktop && (
-                    <TaskDetailPanel
-                      task={editingTask}
-                      tags={tags}
-                      projects={projects}
-                      onClose={() => void setTaskId(null)}
-                      onBack={{
-                        label: selected.title,
-                        action: () => void setTaskId(null),
-                      }}
-                      expand={{
-                        open: windowed,
-                        onOpenChange: setWindowed,
-                        behind: projectPanel(),
-                      }}
-                    />
+                    <div className={sealedClass}>
+                      <TaskDetailPanel
+                        task={editingTask}
+                        tags={tags}
+                        projects={projects}
+                        onClose={() => void setTaskId(null)}
+                        onBack={{
+                          label: selected.title,
+                          action: () => void setTaskId(null),
+                        }}
+                        expand={{
+                          open: windowed,
+                          onOpenChange: setWindowed,
+                          behind: projectPanel(),
+                        }}
+                      />
+                    </div>
                   )}
                 </div>
                 <BottomSheet open panelHasClose onClose={() => void setTaskId(null)}>
