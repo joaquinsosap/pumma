@@ -206,7 +206,7 @@ export function resolveScope(scope: Scope, input: ScopeInput): ResolvedScope {
       matched = sorted.map((t) => ({
         id: t.id,
         title: t.title,
-        detail: `added ${shortDate(t.createdAt)} · ${STATUS_WORD[t.status] ?? t.status}`,
+        detail: `created ${shortDate(t.createdAt)} · ${STATUS_WORD[t.status] ?? t.status}`,
         from: t.priority,
       }));
       break;
@@ -234,7 +234,7 @@ export function resolveScope(scope: Scope, input: ScopeInput): ResolvedScope {
       matched = sorted.map((h) => ({
         id: h.id,
         title: h.name,
-        detail: `added ${shortDate(h.createdAt)} · ${h.frequency.type}`,
+        detail: `created ${shortDate(h.createdAt)} · ${h.frequency.type}`,
       }));
       break;
     }
@@ -291,7 +291,7 @@ export function resolveScope(scope: Scope, input: ScopeInput): ResolvedScope {
       matched = sorted.map((p) => ({
         id: p.id,
         title: p.title,
-        detail: `${p.progress}% · added ${shortDate(p.createdAt)}`,
+        detail: `${p.progress}% · created ${shortDate(p.createdAt)}`,
       }));
       break;
     }

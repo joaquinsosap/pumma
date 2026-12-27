@@ -13,7 +13,7 @@ export function AddedBy({
   if (!who) return null;
   return (
     <span
-      title={`Added by ${who === "You" ? "you" : who}`}
+      title={`Created by ${who === "You" ? "you" : who}`}
       className={cn(
         "max-w-[120px] shrink-0 truncate font-mono text-[10px] text-faint",
         className,

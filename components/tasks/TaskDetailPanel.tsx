@@ -396,7 +396,7 @@ export function TaskDetailPanel({
                 </span>
               )}
               {others && <span>shared with {others}</span>}
-              {addedBy && <span>added by {addedBy}</span>}
+              {addedBy && <span>created by {addedBy}</span>}
             </div>
           </div>
           {expand && !wide && (

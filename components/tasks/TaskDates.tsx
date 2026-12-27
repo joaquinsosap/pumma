@@ -136,7 +136,7 @@ export function TaskDates({
         </p>
       )}
       <dl className="m-0 mt-2 grid grid-cols-[62px_1fr] gap-x-1.5 gap-y-0.5 text-[12px]">
-        <dt className="text-faint">Added</dt>
+        <dt className="text-faint">Created</dt>
         <dd className="m-0 text-ink">
           {formatDay(task.createdAt, timeZone)}
           {daysApart(task.createdAt, today) >= 300 &&
