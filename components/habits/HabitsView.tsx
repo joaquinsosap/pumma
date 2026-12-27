@@ -34,6 +34,7 @@ import { Check, ChevronDown } from "@/components/icons";
 import { toast } from "sonner";
 import type { Goal, Habit, HabitEntry, Tag } from "@/lib/schemas";
 import { iso, type WeekStart } from "@/lib/date";
+import { withHabitMark } from "@/lib/habit-marks";
 import {
   toggleHabitPeriod,
   archiveHabit,
@@ -167,32 +168,7 @@ export function HabitsView({
   // so undoing clears the whole range rather than a single date.
   const [optimisticEntries, applyToggle] = useOptimistic(
     habitEntries,
-    (
-      state: HabitEntry[],
-      t: {
-        habitId: string;
-        start: string;
-        end: string;
-        markDate: string;
-        done: boolean;
-      },
-    ) => {
-      const inRange = (e: HabitEntry) =>
-        e.habitId === t.habitId && e.date >= t.start && e.date <= t.end;
-      if (!t.done) return state.filter((e) => !inRange(e));
-      return state.some(inRange)
-        ? state
-        : [
-            ...state,
-            {
-              id: `optimistic:${t.habitId}:${t.markDate}`,
-              userId: "optimistic",
-              habitId: t.habitId,
-              date: t.markDate,
-              done: true,
-            },
-          ];
-    },
+    withHabitMark,
   );
 
   const entriesFor = (id: string) =>

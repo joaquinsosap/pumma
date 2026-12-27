@@ -4,7 +4,8 @@ import Link from "next/link";
 import { useOptimistic, useTransition } from "react";
 import { Check } from "@/components/icons";
 import type { Habit, HabitEntry } from "@/lib/schemas";
-import { iso, weekDates, dowLetters, type WeekStart } from "@/lib/date";
+import { iso, type WeekStart } from "@/lib/date";
+import { lastSevenDays, withHabitMark, type HabitMark } from "@/lib/habit-marks";
 import { useTimezone } from "@/components/shell/TimeZoneProvider";
 import { toggleHabitPeriod } from "@/lib/actions/habits";
 import { trySave } from "@/lib/try-save";
@@ -50,10 +51,13 @@ export function HomeHabitsGoals({
   const habits = allHabits.filter((h) => !h.archived);
   const timeZone = useTimezone();
   const td = iso(new Date(), timeZone);
-  const week = weekDates(new Date(), weekStart, timeZone);
-  const letters = dowLetters(weekStart);
+  // Today is always the last box: on a Monday, a calendar week has no day to catch up on.
+  const days = lastSevenDays(td, timeZone);
   const [, startTransition] = useTransition();
-  const [optimisticEntries, setOptimisticEntries] = useOptimistic(habitEntries);
+  const [optimisticEntries, applyMark] = useOptimistic(
+    habitEntries,
+    withHabitMark,
+  );
 
   const entriesFor = (habitId: string) =>
     new Set(
@@ -64,32 +68,20 @@ export function HomeHabitsGoals({
     optimisticEntries.some((e) => e.habitId === h.id && e.date === td),
   ).length;
 
-  // Toggles the habit's own period: for a weekly habit "undone" has to clear
-  // the whole week, or leftover entries keep it green.
-  const toggle = (habitId: string, start: string, end: string) => {
-    const inRange = (e: { habitId: string; date: string }) =>
-      e.habitId === habitId && e.date >= start && e.date <= end;
-    const done = !optimisticEntries.some(inRange);
+  // A press on a habit: its own period (a weekly habit "undone" has to clear
+  // the whole week, or leftover entries keep it green) or one past day.
+  const toggle = (period: Omit<HabitMark, "done">) => {
+    const done = !optimisticEntries.some(
+      (e) =>
+        e.habitId === period.habitId &&
+        e.date >= period.start &&
+        e.date <= period.end,
+    );
     startTransition(async () => {
-      setOptimisticEntries(
-        !done
-          ? optimisticEntries.filter((e) => !inRange(e))
-          : [
-              ...optimisticEntries,
-              {
-                id: "tmp",
-                userId: "optimistic",
-                habitId,
-                date: td,
-                done: true,
-              },
-            ],
-      );
+      applyMark({ ...period, done });
       // The action revalidates the route; the optimistic entry above holds
       // until that lands — no extra refresh round-trip.
-      await trySave(() =>
-        toggleHabitPeriod({ habitId, start, end, markDate: td, done }),
-      );
+      await trySave(() => toggleHabitPeriod({ ...period, done }));
     });
   };
 
@@ -106,31 +98,32 @@ export function HomeHabitsGoals({
           </WidgetHeaderLink>
           <CaptureButton type="habit" compact />
         </WidgetHeader>
+        {/* Room for the list's scrollbar here too, or each letter sits beside its box. */}
         <div
-          className={cn("mb-2 border-b border-border2 pb-2", habitWeekRowClass)}
+          className={cn(
+            "mb-2 overflow-hidden border-b border-border2 pb-2 xl:[scrollbar-gutter:stable]",
+            habitWeekRowClass,
+          )}
         >
           <span />
           <span />
           <HabitWeekStrip>
-            {week.map((d, i) => {
-              const isToday = iso(d, timeZone) === td;
-              return (
-                <span
-                  key={iso(d, timeZone)}
-                  className={cn(
-                    habitWeekCellClass,
-                    "text-center font-mono text-[9px] leading-3",
-                    isToday ? "font-bold text-ink" : "text-faint2",
-                  )}
-                >
-                  {letters[i]}
-                </span>
-              );
-            })}
+            {days.map((d) => (
+              <span
+                key={d.date}
+                className={cn(
+                  habitWeekCellClass,
+                  "text-center font-mono text-[9px] leading-[15px]",
+                  d.date === td ? "font-bold text-ink" : "text-faint2",
+                )}
+              >
+                {d.letter}
+              </span>
+            ))}
           </HabitWeekStrip>
           <span />
         </div>
-        <div className="flex flex-col gap-2 max-xl:overflow-visible xl:overflow-y-auto">
+        <div className="flex flex-col gap-2 max-xl:overflow-visible xl:overflow-y-auto xl:[scrollbar-gutter:stable]">
           {habits.map((h) => {
             const set = entriesFor(h.id);
             const freq = normalizeHabitFrequency(h.frequency.type);
@@ -143,7 +136,9 @@ export function HomeHabitsGoals({
               <div key={h.id} className={habitWeekRowClass}>
                 <button
                   type="button"
-                  onClick={() => toggle(h.id, period.start, period.end)}
+                  onClick={() =>
+                    toggle({ habitId: h.id, ...period, markDate: td })
+                  }
                   className={cn(
                     "flex h-[19px] w-[19px] shrink-0 items-center justify-center rounded-md border-[1.8px]",
                     doneToday
@@ -169,8 +164,7 @@ export function HomeHabitsGoals({
                 </Link>
                 {freq === "daily" ? (
                   <HabitWeekStrip>
-                    {week.map((d) => {
-                      const ds = iso(d, timeZone);
+                    {days.map(({ date: ds, weekday }) => {
                       const on = set.has(ds);
                       const isToday = ds === td;
                       // A day this habit does not run on keeps its slot and
@@ -190,9 +184,25 @@ export function HomeHabitsGoals({
                         );
                       }
                       return (
-                        <span
+                        <button
                           key={ds}
-                          className={habitWeekCellClass}
+                          type="button"
+                          onClick={() =>
+                            toggle({
+                              habitId: h.id,
+                              start: ds,
+                              end: ds,
+                              markDate: ds,
+                            })
+                          }
+                          aria-pressed={on}
+                          aria-label={`${h.name}, ${isToday ? "today" : weekday}`}
+                          title={`${on ? "Untick" : "Tick"} ${isToday ? "today" : weekday}`}
+                          // The press lands on the gap around a box too, up to its neighbours.
+                          className={cn(
+                            habitWeekCellClass,
+                            "relative cursor-pointer p-0 transition-transform after:absolute after:-inset-x-[2.5px] after:-inset-y-1.5 hover:scale-[1.18] motion-reduce:transform-none",
+                          )}
                           style={{
                             background: on
                               ? "oklch(0.6 0.13 155)"
@@ -338,7 +348,7 @@ function CadencePill({
           : `Not done yet ${frequency === "weekly" ? "this week" : "this month"}`
       }
       className={cn(
-        "flex h-[15px] min-w-[102px] items-center justify-center gap-1 rounded-full border px-2 font-mono text-[8.5px] uppercase tracking-wider",
+        "flex h-[15px] min-w-[135px] items-center justify-center gap-1 rounded-full border px-2 font-mono text-[8.5px] uppercase tracking-wider",
         done
           ? "border-transparent bg-habits/15 font-bold text-habits"
           : "border-border text-faint2",
