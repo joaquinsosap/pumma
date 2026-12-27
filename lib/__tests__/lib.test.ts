@@ -13,6 +13,7 @@ import {
   parseNoteCapture,
   splitDescription,
   toggleTagInText,
+  tokenizeOmniInput,
 } from "@/lib/parse";
 import { isReservedTagName } from "@/lib/omni-reserved";
 import { defaultNoteTitle } from "@/lib/date";
@@ -115,6 +116,45 @@ describe("parseOmni", () => {
     const r = parseOmni("pay rent tomorrow", tags, ref, undefined, TZ);
     expect(r.due).toBe("2026-06-22");
     expect(r.dateLabel).toBeTruthy();
+  });
+
+  describe("a pasted link", () => {
+    it("stays whole: nothing in it is a tag, a day, a priority or a colon", () => {
+      for (const link of [
+        "https://example.com/post#section-2",
+        "https://youtu.be/abc?t=5pm",
+        "https://example.com/friday/2026-12-31",
+        "https://example.com/a!high",
+        "https://example.com/wiki/Talk:Main",
+      ]) {
+        expect(parseOmni(link, []), link).toMatchObject({
+          title: link,
+          description: "",
+          tagIds: [],
+          newTagNames: [],
+          due: null,
+          hasPriorityToken: false,
+          pendingTag: null,
+        });
+      }
+    });
+
+    it("leaves the words around it as they were read before", () => {
+      const p = parseOmni("#ai read https://example.com/a#b tomorrow !high", []);
+      expect(p.title).toBe("read https://example.com/a#b");
+      expect(p.newTagNames).toEqual(["ai"]);
+      expect(p.due).not.toBeNull();
+      expect(p.priority).toBe("high");
+      expect(parseOmni("read: https://example.com/a", [])).toMatchObject({
+        title: "read",
+        description: "https://example.com/a",
+      });
+    });
+
+    it("gets no colour of a tag in the bar", () => {
+      const tokens = tokenizeOmniInput("https://example.com/a#b #ai", []);
+      expect(tokens.filter((t) => t.kind === "tag").map((t) => t.text)).toEqual(["#ai"]);
+    });
   });
 
   describe("a day sets the due date, a clock time its hour too, a duration never", () => {

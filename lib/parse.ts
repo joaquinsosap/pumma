@@ -15,6 +15,7 @@ import {
 import { inOrder, shiftDays } from "@/lib/task-dates";
 import { getDefaultTimezone } from "@/lib/timezone";
 import { paint } from "@/lib/themes";
+import { linkSpans } from "@/lib/share/link";
 
 /** Preview color for #tags that do not exist yet (created on save). */
 export const NEW_TAG_PREVIEW_COLOR = "oklch(0.58 0.06 265)";
@@ -29,6 +30,15 @@ export const NEW_TAG_PREVIEW_COLOR = "oklch(0.58 0.06 265)";
 export const OMNI_TOKEN_RE = /#([a-z0-9][\w./-]*)/gi;
 /** The same thing, anchored to the end, for "what am I typing right now". */
 export const OMNI_TOKEN_END_RE = /#([a-z0-9][\w./-]*)$/i;
+
+/** The text with every link blanked out, letter for letter: nothing in an address is a tag, a day or a colon, and every place in it stays the same. */
+function withoutLinks(text: string): string {
+  let out = text;
+  for (const [start, end] of linkSpans(text)) {
+    out = out.slice(0, start) + "_".repeat(end - start) + out.slice(end);
+  }
+  return out;
+}
 
 export type ParseResult = {
   title: string;
@@ -79,6 +89,7 @@ export function parseOmni(
   const pad = (n: number) => String(n).padStart(2, "0");
   const dateOrder = options?.dateOrder ?? "dmy";
   let title = text;
+  const plain = withoutLinks(text);
   const tagIds: string[] = [];
   const pills: ParseResult["pills"] = [];
 
@@ -92,7 +103,7 @@ export function parseOmni(
   let dateToken: string | null = null;
   const placed: Placed = { start: null, end: null, due: null };
 
-  const tagMatches = [...text.matchAll(new RegExp(OMNI_TOKEN_RE.source, "gi"))];
+  const tagMatches = [...plain.matchAll(new RegExp(OMNI_TOKEN_RE.source, "gi"))];
   const labels: string[] = [];
   // Where the days that already have their place stand, so none is read again as the due date.
   const spoken: [number, number][] = [];
@@ -121,11 +132,11 @@ export function parseOmni(
       const day = resolveDateToken(name, ref, dateOrder);
       if (day) {
         const at = m.index ?? 0;
-        const role = roleBefore(text, at, placed);
+        const role = roleBefore(plain, at, placed);
         if (role) lifted.push([role.index, at]);
         if (role && role.is !== "due" && !placed[role.is]) {
           const end = at + m[0].length;
-          const time = timeAfter(text, end, ref, dateOrder, day.date);
+          const time = timeAfter(plain, end, ref, dateOrder, day.date);
           if (time) lifted.push([end, time.index + time.text.length]);
           placed[role.is] = {
             value: time ? stamp(time.date, true) : day.date,
@@ -154,7 +165,7 @@ export function parseOmni(
   // TODO: the "!high" form predates "#high" and is kept only so existing
   // muscle memory keeps working. Drop it once "#" is the only prefix.
   if (!options?.forNote) {
-    const pm = text.match(/!(high|med|low|h|m|l)\b/i);
+    const pm = plain.match(/!(high|med|low|h|m|l)\b/i);
     if (pm) {
       lifted.push([pm.index ?? 0, (pm.index ?? 0) + pm[0].length]);
       const x = pm[1].toLowerCase();
@@ -166,7 +177,7 @@ export function parseOmni(
   let dateLabel: string | null = null;
   // Days with a word that says what they are, before the first plain one is taken as the due date.
   if (!options?.forNote) {
-    for (const day of placedDays(text, ref, dateOrder, placed, lifted)) {
+    for (const day of placedDays(plain, ref, dateOrder, placed, lifted)) {
       spoken.push([day.index, day.index + day.text.length]);
       labels.push(day.label);
     }
@@ -186,7 +197,7 @@ export function parseOmni(
       due = day;
       dateLabel = hit.label;
       // "#friday 5pm": the # names the day, and the clock time beside it still counts.
-      const time = heardTime(text, ref, dateOrder, day);
+      const time = heardTime(plain, ref, dateOrder, day);
       if (time) {
         lifted.push([time.index, time.index + time.text.length]);
         const clock = `${pad(time.date.getHours())}:${pad(time.date.getMinutes())}`;
@@ -196,7 +207,7 @@ export function parseOmni(
     }
   }
   if (!options?.forNote && !due) {
-    const heard = heardDay(text, ref, dateOrder, spoken);
+    const heard = heardDay(plain, ref, dateOrder, spoken);
     if (heard) {
       lifted.push([heard.index, heard.index + heard.text.length]);
       const dd = heard.date;
@@ -226,7 +237,7 @@ export function parseOmni(
   const newTagNames = pills.filter((p) => p.isNew).map((p) => p.name);
 
   let pendingTag: ParseResult["pendingTag"] = null;
-  const pendingMatch = text.match(OMNI_TOKEN_END_RE);
+  const pendingMatch = plain.match(OMNI_TOKEN_END_RE);
   if (pendingMatch) {
     const name = pendingMatch[1].toLowerCase();
     if (!pills.some((p) => p.name === name)) {
@@ -238,7 +249,7 @@ export function parseOmni(
   }
 
   const hasPriorityToken =
-    priorityToken !== null || /!(high|med|low|h|m|l)\b/i.test(text);
+    priorityToken !== null || /!(high|med|low|h|m|l)\b/i.test(plain);
 
   // "Pay rent: the landlord wants a transfer": title before the colon, the
   // rest becomes the description, same idea as note capture. Runs last, on the
@@ -886,12 +897,13 @@ export function tokenizeOmniInput(
 ): OmniInputToken[] {
   const showTags = options?.showTags !== false;
   const showPriority = options?.showPriority !== false;
+  const plain = withoutLinks(text);
 
   type Match = { start: number; end: number; token: OmniInputToken };
   const matches: Match[] = [];
 
   if (showTags) {
-    for (const m of text.matchAll(new RegExp(OMNI_TOKEN_RE.source, "gi"))) {
+    for (const m of plain.matchAll(new RegExp(OMNI_TOKEN_RE.source, "gi"))) {
       if (m.index === undefined) continue;
       const name = m[1].toLowerCase();
       // A date is not a tag it hasn't heard of — it gets its own colour, or
@@ -920,7 +932,7 @@ export function tokenizeOmniInput(
   }
 
   if (showPriority) {
-    for (const m of text.matchAll(/!(high|med|low|h|m|l)\b/gi)) {
+    for (const m of plain.matchAll(/!(high|med|low|h|m|l)\b/gi)) {
       if (m.index === undefined) continue;
       const x = m[1].toLowerCase();
       const level: "low" | "med" | "high" =
@@ -977,7 +989,8 @@ export function tokenizeOmniInput(
  * A colon with nothing on one side of it isn't a split either, so a title
  * ending in one goes on being a title while you type the rest.
  */
-export function descriptionColonIndex(text: string): number | null {
+export function descriptionColonIndex(raw: string): number | null {
+  const text = withoutLinks(raw);
   for (let i = 0; i < text.length; i++) {
     if (text[i] !== ":") continue;
     if (text.startsWith("//", i + 1)) continue;
