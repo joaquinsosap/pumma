@@ -5,6 +5,7 @@ import { Plus } from "@/components/icons";
 import type { Project, Tag } from "@/lib/schemas";
 import { addTagAction } from "@/lib/actions/settings";
 import { canCreateTag, suggestTags, tagQuery } from "@/lib/tag-suggest";
+import { isLifeTag } from "@/lib/life-area-sync";
 import { isReservedTagName } from "@/lib/omni-reserved";
 import { trySave } from "@/lib/try-save";
 import { paint } from "@/lib/themes";
@@ -26,7 +27,13 @@ type Options = {
   /** Ranks this project's tags first and says where other projects' tags would move it. */
   projectId?: string | null;
   projects?: Project[];
+  /** Answers in `chips`, on the input's own line and in the order given, instead of in the list under it. */
+  beside?: boolean;
 };
+
+/** One line of tags that runs off to the right and fades there, instead of wrapping. */
+export const chipLineClass =
+  "overflow-hidden pr-6 [mask-image:linear-gradient(to_right,#000_calc(100%-24px),transparent)]";
 
 /** The type-in tag box, as an input and the list under it, for callers to place in their own layout. */
 export function useTagSearch({
@@ -39,6 +46,7 @@ export function useTagSearch({
   explainTaken,
   projectId = null,
   projects,
+  beside = false,
 }: Options) {
   const listId = useId();
   const inputRef = useRef<HTMLInputElement>(null);
@@ -47,7 +55,10 @@ export function useTagSearch({
   const [active, setActive] = useState(0);
   const [creating, setCreating] = useState(false);
 
-  const options = suggestTags(candidates, [], query, projectId);
+  const options =
+    beside && !tagQuery(query)
+      ? candidates.filter((t) => !isLifeTag(t.name))
+      : suggestTags(candidates, [], query, projectId);
   const offerCreate = Boolean(onCreated) && canCreateTag(tags, query);
   const count = options.length + (offerCreate ? 1 : 0);
   const highlighted = Math.max(0, Math.min(active, count - 1));
@@ -68,6 +79,15 @@ export function useTagSearch({
   useEffect(() => {
     if (showing) listRef.current?.scrollIntoView({ block: "nearest" });
   }, [showing]);
+
+  // The chips run past the edge of their line: bring the one Enter takes back into it.
+  const litId = `${listId}-${highlighted}`;
+  useEffect(() => {
+    if (!showing || !beside) return;
+    const lit = document.getElementById(litId);
+    if (highlighted === 0) lit?.parentElement?.scrollTo({ left: 0 });
+    else lit?.scrollIntoView({ block: "nearest", inline: "nearest" });
+  }, [showing, beside, litId, highlighted, query]);
 
   const close = () => {
     setQuery("");
@@ -114,10 +134,14 @@ export function useTagSearch({
       }}
       onBlur={close}
       onKeyDown={(e) => {
-        if (e.key === "ArrowDown") {
+        // Chips lie sideways: right goes on once the caret is at the end of the word, left comes back.
+        const atEnd = e.currentTarget.selectionStart === query.length;
+        const right = beside && e.key === "ArrowRight" && atEnd;
+        const left = beside && e.key === "ArrowLeft" && atEnd && highlighted > 0;
+        if (e.key === "ArrowDown" || right) {
           e.preventDefault();
           if (count > 0) setActive(Math.min(highlighted + 1, count - 1));
-        } else if (e.key === "ArrowUp") {
+        } else if (e.key === "ArrowUp" || left) {
           e.preventDefault();
           setActive(Math.max(highlighted - 1, 0));
         } else if (e.key === "Enter") {
@@ -207,8 +231,62 @@ export function useTagSearch({
     </div>
   ) : null;
 
+  const chip = (i: number, onClick: () => void, children: React.ReactNode, fresh = false) => (
+    <div
+      key={fresh ? "create" : options[i].id}
+      id={`${listId}-${i}`}
+      role="option"
+      aria-selected={i === highlighted}
+      onMouseDown={(e) => e.preventDefault()}
+      onClick={onClick}
+      className={cn(
+        "flex shrink-0 cursor-pointer items-center gap-1.5 rounded-lg border px-2 py-1 font-mono text-[11px] font-medium",
+        fresh && "border-dashed",
+        i === highlighted
+          ? "border-faint bg-hover text-ink"
+          : cn("text-muted hover:border-faint", fresh ? "border-faint2" : "border-border bg-surface"),
+      )}
+    >
+      {children}
+    </div>
+  );
+
+  const chips = showing ? (
+    <div id={listId} role="listbox" className="flex min-w-[200px] flex-1 items-center gap-1.5">
+      {options.length > 0 && (
+        <div className={cn("flex min-w-0 items-center gap-1.5 scroll-pr-6", chipLineClass)}>
+          {options.map((tag, i) =>
+            chip(i, () => pick(tag), (
+              <>
+                <span
+                  className="h-2 w-2 shrink-0 rounded-full"
+                  style={{ background: paint(tag.color) }}
+                />
+                {tag.name}
+                {typed && i === highlighted && <span className="text-faint2">↵</span>}
+              </>
+            )),
+          )}
+        </div>
+      )}
+      {offerCreate &&
+        chip(
+          options.length,
+          () => void create(),
+          <>
+            <Plus className="h-3 w-3 shrink-0" />
+            Create &ldquo;{typed}&rdquo;
+          </>,
+          true,
+        )}
+    </div>
+  ) : hint ? (
+    <p className="m-0 min-w-[200px] flex-1 font-mono text-[10px] leading-[1.25] text-faint2">{hint}</p>
+  ) : null;
+
   return {
     input,
+    chips,
     list:
       list ??
       (hint ? (

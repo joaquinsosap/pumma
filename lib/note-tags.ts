@@ -3,25 +3,31 @@ import { isLifeTag } from "@/lib/life-area-sync";
 import { isReservedTagName } from "@/lib/omni-reserved";
 
 /**
- * The tags offered under a note: the ones its owner's notes wear most, most
- * used first. A tag no note wears is not offered, and neither is a joined
- * project's (its owner's) or Personal and Work, which always show.
+ * The tags offered under a note: the ones on the notes touched last come
+ * first, then the ones most notes wear, then the rest, as the line has room.
+ * A joined project's tags (its owner's) are left out, and so are Personal and
+ * Work, which always show.
  */
-export function mostUsedTags(
-  notes: Pick<Note, "tagIds" | "hidden" | "shared">[],
+export function tagsForNotes(
+  notes: Pick<Note, "tagIds" | "hidden" | "shared" | "updatedAt">[],
   tags: Tag[],
-  max = 5,
+  max = 24,
 ): Tag[] {
   const uses = new Map<string, number>();
+  const last = new Map<string, string>();
   for (const note of notes) {
     // Hidden notes stay out of everything but their own list, and somebody else's say nothing about yours.
     if (note.hidden || note.shared?.by) continue;
-    for (const id of note.tagIds) uses.set(id, (uses.get(id) ?? 0) + 1);
+    for (const id of note.tagIds) {
+      uses.set(id, (uses.get(id) ?? 0) + 1);
+      if (note.updatedAt > (last.get(id) ?? "")) last.set(id, note.updatedAt);
+    }
   }
   const used = (tag: Tag) => uses.get(tag.id) ?? 0;
+  const lastUsed = (tag: Tag) => last.get(tag.id) ?? "";
   return tags
-    .filter((t) => used(t) > 0 && !t.shared && !isLifeTag(t.name))
-    .sort((a, b) => used(b) - used(a))
+    .filter((t) => !t.shared && !isLifeTag(t.name))
+    .sort((a, b) => lastUsed(b).localeCompare(lastUsed(a)) || used(b) - used(a))
     .slice(0, max);
 }
 

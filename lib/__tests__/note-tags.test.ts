@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { mostUsedTags, newTagWords, tagWords } from "@/lib/note-tags";
+import { tagsForNotes, newTagWords, tagWords } from "@/lib/note-tags";
 import type { Note, Tag } from "@/lib/schemas";
 
 const tag = (id: string, overrides: Partial<Tag> = {}): Tag => ({
@@ -18,31 +18,58 @@ const tag = (id: string, overrides: Partial<Tag> = {}): Tag => ({
 const note = (tagIds: string[], overrides: Partial<Note> = {}) => ({
   tagIds,
   hidden: false,
+  updatedAt: "2026-12-01",
   ...overrides,
 });
 
 const names = (tags: Tag[]) => tags.map((t) => t.name);
 
 describe("the tags offered under a note", () => {
-  it("puts the ones worn by most notes first", () => {
+  it("puts the ones on the notes touched last first", () => {
+    const notes = [
+      note(["old"], { updatedAt: "2026-11-02" }),
+      note(["old"], { updatedAt: "2026-11-03" }),
+      note(["fresh"], { updatedAt: "2026-12-20" }),
+    ];
+    expect(names(tagsForNotes(notes, [tag("old"), tag("fresh")]))).toEqual([
+      "fresh",
+      "old",
+    ]);
+  });
+
+  it("takes a tag's latest note, wherever that note is in the list", () => {
+    const notes = [
+      note(["shop"], { updatedAt: "2026-12-20" }),
+      note(["idea"], { updatedAt: "2026-12-10" }),
+      note(["shop"], { updatedAt: "2026-10-01" }),
+    ];
+    expect(names(tagsForNotes(notes, [tag("idea"), tag("shop")]))).toEqual([
+      "shop",
+      "idea",
+    ]);
+  });
+
+  it("puts the one more notes wear first among those used the same day", () => {
     const notes = [note(["idea"]), note(["shop", "idea"]), note(["idea"])];
-    expect(names(mostUsedTags(notes, [tag("shop"), tag("idea")]))).toEqual([
+    expect(names(tagsForNotes(notes, [tag("shop"), tag("idea")]))).toEqual([
       "idea",
       "shop",
     ]);
   });
 
-  it("leaves out a tag no note wears, instead of filling the places with it", () => {
+  it("ends with the tags no note wears, in the tags' own order", () => {
     expect(
-      names(mostUsedTags([note(["idea"])], [tag("health"), tag("idea")])),
-    ).toEqual(["idea"]);
+      names(tagsForNotes([note(["idea"])], [tag("health"), tag("home"), tag("idea")])),
+    ).toEqual(["idea", "health", "home"]);
   });
 
-  it("stops at five, and keeps the tags' own order between equals", () => {
-    const seven = ["a", "b", "c", "d", "e", "f", "g"];
-    expect(
-      names(mostUsedTags([note(seven)], seven.map((id) => tag(id)))),
-    ).toEqual(["a", "b", "c", "d", "e"]);
+  it("stops at the most it is asked for", () => {
+    const four = ["a", "b", "c", "d"];
+    expect(names(tagsForNotes([note(four)], four.map((id) => tag(id)), 3))).toEqual([
+      "a",
+      "b",
+      "c",
+    ]);
   });
 
   it("leaves out Personal and Work, and a joined project's tags", () => {
@@ -53,19 +80,19 @@ describe("the tags offered under a note", () => {
       tag("idea"),
     ];
     expect(
-      names(mostUsedTags([note(["p", "w", "theirs", "idea"])], tags)),
+      names(tagsForNotes([note(["p", "w", "theirs", "idea"])], tags)),
     ).toEqual(["idea"]);
   });
 
-  it("counts neither hidden notes nor somebody else's", () => {
+  it("lets neither hidden notes nor somebody else's decide the order", () => {
     const notes = [
-      note(["secret"], { hidden: true }),
-      note(["hers"], { shared: { project: "Trip", by: "Ana" } }),
+      note(["secret"], { hidden: true, updatedAt: "2026-12-20" }),
+      note(["hers"], { shared: { project: "Trip", by: "Ana" }, updatedAt: "2026-12-20" }),
       note(["idea"]),
     ];
     expect(
-      names(mostUsedTags(notes, [tag("secret"), tag("hers"), tag("idea")])),
-    ).toEqual(["idea"]);
+      names(tagsForNotes(notes, [tag("secret"), tag("hers"), tag("idea")])),
+    ).toEqual(["idea", "secret", "hers"]);
   });
 });
 

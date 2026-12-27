@@ -62,7 +62,7 @@ import { hrefWithLife, type LifeView } from "@/lib/life-area";
 import { hasLifeTag, isLifeTag, withLifeTags } from "@/lib/life-area-sync";
 import { noteHref } from "@/lib/note-href";
 import { notePreview } from "@/lib/note-preview";
-import { mostUsedTags, newTagWords, tagWords } from "@/lib/note-tags";
+import { tagsForNotes, newTagWords, tagWords } from "@/lib/note-tags";
 import { nextNoteName } from "@/lib/note-name";
 import { onNewNote } from "@/lib/new-note-arrival";
 import { isEditableTarget } from "@/lib/is-editable-target";
@@ -327,7 +327,7 @@ export function NotesView({
   // Wider screens show both side by side.
   const explicit = Boolean(selected);
   const tagMap = new Map(tags.map((t) => [t.id, t]));
-  const quickTags = useMemo(() => mostUsedTags(notes, tags), [notes, tags]);
+  const quickTags = useMemo(() => tagsForNotes(notes, tags), [notes, tags]);
 
   // Every way of picking a note keeps the address in step: ?note= drives the selection, so a stale one would snap the editor back on the next save.
   const pickNote = (id: string) => {

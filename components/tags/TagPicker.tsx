@@ -7,7 +7,7 @@ import { tagBg } from "@/lib/parse";
 import { isLifeTag, SPECIAL_LIFE_TAGS } from "@/lib/life-area-sync";
 import { paint } from "@/lib/themes";
 import { cn } from "@/lib/utils";
-import { AddTagButton, useTagSearch } from "@/components/tags/TagSearchBox";
+import { AddTagButton, chipLineClass, useTagSearch } from "@/components/tags/TagSearchBox";
 
 type Props = {
   tags: Tag[];
@@ -23,7 +23,7 @@ type Props = {
   disabled?: boolean;
   /** Only the tags given, each a click on or off: nothing to search, nothing new. */
   fixed?: boolean;
-  /** Tags one tap away, after "+ Tag". What it already wears is left out. */
+  /** Tags one tap away, after "+ Tag", and what the box offers first. What it already wears is left out. */
   quick?: Tag[];
 };
 
@@ -37,9 +37,11 @@ export function TagPicker({
   labelsOnly = false,
   disabled = false,
   fixed = false,
-  quick = [],
+  quick,
 }: Props) {
   const [open, setOpen] = useState(false);
+  // With tags one tap away the box answers in their place, to its right. A phone has no room there.
+  const [beside, setBeside] = useState(false);
   // A tag made here shows before the page's own list catches up.
   const [made, setMade] = useState<Tag[]>([]);
 
@@ -54,10 +56,15 @@ export function TagPicker({
     .filter((t): t is Tag => Boolean(t) && !isLifeTag(t!.name));
   const pool = labelsOnly ? all.filter((t) => !t.projectId) : all;
 
+  const near = (quick ?? []).filter((t) => !on.has(t.id));
+  const nearIds = new Set(near.map((t) => t.id));
+
   const box = useTagSearch({
     open,
+    beside,
     tags: all,
-    candidates: pool.filter((t) => !on.has(t.id)),
+    // In the order the line shows them, so opening the box moves nothing.
+    candidates: [...near, ...pool.filter((t) => !on.has(t.id) && !nearIds.has(t.id))],
     projectId,
     projects,
     onPick: (tag) => onToggle(tag.id),
@@ -118,18 +125,31 @@ export function TagPicker({
             {open ? (
               box.input
             ) : (
-              <AddTagButton onClick={() => setOpen(true)} />
+              <AddTagButton
+                onClick={() => {
+                  setBeside(
+                    Boolean(quick) && window.matchMedia("(min-width: 768px)").matches,
+                  );
+                  setOpen(true);
+                }}
+              />
             )}
             {/* A phone has no room to spare for tags it does not wear: there, "+ Tag" is the way. */}
-            {!open && quick.length > 0 && (
-              <div className="contents max-md:hidden">
-                {quick.filter((t) => !on.has(t.id)).map((tag) => chip(tag, false))}
+            {!open && near.length > 0 && (
+              <div
+                className={cn(
+                  "flex min-w-[200px] flex-1 items-center gap-1.5 max-md:hidden [&>button]:shrink-0",
+                  chipLineClass,
+                )}
+              >
+                {near.map((tag) => chip(tag, false))}
               </div>
             )}
+            {open && beside && box.chips}
           </>
         )}
       </div>
-      {open && box.list}
+      {open && !beside && box.list}
     </div>
   );
 }
