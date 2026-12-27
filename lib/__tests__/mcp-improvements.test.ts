@@ -260,6 +260,29 @@ describe("reading what was picked", () => {
     expect(built).toEqual([]);
   });
 
+  it("lists what waits as the page has it: by project, with its name", async () => {
+    const made = async (name: string, input: unknown) =>
+      ((await callTool(name, input)) as unknown as { id: string }).id;
+    const task = async (title: string) => {
+      const projectId = await made("create_project", { title });
+      return made("create_task", { title: `${title} task`, projectId });
+    };
+    const kitchen = await task("Kitchen");
+    const garden = await task("Garden");
+    await offer(item({ taskId: garden }));
+    later(1);
+    await offer(item({ key: K[1], taskId: kitchen }));
+    later(2);
+    await offer(item({ key: K[2], taskId: garden }));
+    const { waiting } = await read();
+    const named = waiting.map((i) => [i.project, i.key]);
+    // Which project comes first is the list's business. What is for one stays together.
+    expect(named.map(([p]) => p).filter((p, n, all) => p !== all[n - 1])).toHaveLength(2);
+    expect(named.filter(([p]) => p === "Garden")).toEqual([["Garden", K[0]], ["Garden", K[2]]]);
+    await press(K[1], { kind: "pick", option: 0 });
+    expect((await read()).toBuild).toMatchObject([{ key: K[1], project: "Kitchen" }]);
+  });
+
   it("shows nobody else's", async () => {
     await offer();
     const theirs = await callTool("get_improvements", {}, "leo");

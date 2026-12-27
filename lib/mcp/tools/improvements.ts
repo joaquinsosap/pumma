@@ -30,7 +30,12 @@ import {
   type Report,
 } from "@/lib/improvements/rules";
 import { newUploadKey, UPLOAD_MINUTES } from "@/lib/improvements/upload-key";
-import { inBuildOrder, sections } from "@/lib/improvements/view";
+import { projectsFor } from "@/lib/improvements/load-server";
+import {
+  cardsByProject,
+  inBuildOrder,
+  projectOf,
+} from "@/lib/improvements/view";
 import { pictureUploadUrl } from "@/lib/mcp/config";
 import type { McpCaller } from "@/lib/mcp/context";
 import { defineTool, type ToolOutcome } from "@/lib/mcp/registry";
@@ -125,7 +130,9 @@ const offerItem = z.strictObject({
     .string()
     .regex(/^[0-9a-f]{24}$/, "Not a PUMMA id")
     .nullish()
-    .describe("The task it comes from."),
+    .describe(
+      "The task it comes from. The page shows it under the project of that task.",
+    ),
   built: z
     .strictObject({
       result: line(240).min(1).describe("What works now, in one sentence."),
@@ -291,7 +298,7 @@ export const getImprovements = defineTool({
   title: "What the user wants built",
   description:
     "What the user picked from the things offered to them, in the order to build it: what they sent back to fix comes first. " +
-    "Their words come before the option they picked. Also lists what still waits for a pick, in the order they see it, what they turned down, and what was built lately. " +
+    "Their words come before the option they picked. Also lists what still waits for a pick, in the order they see it and with the project it is for, what they turned down, and what was built lately. " +
     "Build only what is in toBuild. Report each one with report_improvement, naming its pickedAt.",
   opClass: "read",
   inputSchema: z.strictObject({
@@ -305,8 +312,15 @@ export const getImprovements = defineTool({
   }),
   handler: async ({ days }, { userId }) => {
     const all = await listImprovements(userId, lately(days));
-    const picks = inBuildOrder(all).map(toBuild);
-    const { waiting } = sections(all, new Date().toISOString());
+    const projects = await projectsFor(userId, all);
+    const waiting = cardsByProject(all, projects, new Date().toISOString())
+      .flatMap((g) => g.items)
+      .filter((i) => i.state === "waiting");
+    const nameOf = (i: Improvement) => projectOf(i, projects)?.title ?? null;
+    const picks = inBuildOrder(all).map((i) => ({
+      ...toBuild(i),
+      project: nameOf(i),
+    }));
     const lines = picks.map((p, n) => {
       const how = [
         p.fix ? "Sent back to fix." : null,
@@ -331,6 +345,7 @@ export const getImprovements = defineTool({
           key: i.key,
           title: i.title,
           what: i.what,
+          project: nameOf(i),
           options: i.options.map((o, n) => ({ letter: LETTERS[n], ...o })),
           suggested: letterAt(i.suggested),
           question: i.question,

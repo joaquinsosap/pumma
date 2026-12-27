@@ -1,12 +1,14 @@
 // What The Daily shows of the improvements, in which order and for how long.
 import { describe, expect, it } from "vitest";
 import {
+  cardsByProject,
   isOnPage,
   pictureAt,
   releaseOf,
   shotsOf,
   sections,
   wasMissed,
+  type ForProject,
 } from "@/lib/improvements/view";
 import type { Improvement } from "@/lib/schemas/improvement";
 import { ago, improvement, NOW } from "./improvement-fixture";
@@ -53,6 +55,66 @@ describe("the sections", () => {
     );
     expect(ids(built)).toEqual(["b2", "b1"]);
     expect(ids(refused)).toEqual(["r2", "r1"]);
+  });
+});
+
+describe("the project each is for", () => {
+  const place = (id: string, ...tasks: string[]): ForProject => ({
+    id,
+    title: id,
+    color: "#3170c8",
+    tasks,
+  });
+  const garden = place("garden", "t1", "t2");
+  const kitchen = place("kitchen", "t3");
+  const by = (items: Improvement[], projects: ForProject[]) =>
+    cardsByProject(items, projects, NOW).map((g) => [
+      g.project?.id ?? null,
+      ids(g.items),
+    ]);
+
+  it("keeps the ones for a project together, the oldest first, and what has none last", () => {
+    const items = [
+      one("loose", { createdAt: ago(90) }),
+      one("sink", { taskId: "t3", createdAt: ago(80) }),
+      one("roses", { taskId: "t2", createdAt: ago(10) }),
+      one("fence", { taskId: "t1", createdAt: ago(20) }),
+      one("gone", { taskId: "t9", createdAt: ago(5) }),
+    ];
+    expect(by(items, [garden, kitchen])).toEqual([
+      ["garden", ["fence", "roses"]],
+      ["kitchen", ["sink"]],
+      [null, ["loose", "gone"]],
+    ]);
+  });
+
+  it("names none when there is nothing to tell apart", () => {
+    const items = [
+      one("new", { taskId: "t1", createdAt: ago(1) }),
+      one("loose", { createdAt: ago(50) }),
+    ];
+    expect(by(items, [garden])).toEqual([[null, ["loose", "new"]]]);
+    // The other project has nothing left to answer.
+    const built = one("sink", { taskId: "t3", state: "built", builtAt: ago(1) });
+    expect(by([...items, built], [garden, kitchen])).toEqual([
+      [null, ["loose", "new"]],
+    ]);
+    expect(by([], [])).toEqual([[null, []]]);
+  });
+
+  it("leaves an answered one where it was read, until it is being built", () => {
+    const sink = { taskId: "t3", createdAt: ago(80), pickedAt: ago(1) };
+    const items = (over: Partial<Improvement>) => [
+      one("fence", { taskId: "t1", createdAt: ago(20) }),
+      one("roses", { taskId: "t2", createdAt: ago(10), state: "refused", refusedAt: ago(1) }),
+      one("sink", { ...sink, ...over }),
+    ];
+    expect(by(items({ state: "picked" }), [garden, kitchen])).toEqual([
+      ["garden", ["fence", "roses"]],
+      ["kitchen", ["sink"]],
+    ]);
+    const now = items({ state: "building", startedAt: ago(0) });
+    expect(by(now, [garden, kitchen])).toEqual([[null, ["fence", "roses"]]]);
   });
 });
 

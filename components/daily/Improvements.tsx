@@ -1,6 +1,7 @@
 "use client";
 
 import {
+  Fragment,
   useRef,
   useState,
   type CSSProperties,
@@ -24,15 +25,19 @@ import {
 import { LETTERS, isBuilding, type Press } from "@/lib/improvements/rules";
 import { answerSaid, releaseSaid, sizeSaid } from "@/lib/improvements/said";
 import {
+  cardsByProject,
+  projectOf,
   releaseOf,
   sections,
   shotsOf,
   wasMissed,
+  type ForProject,
   type ImprovementsData,
   type Picture,
   type Shot,
 } from "@/lib/improvements/view";
 import type { Improvement, PictureSlot } from "@/lib/schemas/improvement";
+import { paint } from "@/lib/themes";
 import { cn } from "@/lib/utils";
 import {
   Deck,
@@ -471,13 +476,32 @@ function SentBack({
   );
 }
 
+const laneOf = (project: ForProject | null) =>
+  ({
+    "--lane": project ? paint(project.color) : "var(--muted)",
+  }) as CSSProperties;
+
+/** The project one is for, before its line. */
+function Of({ project }: { project: ForProject | null }) {
+  if (!project) return null;
+  return (
+    <span className="paper-of" style={laneOf(project)}>
+      <i className="paper-dot" />
+      {project.title}
+    </span>
+  );
+}
+
 /** One that was built: how it looks, whether it is out, and a way to send it back. */
 function Built({
   i,
+  project,
   running,
   on,
 }: {
   i: Improvement;
+  /** Null where there is only one to be for. */
+  project: ForProject | null;
   running: string | null;
   on: On;
 }) {
@@ -493,7 +517,12 @@ function Built({
       />
       <div className="paper-built-what">
         <b className="font-semibold">{i.title}</b>
-        {i.result && <p className="text-[13px] text-muted">{i.result}</p>}
+        {(project || i.result) && (
+          <p className="text-[13px] text-muted">
+            <Of project={project} />
+            {i.result}
+          </p>
+        )}
       </div>
       <div className="paper-built-acts">
         {release && (
@@ -545,10 +574,12 @@ function badge(i: Improvement): ReactNode {
 /** An answer they gave, on the list of what gets built or turned down. */
 function Answered({
   i,
+  project,
   now,
   onChange,
 }: {
   i: Improvement;
+  project: ForProject | null;
   now: string;
   onChange: (e: MouseEvent) => void;
 }) {
@@ -560,7 +591,10 @@ function Answered({
         <b className={isOff ? "font-medium text-muted" : "font-semibold"}>
           {i.title}
         </b>
-        <p className="text-[13px] text-muted">{answerSaid(i)}</p>
+        <p className="text-[13px] text-muted">
+          <Of project={project} />
+          {answerSaid(i)}
+        </p>
         {i.note && (
           <p className="text-[13px] text-muted">Not built yet: {i.note}</p>
         )}
@@ -643,6 +677,24 @@ function Viewer({
   );
 }
 
+/** Stands over the ones for a project, as long as one of them waits. */
+function For({
+  project,
+  left,
+}: {
+  project: ForProject | null;
+  left: number;
+}) {
+  if (!left) return null;
+  return (
+    <h4 className="paper-for" style={laneOf(project)}>
+      <i className="paper-dot" />
+      {project?.title ?? "No project"}
+      <small>{left} to pick</small>
+    </h4>
+  );
+}
+
 /** What a helper offers to build: what came out, what to pick next, and what gets built tonight. */
 export function Improvements({
   data,
@@ -668,12 +720,13 @@ export function Improvements({
   };
 
   const { waiting, tonight, refused, built } = sections(items, data.now);
-  // Every card keeps its place whatever is answered, so one folds where it was read.
-  const cards = [...waiting, ...tonight, ...refused]
-    .filter((i) => !isBuilding(i, data.now))
-    .sort((a, b) => a.createdAt.localeCompare(b.createdAt));
+  const { projects } = data;
+  const groups = cardsByProject(items, projects, data.now);
+  // With one project there is nothing to tell apart.
+  const nameOf = (i: Improvement) =>
+    projects.length > 1 ? projectOf(i, projects) : null;
   const deck = useDeck(
-    cards.map((i) => i.id),
+    groups.flatMap((g) => g.items.map((i) => i.id)),
     (id) => waiting.some((i) => i.id === id),
     heading,
   );
@@ -687,7 +740,13 @@ export function Improvements({
         <h3 className="mb-2">{title}</h3>
         <More
           items={list.map((i) => (
-            <Built key={i.id} i={i} running={data.running} on={on} />
+            <Built
+              key={i.id}
+              i={i}
+              project={nameOf(i)}
+              running={data.running}
+              on={on}
+            />
           ))}
         />
       </div>
@@ -697,6 +756,7 @@ export function Improvements({
       <Answered
         key={i.id}
         i={i}
+        project={nameOf(i)}
         now={data.now}
         onChange={(e) => deck.show(i.id, e)}
       />
@@ -728,36 +788,46 @@ export function Improvements({
       {came("Built from your picks", picks)}
       <Deck deck={deck}>
         {waiting.length > 0 && <h3 className="mt-4">Pick what comes next</h3>}
-        {cards.map((i) => (
-          <Question
-            key={i.id}
-            id={i.id}
-            deck={deck}
-            line={
-              i.state === "waiting" && (
-                <button
-                  type="button"
-                  className="paper-q-line"
-                  onClick={(e) => deck.show(i.id, e)}
-                >
-                  <Thumb i={i} />
-                  <span>{i.title}</span>
-                  <small>
-                    {i.options.length > 1
-                      ? `${i.options.length} options`
-                      : "Yes or no"}
-                  </small>
-                  <ChevronDown className="size-3.5 shrink-0 text-muted" />
-                </button>
-              )
-            }
-          >
-            {i.again ? (
-              <SentBack i={i} deck={deck} on={on} />
-            ) : (
-              <Idea i={i} deck={deck} on={on} />
+        {groups.map(({ project, items: cards }) => (
+          <Fragment key={project?.id ?? "none"}>
+            {groups.length > 1 && (
+              <For
+                project={project}
+                left={cards.filter((i) => i.state === "waiting").length}
+              />
             )}
-          </Question>
+            {cards.map((i) => (
+              <Question
+                key={i.id}
+                id={i.id}
+                deck={deck}
+                line={
+                  i.state === "waiting" && (
+                    <button
+                      type="button"
+                      className="paper-q-line"
+                      onClick={(e) => deck.show(i.id, e)}
+                    >
+                      <Thumb i={i} />
+                      <span>{i.title}</span>
+                      <small>
+                        {i.options.length > 1
+                          ? `${i.options.length} options`
+                          : "Yes or no"}
+                      </small>
+                      <ChevronDown className="size-3.5 shrink-0 text-muted" />
+                    </button>
+                  )
+                }
+              >
+                {i.again ? (
+                  <SentBack i={i} deck={deck} on={on} />
+                ) : (
+                  <Idea i={i} deck={deck} on={on} />
+                )}
+              </Question>
+            ))}
+          </Fragment>
         ))}
         {tonight.length > 0 && (
           <div className="mt-4">

@@ -716,6 +716,30 @@ button.paper-q-line:hover > span {
   color: var(--muted);
   font-size: 13px;
 }
+/* The project a plan is for. */
+.paper-for {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  margin: 14px 0 6px;
+  color: var(--muted);
+  font-size: 13px;
+  font-weight: 600;
+}
+.paper-for > small {
+  margin-left: auto;
+  font-size: inherit;
+  font-weight: 400;
+}
+.paper-for + .paper-q .paper-q-line {
+  border-top: 0;
+}
+.paper-of {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  margin-right: 8px;
+}
 .paper-letter {
   display: grid;
   place-items: center;

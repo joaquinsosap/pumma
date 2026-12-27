@@ -1,14 +1,24 @@
 // What the page shows of the improvements: what waits for a pick, what gets
 // built tonight and in which order, and what came out. Pure.
-import { LETTERS } from "@/lib/improvements/rules";
+import { LETTERS, isBuilding } from "@/lib/improvements/rules";
 import {
   PICTURE_SLOTS,
   type Improvement,
   type PictureSlot,
 } from "@/lib/schemas/improvement";
 
+/** A project with something here, and the tasks of it they come from. */
+export type ForProject = {
+  id: string;
+  title: string;
+  color: string;
+  tasks: string[];
+};
+
 export type ImprovementsData = {
   items: Improvement[];
+  /** The projects they are for. */
+  projects: ForProject[];
   /** When a helper last asked what was picked. */
   lastRead: string | null;
   /** When the PUMMA that is running was made. Null when it does not know. */
@@ -78,6 +88,40 @@ export function sections<T extends Improvement>(
     refused: those("refused").sort((a, b) => before(b.refusedAt, a.refusedAt)),
     built: those("built").sort((a, b) => before(b.builtAt, a.builtAt)),
   };
+}
+
+export type Group<T> = { project: ForProject | null; items: T[] };
+
+/** The project one is for: the one its task is in. */
+export const projectOf = (
+  i: Pick<Improvement, "taskId">,
+  projects: ForProject[],
+): ForProject | null =>
+  projects.find((p) => i.taskId !== null && p.tasks.includes(i.taskId)) ?? null;
+
+/**
+ * Everything that has a card, by project, in the order it is read. Every card
+ * keeps its place whatever is answered, so one folds where it was read. With
+ * fewer than two projects it is one group without a name.
+ */
+export function cardsByProject<T extends Improvement>(
+  items: T[],
+  projects: ForProject[],
+  now: string,
+): Group<T>[] {
+  const { waiting, tonight, refused } = sections(items, now);
+  const cards = [...waiting, ...tonight, ...refused]
+    .filter((i) => !isBuilding(i, now))
+    .sort((a, b) => before(a.createdAt, b.createdAt));
+  const groups = [...projects, null]
+    .map((project) => ({
+      project,
+      items: cards.filter((i) => projectOf(i, projects) === project),
+    }))
+    .filter((g) => g.items.length);
+  return groups.filter((g) => g.project).length > 1
+    ? groups
+    : [{ project: null, items: cards }];
 }
 
 /** Whether a change to PUMMA is in the copy that runs here. Null for a change to something else. */
