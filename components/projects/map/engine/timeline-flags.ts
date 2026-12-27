@@ -11,8 +11,6 @@ import { DRAFT_ID } from "./stage";
 
 /** A bar lower than this is in a folded lane, too thin for a flag. */
 const LOW = 15;
-/** Room for the flag itself, right of its day. */
-export const FLAG_W = 12;
 
 type Flag = { el: HTMLElement; drawn: string };
 
@@ -31,10 +29,10 @@ export class Flags {
     this.held = null;
   }
 
-  size(width: number, height: number, left: number): void {
+  size(width: number, height: number, left: number, right: number): void {
     this.el.style.cssText =
       `width:${width}px;height:${height}px;` +
-      `clip-path:inset(${HEAD}px 0 0 ${left}px)`;
+      `clip-path:inset(${HEAD}px ${right}px 0 ${left}px)`;
   }
 
   /** The day a task is due, counted from today. In the hand it is where the hand says. */
@@ -63,6 +61,8 @@ export class Flags {
       const card = stage.cards.get(id);
       const r = stage.at.cards[id];
       if (!card || !r || r.h < LOW) continue;
+      // With only a due date the bar is that day, and says so itself.
+      if (time.kindOf(stage.byId.get(id)!) === "due") continue;
       const day = this.dayOf(id);
       const last = this.lastOf(id);
       if (day === null && bar.b <= last) continue;
@@ -71,8 +71,7 @@ export class Flags {
       const shown = stage.drag?.held.has(id) || !r.hidden;
       const from = shown ? p.x : time.x(bar.a);
       const to = shown ? p.x + p.w : time.x(bar.b + 1);
-      // The line to the flag begins after the words, when those are longer than the bar.
-      const line = Math.max(to, from + time.wordsEnd(id) + 5);
+      const line = to + 3;
       const past = Math.max(from, time.x(last + 1));
       const x = day === null ? null : time.x(day + 1);
       const late = isLate(stage.byId.get(id)!, stage.data.today);

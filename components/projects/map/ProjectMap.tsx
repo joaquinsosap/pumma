@@ -18,26 +18,45 @@ import { removalKey, useRemoval } from "@/components/shell/RemovalProvider";
 import { useStatusLocks } from "@/components/tasks/JiraLinkProvider";
 import { TaskDetailPanel } from "@/components/tasks/TaskDetailPanel";
 import { BottomSheet } from "@/components/ui/bottom-sheet";
+import {
+  Popover,
+  PopoverContent,
+  PopoverTrigger,
+} from "@/components/ui/popover";
 import { onBarDraft, type BarDraft } from "@/lib/bar-draft";
 import { hrefWithLife, parseLifeView } from "@/lib/life-area";
 import { onNewTask } from "@/lib/new-task-arrival";
-import { boxTagIds, DIVIDES, labelsOf, type Divide } from "@/lib/project-map";
+import {
+  boxTagIds,
+  DIVIDES,
+  labelsOf,
+  sortLabels,
+  tagRanks,
+  type Divide,
+} from "@/lib/project-map";
+import { CIRCLES_MAX, circlesFor } from "@/lib/project-venn";
 import type { Project, Tag, Task } from "@/lib/schemas";
 import { isViewOnly, taskRefusal } from "@/lib/sharing/rules";
 import { dateOf, dayIn, planOf } from "@/lib/task-dates";
 import { paint } from "@/lib/themes";
 import { useIsDesktop } from "@/lib/use-media-query";
-import { EditCategory, NameCategory, NameTag, PickDay } from "./Beside";
+import {
+  LinkMenu,
+  NameTag,
+  PickCircles,
+  PickDay,
+  PickTags,
+  TaskCard,
+} from "./Beside";
 import { createProjectMap, type ProjectMap as Engine } from "./engine";
 import {
+  LANES,
   VIEWS,
-  ZOOMS,
   type Choices,
   type Host,
   type MapData,
   type MapTask,
   type ViewName,
-  type Zoom,
 } from "./engine/types";
 import { HowTo } from "./HowTo";
 import { ProjectSwitch } from "./ProjectSwitch";
@@ -57,8 +76,12 @@ const DIVIDED = [
   ["step", "Steps"],
   ["prio", "Priority"],
 ] as const satisfies readonly (readonly [Divide, string])[];
-/** The lanes of the timeline can be what is joined by arrows, too. */
-const LANES = [...DIVIDED, ["arrow", "Arrows"]] as const;
+/** The lanes of the timeline can be what is linked together, too, or it can have none. */
+const IN_LANES = [
+  ...DIVIDED,
+  ["links", "Links"],
+  ["none", "One list"],
+] as const;
 const SIZES = [
   ["fit", "Fit"],
   [0, "S"],
@@ -66,32 +89,26 @@ const SIZES = [
   [2, "L"],
 ] as const satisfies readonly (readonly [Choices["size"], string])[];
 
-const ZOOMED = [
-  ["two", "2 weeks"],
-  ["month", "Month"],
-  ["all", "All"],
-] as const satisfies readonly (readonly [Zoom, string])[];
-
 const CHOICES_KEY = "pumma:project-map";
 const FIRST: Choices = {
   divide: "tag",
   size: "fit",
   done: false,
-  arrows: false,
-  zoom: "month",
+  lanes: "divide",
+  tray: false,
 };
 
 /** How the page was last looked at on this device. */
 function readChoices(): Choices {
   try {
     const raw = JSON.parse(localStorage.getItem(CHOICES_KEY) ?? "{}");
-    const { divide, size, done, arrows, zoom } = raw as Partial<Choices>;
+    const { divide, size, done, lanes, tray } = raw as Partial<Choices>;
     return {
       divide: DIVIDES.includes(divide!) ? divide! : FIRST.divide,
       size: SIZES.some(([key]) => key === size) ? size! : FIRST.size,
       done: done === true,
-      arrows: arrows === true,
-      zoom: ZOOMS.some((key) => key === zoom) ? zoom! : FIRST.zoom,
+      lanes: LANES.includes(lanes!) ? lanes! : FIRST.lanes,
+      tray: tray === true,
     };
   } catch {
     // No storage, or not ours: as on a first visit.
@@ -110,7 +127,7 @@ const typing = () =>
 /**
  * One project on one page, seen three ways: a box per tag, step or priority
  * with the days along the bottom, a timeline of the same cards, and a Venn of
- * the categories its tags are in. Everything can be dragged to anywhere.
+ * its tags. Everything can be dragged to anywhere.
  *
  * React draws the line over it and saves. The boxes, the cards and the days are
  * drawn and moved by the engine (./engine), which is told what to show through
@@ -142,6 +159,17 @@ export function ProjectMap({
 
   const base = useMemo<MapData>(() => {
     const boxes = boxTagIds(tags, project);
+    const boxTags = tags
+      .filter((t) => boxes.has(t.id))
+      .map(({ id, name, color }) => ({ id, name, color }));
+    const layout = project.layout ?? { order: [], folded: [] };
+    // One that was deleted since divides nothing.
+    const lanes = (layout.lanes ?? []).filter((id) => boxes.has(id));
+    const picked = lanes.length ? new Set(lanes) : null;
+    const ranks = tagRanks(
+      boxTags,
+      own.map((t) => ({ labels: t.tagIds, status: t.status })),
+    );
     const card = (t: Task): MapTask => ({
       id: t.id,
       title: t.title,
@@ -152,7 +180,7 @@ export function ProjectMap({
       ...planOf(t),
       after: t.after ?? [],
       completedAt: t.completedAt ?? null,
-      labels: labelsOf(t.tagIds, boxes),
+      ...sortLabels(labelsOf(t.tagIds, boxes), ranks, picked),
       subs: t.subtasks.length,
       subsDone: t.subtasks.filter((s) => s.done).length,
       refused: taskRefusal(t, "edit"),
@@ -161,11 +189,9 @@ export function ProjectMap({
     return {
       projectId: project.id,
       tasks: own.map(card),
-      tags: tags
-        .filter((t) => boxes.has(t.id))
-        .map(({ id, name, color }) => ({ id, name, color })),
-      layout: project.layout ?? { order: [], folded: [] },
-      categories: project.categories ?? [],
+      tags: boxTags,
+      ranks,
+      layout: { ...layout, lanes },
       today,
       due: project.due ?? null,
       canEdit: !isViewOnly(project),
@@ -196,8 +222,11 @@ export function ProjectMap({
   const [picked, setPicked] = useState<string[]>([]);
   const [asksDay, setAsksDay] = useState<{ ids: string[]; rect: DOMRect }>();
   const [asksName, setAsksName] = useState<DOMRect>();
-  const [asksCategory, setAsksCategory] = useState<{
-    id: string | null;
+  const [asksCircles, setAsksCircles] = useState<DOMRect>();
+  const [looked, setLooked] = useState<{ id: string; rect: DOMRect }>();
+  const [link, setLink] = useState<{
+    before: string;
+    then: string;
     rect: DOMRect;
   }>();
   const [said, setSaid] = useState("");
@@ -212,7 +241,6 @@ export function ProjectMap({
   const host: Host = {
     save: saves.save,
     arrange: saves.arrange,
-    sort: saves.sort,
     choose,
     look: (next, only) => {
       engine.current?.look(next, only);
@@ -221,7 +249,9 @@ export function ProjectMap({
     open: (id) => void setTaskId(id),
     askDay: (ids, rect) => setAsksDay({ ids, rect }),
     askName: setAsksName,
-    askCategory: (id, rect) => setAsksCategory({ id, rect }),
+    card: (id, rect) => setLooked({ id, rect }),
+    link: (before, then, rect) => setLink({ before, then, rect }),
+    askCircles: setAsksCircles,
     join: (from, into) => void saves.join(from, into),
     say: (text) => toast(text, { id: "map-said" }),
     announce: setSaid,
@@ -239,13 +269,14 @@ export function ProjectMap({
     const through: Host = {
       save: (a) => now.current.host.save(a),
       arrange: (a, b) => now.current.host.arrange(a, b),
-      sort: (a, b, c) => now.current.host.sort(a, b, c),
       choose: (a) => now.current.host.choose(a),
       look: (a, b) => now.current.host.look(a, b),
       open: (a) => now.current.host.open(a),
       askDay: (a, b) => now.current.host.askDay(a, b),
       askName: (a) => now.current.host.askName(a),
-      askCategory: (a, b) => now.current.host.askCategory(a, b),
+      card: (a, b) => now.current.host.card(a, b),
+      link: (a, b, c) => now.current.host.link(a, b, c),
+      askCircles: (a) => now.current.host.askCircles(a),
       join: (a, b) => now.current.host.join(a, b),
       say: (a) => now.current.host.say(a),
       announce: (a) => now.current.host.announce(a),
@@ -330,7 +361,75 @@ export function ProjectMap({
 
   const { length: all } = shown.tasks;
   const done = shown.tasks.filter((t) => t.status === "done").length;
-  const edited = shown.categories.find((c) => c.id === asksCategory?.id);
+  const undated = shown.tasks.filter(
+    (t) => t.status !== "done" && !dateOf(t),
+  ).length;
+  const byId = (id?: string) => shown.tasks.find((t) => t.id === id);
+  const small = byId(looked?.id);
+  const [linkFrom, linkTo] = [byId(link?.before), byId(link?.then)];
+
+  /** How many cards that show have each tag. */
+  const counts = new Map<string, number>();
+  const showing = shown.tasks.filter((t) => t.status !== "done" || choices.done);
+  for (const { labels, rest } of showing) {
+    for (const id of [...labels, ...rest]) {
+      counts.set(id, (counts.get(id) ?? 0) + 1);
+    }
+  }
+  const { layout } = shown;
+  const lanes = layout.lanes ?? [];
+  const arrange = (some: Partial<typeof layout>) =>
+    saves.arrange({ ...layout, ...some });
+  const known = new Set(shown.tags.map((t) => t.id));
+  const pickedCircles = (layout.circles ?? []).filter((id) => known.has(id));
+  // With none picked, the ones on the page are ticked: picking goes on from there.
+  const circles = pickedCircles.length
+    ? pickedCircles
+    : view === "venn"
+      ? circlesFor(
+          showing.map((t) => [...t.labels, ...t.rest]),
+          shown.ranks,
+        )
+      : [];
+  const circleList = (
+    <PickTags
+      title="Circles"
+      about={`Up to ${CIRCLES_MAX}. Where two cross are the tasks with both tags.`}
+      tags={shown.tags}
+      counts={counts}
+      picked={circles}
+      max={CIRCLES_MAX}
+      onPick={(ids) => arrange({ circles: ids })}
+      auto="Pick for me"
+    />
+  );
+  const dividing =
+    choices.divide === "tag" && (view === "map" || choices.lanes === "divide");
+  const laneList = (
+    <Popover>
+      <PopoverTrigger asChild>
+        <button
+          type="button"
+          // Its place stays, so the buttons beside it don't move under the mouse.
+          className={`tool ${dividing ? "" : "invisible max-lg:hidden"}`}
+          title="Which tags divide the page"
+        >
+          {lanes.length ? `${lanes.length} tags` : "Pick tags"}
+        </button>
+      </PopoverTrigger>
+      <PopoverContent align="end" className="w-[290px] p-2.5">
+        <PickTags
+          title="Divide by these tags"
+          about="The rest goes to one more, Everything else."
+          tags={shown.tags}
+          counts={counts}
+          picked={lanes}
+          onPick={(ids) => arrange({ lanes: ids })}
+          auto="All of them"
+        />
+      </PopoverContent>
+    </Popover>
+  );
   const editor = task && {
     key: task.id,
     task,
@@ -391,35 +490,45 @@ export function ProjectMap({
             <>
               <Segments
                 label="Lanes"
-                options={LANES}
-                value={choices.arrows ? "arrow" : choices.divide}
-                onChange={(lanes) =>
+                options={IN_LANES}
+                value={
+                  choices.lanes === "divide" ? choices.divide : choices.lanes
+                }
+                onChange={(next) =>
                   choose(
-                    lanes === "arrow"
-                      ? { arrows: true }
-                      : { arrows: false, divide: lanes },
+                    next === "links" || next === "none"
+                      ? { lanes: next }
+                      : { lanes: "divide", divide: next },
                   )
                 }
               />
-              <Segments
-                label="Days that show"
-                options={ZOOMED}
-                value={choices.zoom}
-                onChange={(zoom) => choose({ zoom })}
-              />
+              <button
+                type="button"
+                className="tool"
+                aria-pressed={choices.tray}
+                onClick={() => choose({ tray: !choices.tray })}
+                title={
+                  choices.tray
+                    ? "Close the list of what has no days"
+                    : "Open the list of what has no days, to drag from"
+                }
+              >
+                No days <small>{undated}</small>
+              </button>
             </>
           )}
-          {view === "venn" && shown.canTag && (
-            <button
-              type="button"
-              className="tool"
-              onClick={(e) => {
-                const rect = e.currentTarget.getBoundingClientRect();
-                setAsksCategory({ id: null, rect });
-              }}
-            >
-              New category
-            </button>
+          {view !== "venn" && laneList}
+          {view === "venn" && (
+            <Popover>
+              <PopoverTrigger asChild>
+                <button type="button" className="tool">
+                  Pick circles
+                </button>
+              </PopoverTrigger>
+              <PopoverContent align="end" className="w-[290px] p-2.5">
+                {circleList}
+              </PopoverContent>
+            </Popover>
           )}
           <button
             type="button"
@@ -460,8 +569,7 @@ export function ProjectMap({
           <HowTo view={view} />
         </div>
         <div ref={well} className={`new-well ${shown.canTag ? "can" : ""}`}>
-          <span className="for-cards">Drop here for a new tag</span>
-          <span className="for-tags">Drop here for a new category</span>
+          Drop here for a new tag
         </div>
       </div>
 
@@ -469,9 +577,7 @@ export function ProjectMap({
         <div ref={world} className="world" />
       </div>
       {!all && (
-        <div
-          className={`nothing ${view === "venn" && shown.categories.length ? "low" : ""}`}
-        >
+        <div className="nothing">
           <div className="pointer-events-auto flex flex-col items-center gap-3">
             <p className="m-0">
               Nothing in {project.title} yet. Type its first task in the bar.
@@ -505,6 +611,15 @@ export function ProjectMap({
         >
           Pick a day
         </button>
+        {view === "timeline" && picked.length > 1 && (
+          <button
+            type="button"
+            onClick={() => engine.current?.inARow(picked)}
+            title="One after the other, by the days they have"
+          >
+            Link in a row
+          </button>
+        )}
         <button type="button" onClick={() => engine.current?.finish(picked)}>
           Finish
         </button>
@@ -538,24 +653,37 @@ export function ProjectMap({
           }}
         />
       )}
-      {asksCategory?.id === null && (
-        <NameCategory
-          rect={asksCategory.rect}
-          categories={shown.categories}
-          onName={(name) => {
-            setAsksCategory(undefined);
-            engine.current?.addCategory(name);
-          }}
+      {asksCircles && (
+        <PickCircles
+          rect={asksCircles}
+          onClose={() => setAsksCircles(undefined)}
+        >
+          {circleList}
+        </PickCircles>
+      )}
+      {looked && small && engine.current && (
+        <TaskCard
+          key={small.id}
+          rect={looked.rect}
+          task={small}
+          tasks={shown.tasks}
+          tags={shown.tags}
+          today={today}
+          canEdit={shown.canEdit}
+          engine={engine.current}
+          onOpen={() => void setTaskId(small.id)}
+          onDay={(rect) => setAsksDay({ ids: [small.id], rect })}
+          onClose={() => setLooked(undefined)}
         />
       )}
-      {asksCategory && edited && (
-        <EditCategory
-          rect={asksCategory.rect}
-          category={edited}
-          categories={shown.categories}
-          onChange={(some) => engine.current?.changeCategory(edited.id, some)}
-          onRemove={() => engine.current?.removeCategory(edited.id)}
-          onClose={() => setAsksCategory(undefined)}
+      {link && linkFrom && linkTo && (
+        <LinkMenu
+          rect={link.rect}
+          before={linkFrom.title}
+          then={linkTo.title}
+          onFlip={() => engine.current?.flip(link.before, link.then)}
+          onCut={() => engine.current?.cut(link.before, link.then)}
+          onClose={() => setLink(undefined)}
         />
       )}
       {editor && isDesktop && (

@@ -1,12 +1,15 @@
-/* The Venn of a project: circles are categories, the boxes in them are tags,
-   and a dot is a task. The engine places all of it. */
+/* The Venn of a project: a circle is a tag, a dot is a task, and where circles
+   cross are the tasks with both. The engine places all of it. */
 
-.map-page[data-view="venn"] .scroller {
-  overflow-x: auto;
-  touch-action: pan-x pan-y;
+.map-page[data-view="venn"] {
+  --strip: 10px;
+  .scroller {
+    overflow: hidden auto;
+  }
+  .week {
+    display: none;
+  }
 }
-
-/* ── The circles ── */
 
 .map-page .venn {
   .venn-lines {
@@ -14,143 +17,51 @@
     inset: 0 auto auto 0;
     z-index: 0;
     overflow: visible;
+    cursor: pointer;
   }
-  .cat circle {
-    fill: color-mix(in oklab, var(--cc) 15%, transparent);
+  .cat > circle {
+    fill: color-mix(in oklab, var(--cc) 20%, transparent);
     stroke: var(--cc);
-    stroke-width: 2;
-    cursor: grab;
-    transition:
-      fill 0.2s,
-      stroke-width 0.2s;
-  }
-  .cat:is(.in, .mine, .held) circle {
-    stroke-width: 3.5;
-  }
-  .cat.held circle {
-    fill: color-mix(in oklab, var(--cc) 24%, transparent);
+    stroke-width: 2.5;
   }
   .catname {
     border-radius: 6px;
     cursor: pointer;
   }
-  .catname text {
+  .catname .nm {
     fill: color-mix(in oklab, var(--cc) 62%, var(--ink));
-    font: 700 17px var(--font-sans);
+    font: 700 18px var(--font-sans);
     letter-spacing: -0.01em;
   }
   .catname .n {
-    fill: var(--faint);
-    font: 600 12px var(--font-mono);
+    fill: var(--muted);
+    font: 600 13px var(--font-mono);
   }
   .catname:is(:hover, :focus-visible) .nm {
     text-decoration: underline;
     text-decoration-thickness: 1.5px;
-    text-underline-offset: 3px;
+    text-underline-offset: 4px;
   }
-  /* The piece where some of them cross. */
-  .region {
-    opacity: 0.13;
+  /* The part whose titles are listed, and the one under the mouse. */
+  .venn-shape {
     pointer-events: none;
   }
-
-  /* ── The lines between tags ── */
-  .thread {
-    pointer-events: none;
-  }
-  .thread path {
-    fill: none;
-    stroke: var(--ink);
-    opacity: 0.13;
-    transition: opacity 0.15s;
-  }
-  .thread circle {
+  .venn-shape .fillit {
     fill: var(--ink);
-    opacity: 0;
+    opacity: 0.09;
   }
-  .thread text {
-    fill: var(--bg);
-    font: 700 11.5px var(--font-mono);
-    opacity: 0;
-  }
-  .thread.on path {
-    stroke-dasharray: 7 5;
-    opacity: 0.85;
-    animation: mapFlow 0.5s linear infinite;
-  }
-  .thread.on :is(circle, text) {
-    opacity: 1;
-  }
-
-  /* ── A tag ── */
-  .zone {
-    z-index: 1;
-    overflow: visible;
-    border-radius: 14px;
-    background: color-mix(in oklab, var(--tc) 12%, var(--mc));
-    box-shadow:
-      inset 0 0 0 1px color-mix(in oklab, var(--tc) 38%, transparent),
-      0 1px 3px var(--shadow);
-    cursor: grab;
-  }
-  .zone.plain {
-    background: var(--mc);
-    cursor: default;
-  }
-  .zone:is(.over, .hot) {
-    background: color-mix(in oklab, var(--tc) 26%, var(--mc));
-    box-shadow: inset 0 0 0 2px var(--tc);
-  }
-  /* In more than one category: its edge has the colours of all of them. */
-  .zone.shared::after {
-    position: absolute;
-    inset: -1px;
-    padding: 2.5px;
-    border-radius: 15px;
-    background: var(--share);
-    content: "";
-    mask:
-      linear-gradient(#000 0 0) content-box,
-      linear-gradient(#000 0 0);
-    mask-composite: exclude;
-    pointer-events: none;
-  }
-  .zone.lifted {
-    z-index: 40;
-    box-shadow:
-      inset 0 0 0 1.5px var(--tc),
-      0 22px 40px -12px var(--lift);
-  }
-  .zone.on {
-    box-shadow:
-      inset 0 0 0 1.5px var(--tc),
-      0 4px 12px -4px var(--lift);
-  }
-  .zone.landed {
-    animation: mapRing 0.9s ease-out;
-  }
-  .zh {
-    gap: 6px;
-    padding: 0 12px;
-    cursor: inherit;
-  }
-  .zh :is(.fold, .wide, .prog, .sp, .fill),
-  .zone.line .zh .n {
-    display: none;
-  }
-  .zh .nm {
-    overflow: visible;
-    font-weight: 650;
-    white-space: nowrap;
+  .venn-shape .vs-over .fillit {
+    opacity: 0.13;
   }
 
   /* ── A task ── */
   .mc,
   .mc-in {
-    border-radius: 14px;
+    border-radius: 50%;
   }
   .mc {
-    touch-action: pan-x pan-y;
+    cursor: grab;
+    touch-action: pan-y;
   }
   .mc > :not(.mc-in),
   .mc-in > * {
@@ -165,34 +76,27 @@
   }
   .mc .mc-in {
     padding: 0;
-    background: color-mix(in oklab, var(--tc) 38%, var(--mc));
-    box-shadow: none;
+    background: color-mix(in oklab, var(--ink) 58%, var(--mc));
+    box-shadow: 0 0 0 1.5px var(--mc);
   }
   .mc .mc-in::before {
     display: none;
   }
   .mc.doing .mc-in {
-    background: var(--tc);
-  }
-  .mc.p-high .mc-in {
-    box-shadow:
-      0 0 0 1.5px var(--mc),
-      0 0 0 3px var(--prio-high);
+    background: var(--ink);
   }
   .mc.done .mc-in {
-    background: transparent;
-    box-shadow: inset 0 0 0 1.5px
-      color-mix(in oklab, var(--tc) 45%, transparent);
+    background: var(--mc);
+    box-shadow: inset 0 0 0 2px color-mix(in oklab, var(--ink) 30%, transparent);
   }
-  .mc.slot .mc-in,
   .mc.phantom .mc-in {
-    border: 1.5px dashed var(--tc);
+    border: 1.5px dashed var(--ink);
     background: transparent;
   }
-  .mc:is(:hover, :focus-visible) .mc-in {
+  .mc:is(:hover, :focus-visible, .on, .land) .mc-in {
     box-shadow:
       0 0 0 2px var(--mc),
-      0 0 0 4px var(--tc);
+      0 0 0 4.5px var(--ink);
   }
   .mc.sel .mc-in {
     background: var(--primary);
@@ -200,40 +104,120 @@
       0 0 0 2px var(--mc),
       0 0 0 4px var(--primary);
   }
-  .mc.lit .mc-in {
-    box-shadow:
-      0 0 0 2px var(--mc),
-      0 0 0 4px var(--life-now);
-  }
-  .mc.up {
-    z-index: 41;
-  }
   .mc:focus-visible {
     outline: none;
   }
 
-  /* ── A tag that is pointed at, and what it has to do with ── */
-  &.hush .thread:not(.on) {
-    opacity: 0.25;
+  /* ── The list beside it ── */
+  .vlist {
+    position: absolute;
+    z-index: 2;
+    display: flex;
+    flex-direction: column;
+    overflow: hidden;
+    border-radius: 14px;
+    background: var(--mc);
+    box-shadow: inset 0 0 0 1px var(--border);
   }
-  &.hush .cat:not(.mine) {
-    opacity: 0.45;
+  .vlist[hidden] {
+    display: none;
   }
-  &.hush .zone:not(.on) {
-    filter: opacity(0.35);
+  .vl-head {
+    display: flex;
+    flex: none;
+    align-items: baseline;
+    justify-content: space-between;
+    gap: 10px;
+    padding: 13px 16px 10px;
+    border-bottom: 1px solid var(--border);
   }
-  &.hush .mc:not(.on) .mc-in {
-    opacity: 0.3;
+  .vl-head b {
+    font-size: 14.5px;
+    line-height: 1.3;
   }
-
-  /* Somebody who may look, and not sort. */
-  &.fixed :is(.zone, .cat circle, .catname) {
-    cursor: default;
+  .vl-head small {
+    flex: none;
+    font: 500 11.5px var(--font-mono);
+    color: var(--muted);
   }
-  &.fixed .catname .nm {
-    text-decoration: none;
+  .vl-rows {
+    flex: 1;
+    min-height: 0;
+    overflow-y: auto;
+    padding: 6px;
   }
-
+  .vlist.few .vl-rows {
+    overflow: visible;
+  }
+  .vl-rows p {
+    margin: 0;
+    padding: 8px 10px;
+    color: var(--muted);
+  }
+  .vrow {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: baseline;
+    gap: 1px 9px;
+    padding: 6px 10px;
+    border-radius: 8px;
+    font-size: 13px;
+    line-height: 1.35;
+    cursor: grab;
+  }
+  .vrow:is(:hover, .on) {
+    background: var(--hover);
+  }
+  .vrow.sel {
+    background: color-mix(in oklab, var(--primary) 18%, transparent);
+  }
+  .vrow.held {
+    opacity: 0.4;
+  }
+  .vrow i {
+    flex: none;
+    width: 9px;
+    height: 9px;
+    border-radius: 50%;
+    background: color-mix(in oklab, var(--ink) 58%, var(--mc));
+  }
+  .vrow span {
+    flex: 1;
+    min-width: 0;
+    overflow-wrap: anywhere;
+  }
+  .vrow.doing span {
+    font-weight: 700;
+  }
+  .vrow.done span {
+    color: var(--faint);
+    text-decoration: line-through;
+  }
+  .vrow small {
+    width: 100%;
+    padding-left: 18px;
+    font-size: 11.5px;
+    color: var(--faint);
+  }
+  .vrow small em {
+    margin-right: 8px;
+    font-style: normal;
+  }
+  .venn-out {
+    position: absolute;
+    left: 4px;
+    z-index: 2;
+    height: 32px;
+    padding: 0 12px;
+    border-radius: 9px;
+    background: var(--chip);
+    font-size: 12.5px;
+    color: var(--muted);
+  }
+  .venn-out:hover,
+  .venn-out b {
+    color: var(--ink);
+  }
   .no-circles {
     position: absolute;
     inset: 26px 20px auto;
@@ -244,20 +228,41 @@
     pointer-events: none;
   }
 }
-@keyframes mapRing {
-  0% {
-    box-shadow: 0 0 0 0 color-mix(in oklab, var(--tc) 60%, transparent);
-  }
-  40% {
-    box-shadow: 0 0 0 10px color-mix(in oklab, var(--tc) 22%, transparent);
-  }
-  100% {
-    box-shadow: 0 0 0 16px transparent;
-  }
-}
 
-@media (prefers-reduced-motion: reduce) {
-  .map-page .venn :is(.thread.on path, .zone.landed) {
-    animation: none;
-  }
+/* What is in the hand, and what it gets where it is. */
+.map-air .vghost {
+  position: absolute;
+  top: 0;
+  left: 0;
+  z-index: 80;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  max-width: 300px;
+  height: 30px;
+  padding: 0 12px;
+  border-radius: 9px;
+  background: var(--mc);
+  box-shadow:
+    inset 0 0 0 1.5px var(--tc),
+    0 14px 26px -8px var(--lift);
+  font-size: 12.5px;
+  font-weight: 600;
+  pointer-events: none;
+}
+.map-air .vghost i {
+  flex: none;
+  width: 9px;
+  height: 9px;
+  border-radius: 50%;
+  background: var(--tc);
+}
+.map-air .vghost span {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.map-air .vghost.does {
+  background: var(--ink);
+  color: var(--bg);
 }

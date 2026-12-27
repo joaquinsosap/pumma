@@ -143,7 +143,6 @@ export class Strip {
       time.stopGliding();
       const day = this.dayAt(ev.clientX);
       if (!side) return time.show(day - off);
-      if (stage.choices.zoom) stage.host.choose({ zoom: "" });
       const { from, showing, dayW } = time;
       const room = showing * dayW;
       if (side === "last") {

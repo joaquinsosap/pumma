@@ -1,6 +1,5 @@
 /* The timeline of a project: lanes instead of boxes, bars instead of cards.
-   The engine sets --dw (how wide a day is), --lx (where the days begin), --lw
-   (the lanes' names) and --tw (the room for a bar's words). */
+   The engine sets --dw (how wide a day is) and --lx (where the days begin). */
 
 .map-page {
   &[data-view="timeline"] .week-in,
@@ -82,18 +81,71 @@
     font-weight: 800;
     color: color-mix(in oklab, var(--life-now) 70%, var(--ink));
   }
-  /* The month, over the names of the lanes. */
-  .tt b {
+  /* Over the names: the month, and the buttons that move the days. */
+  .tt-corner {
     position: absolute;
     inset: 0 auto 0 0;
-    z-index: 2;
+    z-index: 3;
     display: flex;
-    align-items: flex-end;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
     width: calc(var(--lx) - 2px);
-    padding: 0 0 6px 12px;
+    padding: 0 8px 0 10px;
     background: var(--bg);
-    font-size: 13.5px;
+    font-size: 13px;
     font-weight: 700;
+    white-space: nowrap;
+    cursor: default;
+  }
+  .tt-corner .mo {
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+  .tt-nav {
+    display: flex;
+    flex: none;
+    align-items: center;
+    gap: 1px;
+    padding: 2px;
+    border-radius: 9px;
+    background: var(--chip);
+  }
+  .tt-nav button {
+    display: grid;
+    place-items: center;
+    min-width: 26px;
+    height: 26px;
+    padding: 0 6px;
+    border-radius: 7px;
+    font: 600 12px var(--font-sans);
+    color: var(--ink);
+  }
+  .tt-nav button:hover {
+    background: var(--mc);
+  }
+  .tt-nav [data-go="today"] {
+    color: color-mix(in oklab, var(--life-now) 70%, var(--ink));
+  }
+  .tt-nav button:is([data-go="back"], [data-go="on"], [data-go="in"], [data-go="out"]) {
+    font-size: 16px;
+    line-height: 1;
+  }
+  .tt-nav i {
+    position: static;
+    width: 1px;
+    height: 14px;
+    padding: 0;
+    margin: 0 3px;
+    background: var(--border2);
+  }
+  /* On a phone the strip below brings the days closer. */
+  .tt.few .tt-corner {
+    justify-content: center;
+    padding: 0 2px;
+  }
+  .tt.few :is(.mo, .tt-nav i, .tt-nav i ~ button) {
+    display: none;
   }
   /* The day under the mouse. */
   .tt-at {
@@ -182,80 +234,67 @@
   .zone {
     overflow: visible;
     border-radius: 11px;
-    background: color-mix(in oklab, var(--tc) 7%, transparent);
+    background: color-mix(in oklab, var(--tc) 5%, transparent);
     box-shadow: none;
+  }
+  .zone.nameless {
+    background: transparent;
+  }
+  .zone.nameless .zh {
+    display: none;
   }
   .zone:is(.over, .hot) {
-    background: color-mix(in oklab, var(--tc) 22%, transparent);
-    box-shadow: none;
-  }
-  /* Over the name, which has its own ground. */
-  .zone:is(.over, .hot)::after {
-    position: absolute;
-    inset: 0;
-    border-radius: inherit;
+    background: color-mix(in oklab, var(--tc) 14%, transparent);
     box-shadow: inset 0 0 0 2px var(--tc);
-    content: "";
-    pointer-events: none;
   }
   .zone.tray {
-    background: transparent;
-    box-shadow: inset 0 0 0 1.5px
-      color-mix(in oklab, var(--ink) 11%, transparent);
+    background: color-mix(in oklab, var(--ink) 3.5%, transparent);
   }
   .zone.tray:is(.over, .hot) {
     background: var(--hover);
-  }
-  .zone.tray:is(.over, .hot)::after {
     box-shadow: inset 0 0 0 2px var(--muted);
   }
+  /* Its name is a line of its own over its tasks, and says whose they are by its colour. */
   .zh {
-    right: auto;
-    align-items: flex-start;
-    width: var(--lw);
-    height: 100% !important;
-    min-height: 32px;
-    padding-top: 7px;
-    border-radius: 9px;
-    background: color-mix(in oklab, var(--tc) 17%, var(--bg));
-    cursor: ew-resize;
+    gap: 7px;
+    padding: 0 8px 0 11px;
+    border-radius: 10px;
+    background: color-mix(in oklab, var(--tc) 15%, transparent);
+    cursor: pointer;
+  }
+  .zone.moves .zh {
+    cursor: grab;
   }
   .zone.plain .zh {
-    background: color-mix(in oklab, var(--ink) 5%, var(--bg));
+    background: color-mix(in oklab, var(--ink) 6%, transparent);
   }
-  .zone.tray .zh {
+  .zone.bound .zh {
     cursor: default;
   }
   .zh .nm {
-    padding-block: 0;
-    line-height: 19px;
+    flex: 0 1 auto;
+    max-width: calc(var(--lx) - 60px);
+    font-weight: 700;
   }
-  .zone.tall .zh .nm {
-    display: -webkit-box;
-    line-height: 17px;
-    white-space: normal;
-    overflow-wrap: anywhere;
-    -webkit-box-orient: vertical;
-    -webkit-line-clamp: 2;
-  }
-  .zh .n {
-    line-height: 19px;
-  }
-  .zh :is(.prog, .wide),
-  .zone.bound .zh .fold,
-  .zone:not(:hover, .folded) .zh .fold:not(:focus-visible) {
+  .zh :is(.prog, .wide, .sp, .fill),
+  .zone.bound .zh .fold {
     display: none;
   }
   .zh .fold {
-    margin-top: -2px;
+    order: -1;
+    margin: 0 -3px 0 -5px;
+    opacity: 0.75;
+  }
+  .zone.folded .zh .fold svg {
+    transform: rotate(-90deg);
   }
   .zh .early {
     display: block;
     width: auto;
-    height: 19px;
-    padding: 0 6px;
+    height: 20px;
+    padding: 0 7px;
     background: color-mix(in oklab, var(--ink) 8%, transparent);
-    font: 600 11px/19px var(--font-mono);
+    font: 600 11px/20px var(--font-mono);
     color: var(--muted);
     white-space: nowrap;
     opacity: 1;
@@ -265,23 +304,110 @@
     color: var(--prio-high-ink);
   }
 
-  /* On a phone the names have half the room. */
-  &.few {
-    .zh {
-      gap: 4px;
-      padding-inline: 7px 5px;
-    }
-    .zh .n {
-      font-size: 10.5px;
-    }
-    .zh:has(.early) .n {
-      display: none;
-    }
-    .zone.tall .zh .early {
-      position: absolute;
-      bottom: 5px;
-      left: 6px;
-    }
+  /* ── The names ── */
+  .tns {
+    position: absolute;
+    inset: 0 auto auto 0;
+    z-index: 3;
+    width: 0;
+  }
+  .rowl {
+    position: absolute;
+    top: 0;
+    left: 0;
+    z-index: 0;
+    width: var(--rw);
+    border-radius: 7px;
+    background: color-mix(in oklab, var(--ink) 6%, transparent);
+    opacity: 0;
+    pointer-events: none;
+  }
+  .tn {
+    position: absolute;
+    top: 0;
+    left: 0;
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    width: var(--nw);
+    padding: 0 4px 0 13px;
+    border-radius: 7px;
+    font: 500 13px/16.5px var(--font-sans);
+    color: var(--ink);
+    cursor: pointer;
+  }
+  /* A thin line all the way across, so the eye gets from a name to its bar. */
+  .tn::before {
+    position: absolute;
+    bottom: 0;
+    left: 8px;
+    width: calc(var(--rw) - 16px);
+    height: 1px;
+    background: color-mix(in oklab, var(--ink) 6%, transparent);
+    content: "";
+    pointer-events: none;
+  }
+  .tn i {
+    flex: none;
+    width: 4px;
+    height: 15px;
+    border-radius: 2px;
+    background: var(--tc);
+  }
+  .tn span {
+    display: -webkit-box;
+    flex: 1;
+    min-width: 0;
+    overflow: hidden;
+    overflow-wrap: anywhere;
+    -webkit-box-orient: vertical;
+    -webkit-line-clamp: 2;
+  }
+  .tn small {
+    flex: none;
+    font: 500 10.5px var(--font-mono);
+    color: var(--faint);
+  }
+  .tn.doing span {
+    font-weight: 700;
+  }
+  .tn.late span {
+    color: var(--prio-high-ink);
+  }
+  .tn.done span {
+    color: var(--faint);
+    text-decoration: line-through;
+  }
+  .tn.sel {
+    background: color-mix(in oklab, var(--primary) 18%, transparent);
+  }
+  .tn.phantom span {
+    color: var(--muted);
+  }
+  .tn.up {
+    z-index: 5;
+  }
+  body.map-row & .tn.up {
+    background: var(--mc);
+    box-shadow:
+      inset 0 0 0 1.5px var(--tc),
+      0 12px 24px -10px var(--lift);
+  }
+  &.few .tn {
+    gap: 6px;
+    padding: 0 2px 0 6px;
+    font-size: 12px;
+    line-height: 14.5px;
+  }
+  &.few .tn small {
+    display: none;
+  }
+
+  /* The tags inside the list of what has no days. */
+  .run {
+    z-index: 3;
+    font: 700 11.5px/19px var(--font-sans);
+    color: color-mix(in oklab, var(--tc) 62%, var(--ink));
   }
 
   /* ── A bar ── */
@@ -290,16 +416,19 @@
   }
   .mc-in {
     align-items: center;
-    overflow: visible;
-    padding: 0 6px;
+    overflow: hidden;
+    padding: 0 8px;
     border-radius: 7px;
-    background: color-mix(in oklab, var(--tc) 25%, var(--mc));
-    box-shadow: inset 0 0 0 1px color-mix(in oklab, var(--tc) 42%, transparent);
+    background: color-mix(in oklab, var(--tc) 62%, var(--mc));
+    box-shadow: inset 0 0 0 1px color-mix(in oklab, var(--tc) 30%, transparent);
   }
   .mc.doing .mc-in {
-    background: color-mix(in oklab, var(--tc) 46%, var(--mc));
+    background: color-mix(in oklab, var(--tc) 88%, var(--mc));
   }
-  .mc.doing .mc-in::before {
+  .mc.doing .mc-in::before,
+  .mc .tick,
+  .mc :is(.m, .acts),
+  .mc:not(.worded, .undated) .t {
     display: none;
   }
   /* Started, and no last day picked: it fades into today. */
@@ -308,63 +437,99 @@
     border-bottom-right-radius: 0;
     background: linear-gradient(
       90deg,
-      color-mix(in oklab, var(--tc) 46%, var(--mc)) 40%,
-      color-mix(in oklab, var(--tc) 8%, transparent)
+      color-mix(in oklab, var(--tc) 85%, var(--mc)) 40%,
+      color-mix(in oklab, var(--tc) 12%, transparent)
     );
-    box-shadow:
-      inset 2px 0 0 color-mix(in oklab, var(--tc) 60%, transparent),
-      inset 0 1px 0 color-mix(in oklab, var(--tc) 42%, transparent),
-      inset 0 -1px 0 color-mix(in oklab, var(--tc) 42%, transparent);
-  }
-  /* Only a day it is due, no days to work on it yet. */
-  .mc.no-plan .mc-in {
-    background: transparent;
     box-shadow: none;
-    outline: 1.5px dashed color-mix(in oklab, var(--tc) 70%, transparent);
-    outline-offset: -1.5px;
-  }
-  .mc.no-plan .run-fill {
-    display: none;
-  }
-  .mc.undated .mc-in {
-    overflow: hidden;
-    background: var(--mc);
-    box-shadow: inset 0 0 0 1px var(--border);
-  }
-  .mc.done .mc-in {
-    background: color-mix(in oklab, var(--tc) 9%, var(--mc));
-  }
-  .mc .tick {
-    margin: 0;
-    background: var(--mc);
-  }
-  .mc:is(.done, .ticking) .tick {
-    background: var(--tc);
   }
   .mc .t {
     position: relative;
     flex: none;
-    max-width: var(--tw);
-    margin-left: var(--ta, 0);
+    max-width: 100%;
     font-size: 12px;
+    font-weight: 600;
     line-height: 19px;
+    color: color-mix(in oklab, var(--tc) 22%, var(--ink));
   }
-  .mc :is(.m, .acts) {
+  .mc.doing .t {
+    color: var(--mc);
+  }
+  .mc.running .t {
+    color: var(--ink);
+  }
+  /* Only a day it is due: a diamond on that day, and the day beside it. */
+  .mc.no-plan .mc-in {
+    overflow: visible;
+    background: none;
+    box-shadow: none;
+  }
+  .mc.no-plan .mc-in::after {
+    position: absolute;
+    top: 50%;
+    left: 50%;
+    width: 13px;
+    height: 13px;
+    margin: -6.5px;
+    border-radius: 3px;
+    background: var(--tc);
+    content: "";
+    transform: rotate(45deg);
+  }
+  .mc.no-plan.late .mc-in::after {
+    background: var(--prio-high);
+  }
+  .mc.no-plan :is(.t, .run-fill) {
     display: none;
   }
-  &.thin .mc:not(.undated) .tick {
+  .mc .aft {
+    position: absolute;
+    top: 0;
+    left: calc(50% + 14px);
     display: none;
+    font: 500 11.5px/21px var(--font-sans);
+    font-style: normal;
+    color: var(--muted);
+    white-space: nowrap;
+    pointer-events: none;
   }
-  &.thin .mc:not(.undated) .mc-in {
-    padding: 0 4px;
+  .mc.no-plan:not(.flat) .aft {
+    display: block;
+  }
+  .mc.no-plan.late .aft {
+    color: var(--prio-high-ink);
+  }
+  .mc.done .mc-in {
+    background: color-mix(in oklab, var(--tc) 22%, var(--mc));
+  }
+  /* In the list. */
+  .mc.undated .mc-in {
+    background: var(--mc);
+    /* White from the start, not faded in from the tag's colour. */
+    transition: box-shadow 0.16s, opacity 0.2s;
+    box-shadow:
+      inset 3px 0 0 var(--tc),
+      inset 0 0 0 1px var(--border);
+    cursor: grab;
+  }
+  .mc.undated .t {
+    display: -webkit-box;
+    overflow: hidden;
+    padding-left: 5px;
+    font-size: 12.5px;
+    font-weight: 500;
+    line-height: 15.5px;
+    color: var(--ink);
+    white-space: normal;
+    -webkit-box-orient: vertical;
+    -webkit-line-clamp: 2;
   }
   /* How far its checklist is. */
   .run-fill {
     position: absolute;
     inset: auto 0 0;
-    height: 3px;
-    border-radius: 2px;
-    background: var(--tc);
+    height: 4px;
+    border-radius: 0 0 7px 7px;
+    background: color-mix(in oklab, var(--tc) 70%, var(--ink));
     pointer-events: none;
     transform-origin: 0 50%;
     transition: transform 0.5s;
@@ -377,23 +542,32 @@
     border-top-left-radius: 0;
     border-bottom-left-radius: 0;
   }
-  .mc.cut .t {
-    max-width: calc(100% - 24px);
-  }
   /* In a folded lane. */
   .mc.flat {
     border-radius: 3px;
+    pointer-events: none;
   }
-  .mc.flat :is(.mc-in > *, .run-fill) {
+  .mc.flat .mc-in {
+    border-radius: 3px;
+  }
+  .mc.flat :is(.mc-in > *, .run-fill),
+  .mc.flat .mc-in::after {
     display: none;
+  }
+  .mc.flat.no-plan .mc-in {
+    background: var(--tc);
   }
   .mc:hover {
     z-index: 6;
   }
-  .mc:hover .mc-in,
-  .mc.near .mc-in,
-  &.hush .mc.on .mc-in {
-    box-shadow: inset 0 0 0 1.5px var(--tc);
+  .mc:not(.no-plan):is(:hover, .near) .mc-in,
+  &.hush .mc.on:not(.no-plan) .mc-in {
+    box-shadow: inset 0 0 0 2px color-mix(in oklab, var(--tc) 60%, var(--ink));
+  }
+  .mc.sel .mc-in {
+    box-shadow:
+      0 0 0 2px var(--bg),
+      0 0 0 4px var(--primary);
   }
 
   /* Its two ends, and the dot an arrow comes out of. */
@@ -422,6 +596,13 @@
   .mc:not(.undated, .flat, .fixed, .phantom):is(:hover, .near) .tie {
     display: block;
   }
+  .mc:is(:hover, .near) .aft {
+    visibility: hidden;
+  }
+  /* A day it is due ends that day, so there is nothing to pull on its right. */
+  .mc.no-plan .end.last {
+    display: none !important;
+  }
   .tie {
     top: 50%;
     right: -17px;
@@ -435,8 +616,37 @@
   }
   .tie::after {
     position: absolute;
-    inset: -6px -7px -6px -2px;
+    inset: -6px -7px -6px -4px;
     content: "";
+  }
+  .tie.before {
+    right: auto;
+    left: -17px;
+  }
+  .tie.before::after {
+    inset: -6px -4px -6px -7px;
+  }
+  .mc.cut .tie.before {
+    display: none !important;
+  }
+  /* A diamond is small: what pulls days out of it is a handle beside it, and the dot goes further out. */
+  .mc.no-plan:not(.near) .end.first {
+    left: -15px;
+    width: 18px;
+  }
+  .mc.no-plan:not(.near):hover .end.first::before {
+    position: absolute;
+    top: 50%;
+    left: 3px;
+    width: 5px;
+    height: 14px;
+    margin-top: -7px;
+    border-radius: 3px;
+    background: color-mix(in oklab, var(--tc) 70%, var(--ink));
+    content: "";
+  }
+  .mc.no-plan:not(.near) .tie.before {
+    left: -34px;
   }
   .tie:hover {
     transform: scale(1.25);
@@ -475,6 +685,10 @@
   .mc.near .tie::after {
     inset: -10px -12px -10px -4px;
   }
+  .mc.near .tie.before {
+    right: auto;
+    left: -41px;
+  }
 
   /* Only what belongs together stays bright. */
   &.hush .mc:not(.on) :is(.mc-in, .run-fill) {
@@ -482,6 +696,9 @@
   }
   &.hush .zone .zh {
     opacity: 0.45;
+  }
+  &.hush .tn:not(.on) :is(span, small, i) {
+    opacity: 0.35;
   }
 
   .mc.up {
@@ -594,13 +811,13 @@
   .wire path {
     fill: none;
     stroke: color-mix(in oklab, var(--tc) 72%, var(--ink));
-    stroke-width: 1.5;
-    opacity: 0.4;
+    stroke-width: 1.7;
+    opacity: 0.5;
   }
   .wire .tipp {
     fill: color-mix(in oklab, var(--tc) 72%, var(--ink));
     stroke: none;
-    opacity: 0.6;
+    opacity: 0.85;
   }
   /* What the mouse can hit of it. */
   .wire .fat {
@@ -804,7 +1021,7 @@
 
 /* ── In the hand ── */
 
-body.map-bars .map-page :is(.week, .wires, .fl b::after, .mc:not(.up)) {
+body.map-bars .map-page :is(.week, .wires, .fl b::after, .mc:not(.up), .tn) {
   pointer-events: none;
 }
 body:is(.map-bars, .map-panning),

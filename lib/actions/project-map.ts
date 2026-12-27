@@ -18,11 +18,7 @@ import {
   withLabels,
 } from "@/lib/project-map";
 import { AFTER_MAX, DAYS_MAX } from "@/lib/project-timeline";
-import {
-  CATEGORIES_MAX,
-  CATEGORY_NAME_MAX,
-  NOT_YOURS_TO_SORT,
-} from "@/lib/project-categories";
+import { CIRCLES_MAX } from "@/lib/project-venn";
 import type { Task, TaskDoc } from "@/lib/schemas";
 import {
   inOrder,
@@ -42,7 +38,6 @@ import { GONE, taskRefusal } from "@/lib/sharing/rules";
 import { userToday } from "@/lib/timezone-server";
 import type { ActionResult } from "@/lib/types";
 import {
-  cssColor,
   entityId,
   isoDate,
   isoDateTime,
@@ -192,7 +187,8 @@ export async function saveCardsAction(
       const asked = labels ?? labelsOf(task.tagIds, boxes);
       const next = withLabels(
         task.tagIds,
-        tagId ? relabel(asked, tagId) : asked,
+        // The page says which ones stay. Without that, the one it stood in comes off.
+        tagId ? (labels ? [tagId, ...labels] : relabel(asked, tagId)) : asked,
         boxes,
       );
       if (next !== task.tagIds) {
@@ -223,18 +219,21 @@ const layoutSchema = z.object({
         .regex(/^(tag|step|prio):\w*$/),
     )
     .max(300),
+  /** Left out by a page opened before they were there: what is kept stays. */
+  lanes: z.array(entityId).max(300).optional(),
+  circles: z.array(entityId).max(CIRCLES_MAX).optional(),
 });
 
 /**
- * How this person arranged a project's page: the boxes in their order, and the
- * folded ones. In somebody else's project it is kept on their own row for it.
+ * How this person arranged a project's page: the boxes in their order, the
+ * folded ones, and the tags picked to divide it and to be circles. In somebody else's project it is kept on their own row for it.
  */
 export async function setProjectLayoutAction(
   input: z.infer<typeof layoutSchema>,
 ): Promise<ActionResult> {
   const parsed = layoutSchema.safeParse(input);
   if (!parsed.success) return { ok: false, error: "Invalid input" };
-  const { projectId, order, folded } = parsed.data;
+  const { projectId, order, folded, ...picked } = parsed.data;
 
   const userId = await requireUserId();
   const [project, tags] = await Promise.all([
@@ -245,7 +244,13 @@ export async function setProjectLayoutAction(
 
   // Tags deleted since stay out, so the list never grows with ids of nothing.
   const boxes = boxTagIds(tags, project).add(TO_SORT);
+  const was = project.layout;
+  const { lanes = was?.lanes, circles = was?.circles } = picked;
+  const here = (ids: string[]) =>
+    [...new Set(ids)].filter((id) => id !== TO_SORT && boxes.has(id));
   const layout = {
+    ...(lanes?.length ? { lanes: here(lanes) } : {}),
+    ...(circles?.length ? { circles: here(circles) } : {}),
     order: [...new Set(order)].filter((id) => boxes.has(id)),
     folded: [...new Set(folded)].filter(
       (key) => !key.startsWith("tag:") || boxes.has(key.slice(4)),
@@ -258,57 +263,6 @@ export async function setProjectLayoutAction(
     const { updatedAt } = project;
     await updateProject(userId, projectId, { layout, updatedAt });
   }
-  revalidatePath("/", "layout");
-  return { ok: true };
-}
-
-const categoriesSchema = z.object({
-  projectId: entityId,
-  categories: z
-    .array(
-      z.object({
-        id: entityId,
-        name: z.string().trim().min(1).max(CATEGORY_NAME_MAX),
-        color: cssColor,
-        x: z.number().min(0).max(1),
-        y: z.number().min(0).max(1),
-        tagIds: z.array(entityId).max(300),
-      }),
-    )
-    .max(CATEGORIES_MAX)
-    // Everything on the page goes by these.
-    .refine((all) => new Set(all.map((c) => c.id)).size === all.length),
-});
-
-/**
- * What a project's tags are sorted into, all of it at once: one gesture can
- * change several circles, and an undo is the same call with what there was.
- */
-export async function setProjectCategoriesAction(
-  input: z.infer<typeof categoriesSchema>,
-): Promise<ActionResult> {
-  const parsed = categoriesSchema.safeParse(input);
-  if (!parsed.success) return { ok: false, error: "Invalid input" };
-  const { projectId } = parsed.data;
-
-  const userId = await requireUserId();
-  const [project, tags] = await Promise.all([
-    getProject(userId, projectId),
-    listTags(userId),
-  ]);
-  if (!project) return { ok: false, error: "Project not found" };
-  if (project.sharing && project.sharing.role !== "owner") {
-    return { ok: false, error: NOT_YOURS_TO_SORT };
-  }
-
-  const boxes = boxTagIds(tags, project);
-  const categories = parsed.data.categories.map((category) => ({
-    ...category,
-    tagIds: [...new Set(category.tagIds)].filter((id) => boxes.has(id)),
-  }));
-  // Sorting is no edit of the project: "last edited" keeps its day.
-  const { updatedAt } = project;
-  await updateProject(userId, projectId, { categories, updatedAt });
   revalidatePath("/", "layout");
   return { ok: true };
 }

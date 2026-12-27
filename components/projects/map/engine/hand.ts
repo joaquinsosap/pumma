@@ -86,8 +86,9 @@ export class Hand {
     const { stage } = this;
     if (e.button || stage.drag || this.press) return;
     const target = e.target as Element;
-    if (target.closest(".acts, .zh button")) return;
-    const card = target.closest<HTMLElement>(".mc");
+    if (target.closest(".acts, .zh button, .tt button, .vl-head")) return;
+    // On the timeline a task's name is a handle of it too, and in the Venn its line in the list.
+    const card = target.closest<HTMLElement>(".mc, .tn, .vrow");
     const head = target.closest(".zh");
     const touch = e.pointerType === "touch";
     const press: Press = {
@@ -148,7 +149,7 @@ export class Hand {
     if (id === DRAFT_ID) return false;
     const { view } = stage;
     view?.leaveIt();
-    if (id && (!view || view.placeIn)) return this.takeCards(id, x, y);
+    if (id && !view) return this.takeCards(id, x, y);
     const around = view?.lasso && press.keys && !press.touch;
     if (view && !(around && !id && box === undefined)) return view.take(press);
     if (box !== undefined) return stage.data.canEdit && this.takeBox(box, x, y);
@@ -236,8 +237,7 @@ export class Hand {
     const box = target.closest(".zh")?.closest<HTMLElement>(".zone");
     if (!box) return;
     const key = box.dataset.box!;
-    if (this.stage.view) this.stage.view.open(key);
-    else this.stage.focusOn(key);
+    if (!this.stage.view) this.stage.focusOn(key);
   };
 
   // ── Cards ───────────────────────────────────────────────────────────────
@@ -273,10 +273,7 @@ export class Hand {
         thing.k = 330;
         thing.c = 30;
       }
-      // A dot opens up into its card.
-      thing.to(
-        stage.view ? { w: 240, h: 28 } : { w: Math.min(rects[n].width, 320) },
-      );
+      thing.to({ w: Math.min(rects[n].width, 320) });
       return { ...ghost, id, n };
     });
     if (ids.length > 1) {
@@ -383,10 +380,7 @@ export class Hand {
       const key =
         y > r.top - 6 && y < r.bottom + 30 ? this.boxUnder(p, 5) : null;
       if (key !== null) {
-        const index = stage.view?.placeIn
-          ? stage.view.placeIn(key, p)
-          : this.placeOnMap(key, p);
-        stage.over = { box: key, index };
+        stage.over = { box: key, index: this.placeOnMap(key, p) };
       }
     }
     well.classList.toggle("on", Boolean(stage.over && "well" in stage.over));
@@ -471,7 +465,7 @@ export class Hand {
       changes.set(id, { ...changes.get(id), id, ...some });
     for (const id of moving) {
       const task = stage.byId.get(id)!;
-      if (stage.keyOf(task) !== to) change(id, boxChange(task, to, divide));
+      if (stage.keyOf(task) !== to) change(id, boxChange(task, to, divide, stage.data.ranks));
     }
 
     // The order the box would have, with the cards already of this box.

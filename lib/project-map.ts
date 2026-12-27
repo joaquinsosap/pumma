@@ -86,13 +86,80 @@ export function boxOf(
 }
 
 /**
- * A card's labels once it is put in another box: the one it stood in comes off,
- * the new one goes first, the rest stay. In "To sort" they all come off, since
- * any one left would be the box it stands in.
+ * Which tags say more about where a task belongs, by tag id, the lowest first.
+ * One that is not here counts as 0.
  */
-export function relabel(labels: string[], to: string): string[] {
+export type Ranks = Readonly<Record<string, number>>;
+
+/** Tags that say what kind of work it is or how it stands, and not what it is about. */
+const KINDS = new Set(
+  (
+    "idea bug feature improvement fix chore think task todo question " +
+    "waiting blocked later shared"
+  ).split(" "),
+);
+/** A release, like "v1" or "2.0". */
+const RELEASE = /^v?\d+(\.\d+)*$/;
+/** With this many cards or more, a tag on most of them tells nothing apart. */
+const ENOUGH = 8;
+const MOST = 0.6;
+
+/**
+ * The order in which tags claim a card while nobody has picked any: what it is
+ * about first ("combat"), then what kind of work it is ("bug", "v1"), and last
+ * a tag that is on nearly all of them.
+ */
+export function tagRanks(
+  tags: { id: string; name: string }[],
+  cards: { labels: string[]; status: string }[],
+): Ranks {
+  const open = cards.filter((c) => c.status !== "done");
+  const on = new Map<string, number>();
+  for (const { labels } of open) {
+    for (const id of labels) on.set(id, (on.get(id) ?? 0) + 1);
+  }
+  const ranks: Record<string, number> = {};
+  for (const { id, name } of tags) {
+    const common =
+      open.length >= ENOUGH && (on.get(id) ?? 0) > open.length * MOST;
+    const kind = KINDS.has(name.toLowerCase()) || RELEASE.test(name);
+    if (common || kind) ranks[id] = common ? 2 : 1;
+  }
+  return ranks;
+}
+
+/**
+ * A card's labels with the one that says where it stands first. With tags
+ * picked only those count, and the others are kept apart in `rest`.
+ */
+export function sortLabels(
+  labels: string[],
+  ranks: Ranks,
+  picked: ReadonlySet<string> | null,
+): { labels: string[]; rest: string[] } {
+  if (picked) {
+    return {
+      labels: labels.filter((id) => picked.has(id)),
+      rest: labels.filter((id) => !picked.has(id)),
+    };
+  }
+  const rank = (id: string) => ranks[id] ?? 0;
+  return { labels: [...labels].sort((a, b) => rank(a) - rank(b)), rest: [] };
+}
+
+/**
+ * A card's labels once it is put in another box: the one it stood in comes off,
+ * the new one goes first, and the rest stay unless they would claim it back.
+ * In "To sort" they all come off, since any one left would be its box.
+ */
+export function relabel(
+  labels: string[],
+  to: string,
+  ranks: Ranks = {},
+): string[] {
   if (to === TO_SORT) return [];
-  return [to, ...labels.slice(1).filter((id) => id !== to)];
+  const claims = (id: string) => (ranks[id] ?? 0) < (ranks[to] ?? 0);
+  return [to, ...labels.slice(1).filter((id) => id !== to && !claims(id))];
 }
 
 /** What a card takes from the box it is put in. */
@@ -100,10 +167,11 @@ export function boxChange(
   card: Pick<Card, "labels">,
   to: string,
   divide: Divide,
+  ranks?: Ranks,
 ): Omit<CardChange, "id"> {
   if (divide === "step") return { status: to as Card["status"] };
   if (divide === "prio") return { priority: to as Card["priority"] };
-  return { labels: relabel(card.labels, to) };
+  return { labels: relabel(card.labels, to, ranks) };
 }
 
 /** What a card carries on the page and in a save. */
@@ -122,6 +190,8 @@ export type Card = {
   /** The day it was finished. */
   completedAt: string | null;
   labels: string[];
+  /** Its other tags, when only some were picked to divide the page by. */
+  rest: string[];
 };
 
 /** Some of a card's fields, changed. */
@@ -135,6 +205,7 @@ export function takenBack(card: Card, change: CardChange): CardChange {
   if (change.due !== undefined) back.due = card.due;
   if (change.after !== undefined) back.after = card.after;
   if (change.labels !== undefined) back.labels = card.labels;
+  if (change.rest !== undefined) back.rest = card.rest;
   if (change.status !== undefined) {
     back.status = card.status;
     // Ticked again by an undo, it was still finished on the day it was finished.

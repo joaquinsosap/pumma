@@ -35,58 +35,55 @@ const HOW: Record<ViewName, [what: string, how: string][]> = {
   ],
   timeline: [
     [
-      "Point at a task",
-      "Everything it waits for and everything that waits for it lights up.",
+      "Click a task",
+      "Says what it is and what it hangs on, with buttons to open it, move it or mark it done.",
     ],
     [
-      "Drag a task",
-      "To other days, or to another tag. What comes after it moves along. At the bottom it has no days at all.",
+      "Drag a bar",
+      "To other days. What comes after it moves along. Drag its ends to make it longer or shorter.",
     ],
-    ["Drag its ends", "It starts or ends on another day."],
+    ["Drag a name", "To another lane, and it gets that tag."],
     [
-      "Drag its flag",
-      "The day it is due. The bar stays, and moving the bar leaves the flag. Red stripes are the days past it.",
-    ],
-    [
-      "A dashed bar",
-      "It has a due date and no days to work on it yet. Drag it to give it some.",
+      "Drag a lane's name",
+      "Up or down past the others. Click it to fold the lane.",
     ],
     [
-      "Drag its round dot",
-      "Onto another task: that one comes after it. Click an arrow to cut it.",
+      "Link two tasks",
+      "Point at a bar and drag one of its round dots onto the line of another task. Click a link to flip it or cut it.",
     ],
-    ["Drag a tag's name", "The whole tag moves to other days."],
     [
-      "Drag an empty spot",
-      "To see other days. With ⇧ you draw around several tasks.",
+      "Pick several",
+      "⌘ click their names, or hold ⇧ and draw around them. Then Link in a row, or drag them together.",
+    ],
+    [
+      "A diamond",
+      "It has a due date and no days to work on it. Pull its left side to give it some.",
+    ],
+    [
+      "A flag",
+      "The day it is due. The bar stays when you drag it. Red stripes are the days past it.",
+    ],
+    ["No days", "The list of what has no day yet. Drag from it onto one."],
+    [
+      "Other days",
+      "The buttons over the names, an empty spot dragged sideways, or the strip at the bottom. ⌘ and scroll is closer or farther.",
     ],
     [
       "Arrow keys",
       "Walk from task to task. ⌥ with an arrow moves it a day, and with ⇧ too it gets longer or shorter.",
     ],
-    [
-      "⌘ and scroll",
-      "Closer or farther. The strip at the bottom shows how busy each day is.",
-    ],
     ["⌘Z", "Takes the last move back."],
   ],
   venn: [
     [
-      "Drag a tag",
-      "Into another category, or where two circles cross: then both have it.",
+      "A circle is a tag",
+      "Where two cross are the tasks with both. Click a circle's name to pick others.",
     ],
+    ["A dot is a task", "Point at it for its title, click it for more."],
+    ["Click a part", "The list beside it says every title in it."],
     [
-      "Between two circles",
-      "Hold a tag there and they open up a place they share.",
-    ],
-    ["Drag a circle", "Its tags come along and the others make room."],
-    ["Drag a dot", "A dot is a task. Drop it in another tag, or on a day."],
-    ["Point at a tag", "Lines show the tags it has tasks in common with."],
-    ["Click a circle's name", "Another name, another color, or remove it."],
-    ["Double click a tag", "Its cards, on the map."],
-    [
-      "Arrow keys",
-      "Walk from task to task. ⌥ with an arrow moves it to the next tag.",
+      "Drag a dot",
+      "To another part, and it gets the tags of that part. A line of the list works too.",
     ],
     ["⌘Z", "Takes the last move back."],
   ],

@@ -27,7 +27,6 @@ import {
   type Placement,
   type Rect,
 } from "@/lib/project-map-layout";
-import type { ProjectCategory } from "@/lib/schemas";
 import {
   dateOf,
   dayIn,
@@ -82,8 +81,8 @@ export type Drag = {
     | "days"
     | "arrow"
     | "flag"
-    | "tag"
-    | "circle";
+    | "lane"
+    | "dot";
   x: number;
   y: number;
   /** The cards in the hand, whose own places stand empty meanwhile. */
@@ -142,8 +141,6 @@ export type View = {
   leaveIt(): void;
   /** A press that became a drag. False when there was nothing to take. */
   take(press: Press): boolean;
-  /** Which place in a box is under the hand. With it, cards are carried here as they are on the map. */
-  placeIn?(key: string, at: Point): number;
   /** Several can be drawn around, starting on an empty spot with a key held. */
   readonly lasso: boolean;
   /** A finger going sideways, which scrolls nothing. */
@@ -162,8 +159,6 @@ export type View = {
   rectOf(id: string): Rect | null;
   /** What else moves when these cards get another day. */
   along(changes: CardChange[]): CardChange[];
-  /** A box's name was double clicked. */
-  open(key: string): void;
 };
 
 export class CardThing extends Thing {
@@ -182,8 +177,8 @@ export class BoxThing extends Thing {
 const IN_HAND = [
   "map-carrying",
   "map-carrying-box",
-  "map-carrying-tag",
   "map-bars",
+  "map-row",
   "map-tying",
   "map-panning",
 ];
@@ -230,7 +225,6 @@ export class Stage {
   /** The boxes in the order they were arranged, and the folded ones. */
   order: string[] = [];
   folded = new Set<string>();
-  categories: ProjectCategory[] = [];
 
   /** Only this box, over the whole page. */
   focus: string | null = null;
@@ -297,7 +291,6 @@ export class Stage {
     this.tags = new Map(data.tags.map((t) => [t.id, t]));
     this.order = data.layout.order;
     this.folded = new Set(data.layout.folded);
-    this.categories = data.categories;
     this.index();
     for (const id of this.picked)
       if (!this.byId.has(id)) this.picked.delete(id);
@@ -316,9 +309,9 @@ export class Stage {
     }
     this.waiting = null;
     // What is on the page already, a drop of this person most of the time: nothing moves.
-    const { tasks, categories } = this;
-    const layout = { order: this.order, folded: [...this.folded] };
-    if (same({ ...this.data, tasks, layout, categories }, data)) return;
+    const { tasks, order } = this;
+    const layout = { ...this.data.layout, order, folded: [...this.folded] };
+    if (same({ ...this.data, tasks, layout }, data)) return;
     this.renameNewBoxes(data);
     this.take(data);
     this.relayout(options);
@@ -382,7 +375,13 @@ export class Stage {
   }
 
   /** Send a change to be saved, with what takes it back. */
-  save(cards: CardChange[], said: string | null, newTag?: string): void {
+  save(asked: CardChange[], said: string | null, newTag?: string): void {
+    // A card's tags are saved as one list, so both parts of it go along.
+    const cards = asked.map((c) => {
+      if (!c.labels && !c.rest) return c;
+      const { labels, rest } = this.byId.get(c.id)!;
+      return { labels, rest, ...c };
+    });
     const back = cards.map((c) => takenBack(this.byId.get(c.id)!, c));
     this.host.save({ cards, back, said, newTag });
   }
@@ -408,12 +407,6 @@ export class Stage {
       const { today } = this.data;
       return { ...statusChange(task, card.status, today), ...card };
     });
-  }
-
-  /** Sort the tags another way. */
-  sort(categories: ProjectCategory[], said: string | null): void {
-    this.host.sort(categories, this.categories, said);
-    this.categories = categories;
   }
 
   setDay(ids: string[], day: string | null): void {
@@ -512,6 +505,7 @@ export class Stage {
       status: "todo",
       order: -Infinity,
       after: [],
+      rest: [],
       completedAt: null,
       subs: 0,
       subsDone: 0,
@@ -587,8 +581,8 @@ export class Stage {
   }
 
   tagName(label: string | undefined): string {
-    if (!label) return "To sort";
-    return this.tags.get(label)?.name ?? "To sort";
+    const none = this.data.layout.lanes?.length ? "Everything else" : "To sort";
+    return (label && this.tags.get(label)?.name) || none;
   }
 
   boxName(key: string): string {
@@ -642,7 +636,14 @@ export class Stage {
       if (id.startsWith("tag:") && this.isBox(id.slice(4)))
         all.add(id.slice(4));
     }
-    this.keys = boxOrder(all, this.order, open);
+    // What is on the page keeps its place when the counts change.
+    const placed = this.keys.filter((key) => !this.order.includes(key));
+    const keys = boxOrder(all, [...this.order, ...placed], open);
+    // The rest comes last, until somebody puts it elsewhere.
+    const last = !this.order.includes(TO_SORT) && all.has(TO_SORT);
+    this.keys = last
+      ? [...keys.filter((key) => key !== TO_SORT), TO_SORT]
+      : keys;
   }
 
   private isBox(key: string): boolean {
@@ -1194,10 +1195,11 @@ export class Stage {
     order?: string[];
     folded?: Set<string>;
   }): void {
-    const before = { order: this.order, folded: [...this.folded] };
+    const { layout } = this.data;
+    const before = { ...layout, order: this.order, folded: [...this.folded] };
     this.order = order;
     this.folded = folded;
-    this.host.arrange({ order, folded: [...folded] }, before);
+    this.host.arrange({ ...layout, order, folded: [...folded] }, before);
   }
 
   /** The boxes as they stand, then the arranged ones that are not on the page now. */
@@ -1212,7 +1214,7 @@ export class Stage {
   choose(next: Choices): void {
     const was = this.choices;
     this.choices = next;
-    if (was.divide !== next.divide || was.arrows !== next.arrows) {
+    if (was.divide !== next.divide || was.lanes !== next.lanes) {
       this.focus = null;
       this.places.scroller.scrollTop = 0;
       this.hot =

@@ -138,6 +138,51 @@ export function groupsByArrow(
   return out;
 }
 
+/** The lines of a lane, top to bottom: what begins first, then what ends first, then as on the board. */
+export function lineOrder<T extends Span & { order: number }>(bars: T[]): T[] {
+  return [...bars].sort(
+    (p, q) => p.a - q.a || p.b - q.b || p.order - q.order,
+  );
+}
+
+/**
+ * Two that were linked the wrong way round, trading places: the second begins
+ * where the first one did, and the first follows it. Both keep their length.
+ */
+export function flipped(first: Span, second: Span): [Span, Span] {
+  const from = Math.min(first.a, second.a);
+  const then = { a: from, b: from + daysIn(second) - 1 };
+  const a = Math.max(then.b + 1, second.b + 1 - daysIn(first));
+  return [{ a, b: a + daysIn(first) - 1 }, then];
+}
+
+/**
+ * Tasks one after the other, in this order. One that already begins late enough
+ * stays, and one with no days yet gets as many as it is thought to take.
+ */
+export function inARow(
+  tasks: { id: string; span: Span | null; days: number }[],
+  from: number,
+): Map<string, Span> {
+  const out = new Map<string, Span>();
+  let next = -Infinity;
+  for (const { id, span, days } of tasks) {
+    const long = span ? daysIn(span) : days;
+    const own = span?.a ?? (Number.isFinite(next) ? next : from);
+    const a = Math.max(own, next);
+    out.set(id, { a, b: a + long - 1 });
+    next = a + long;
+  }
+  return out;
+}
+
+/** The days that show at first: from just before today to the last thing planned, never so few or so many that nothing can be read. */
+export function daysToFit(spans: Span[], last: number | null): Span {
+  const ends = spans.map((s) => s.b).filter((b) => b >= 0);
+  const b = Math.max(12, last ?? 0, ...ends);
+  return { a: -2, b: Math.min(b + 2, 58) };
+}
+
 type Bar = {
   id: string;
   /** From where to where it takes room, its words with it. */

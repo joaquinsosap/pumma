@@ -39,7 +39,8 @@ export class Letters {
     return w;
   }
 
-  private lines(text: string, width: number, font: string): number {
+  /** How many lines these words take at this width. */
+  lines(text: string, width: number, font: string): number {
     const space = this.width(" ", font);
     let n = 1;
     let x = 0;

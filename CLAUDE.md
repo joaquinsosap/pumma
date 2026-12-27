@@ -238,6 +238,15 @@ handed back to the user to check.
   end. A write goes through `setDates` or `movedTo`, which clear it; a patch with a bare
   `start` leaves the old length to disagree with it.
 
+- **A task's first label is its lane, and `sortLabels` decides which that is.**
+  What it is about comes before the kind of work ("bug", "v1"), and a tag on
+  nearly every task comes last (`tagRanks`, `lib/project-map.ts`). With tags
+  picked, the others are in `card.rest`: a save sends `labels` and `rest`
+  together, or the ones nobody picked come off the task.
+- **The drawings of a project's page stand still in a hidden pane.** Colours
+  that fade stay at their first value there, so a screenshot shows cards in a
+  colour they don't have. Read the computed style before fixing one.
+
 ## Tests
 
 - **Every pure rule module gets a behavioural test file, written with the

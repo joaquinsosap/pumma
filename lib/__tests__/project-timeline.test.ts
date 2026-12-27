@@ -6,7 +6,11 @@ import {
   closesCircle,
   daysGuessed,
   daysIn,
+  daysToFit,
+  flipped,
   groupsByArrow,
+  inARow,
+  lineOrder,
   linksOf,
   pushed,
   rowsOf,
@@ -174,4 +178,70 @@ it("counts how many run on each day, by tag", () => {
   expect(Object.fromEntries(days.get(2)!)).toEqual({ ui: 2, art: 1 });
   expect(days.get(1)!.get("ui")).toBe(1);
   expect(days.has(4)).toBe(false);
+});
+
+describe("the lines of a lane", () => {
+  it("go by when they begin, then when they end, then as on the board", () => {
+    const bar = (id: string, a: number, b: number, order: number) => ({
+      ...{ id, a, b, order },
+    });
+    const all = [
+      bar("last", 4, 4, 0),
+      bar("long", 1, 5, 0),
+      bar("second", 1, 2, 9),
+      bar("first", 1, 2, 3),
+    ];
+    expect(lineOrder(all).map((x) => x.id)).toEqual([
+      ...["first", "second", "long", "last"],
+    ]);
+  });
+});
+
+describe("flipping two that are linked", () => {
+  it("swaps who goes first, and both keep their length", () => {
+    expect(flipped({ a: 1, b: 3 }, { a: 4, b: 5 })).toEqual([
+      { a: 3, b: 5 },
+      { a: 1, b: 2 },
+    ]);
+  });
+
+  it("never has the second begin before the first has ended", () => {
+    const [then, first] = flipped({ a: 0, b: 1 }, { a: 1, b: 6 });
+    expect(first).toEqual({ a: 0, b: 5 });
+    expect(then.a).toBeGreaterThan(first.b);
+  });
+});
+
+describe("tasks in a row", () => {
+  it("moves only the ones that begin too early, and gives days to those with none", () => {
+    const row = inARow(
+      [
+        { id: "a", span: { a: 2, b: 3 }, days: 1 },
+        { id: "b", span: { a: 2, b: 2 }, days: 1 },
+        { id: "c", span: null, days: 2 },
+        { id: "d", span: { a: 20, b: 21 }, days: 1 },
+      ],
+      0,
+    );
+    expect(plain(row)).toEqual({
+      a: [2, 3],
+      b: [4, 4],
+      c: [5, 6],
+      d: [20, 21],
+    });
+  });
+
+  it("begins on the given day when the first one has none", () => {
+    expect(plain(inARow([{ id: "a", span: null, days: 3 }], 7))).toEqual({
+      a: [7, 9],
+    });
+  });
+});
+
+describe("the days that show at first", () => {
+  it("reach the last thing planned, but not months of nothing", () => {
+    expect(daysToFit([{ a: 1, b: 20 }], 30)).toEqual({ a: -2, b: 32 });
+    expect(daysToFit([], null)).toEqual({ a: -2, b: 14 });
+    expect(daysToFit([{ a: 1, b: 400 }], null).b).toBe(58);
+  });
 });

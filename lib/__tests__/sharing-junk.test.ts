@@ -342,23 +342,6 @@ it("holds for every action, whoever sends the junk", async () => {
             due: DAY,
           }) as never,
         ),
-        call(
-          "setProjectCategoriesAction",
-          projectMap.setProjectCategoriesAction,
-          {
-            projectId: shared.id,
-            categories: [
-              {
-                id: "d".repeat(24),
-                name: "Quality",
-                color: "#ff0000",
-                x: 0.5,
-                y: 0.5,
-                tagIds: [bugs.id],
-              },
-            ],
-          },
-        ),
         call("updateTagAction", tagActions.updateTagAction, {
           id: bugs.id,
           name: "bug",

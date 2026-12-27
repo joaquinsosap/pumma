@@ -7,6 +7,8 @@ import {
   labelsOf,
   ordersAt,
   relabel,
+  sortLabels,
+  tagRanks,
   takenBack,
   TO_SORT,
   withChanges,
@@ -205,6 +207,7 @@ describe("taking a change back", () => {
     after: ["z"],
     completedAt: null,
     labels: ["bug", "idea"],
+    rest: [],
   };
 
   it("puts the days of work back with the step, which can give it a start", () => {
@@ -259,5 +262,56 @@ describe("taking a change back", () => {
   it("leaves the other cards the same objects", () => {
     const other: Card = { ...card, id: "b" };
     expect(withChanges([card, other], [{ id: "a", order: 1 }])[1]).toBe(other);
+  });
+});
+
+describe("which tag claims a task", () => {
+  const known = [
+    { id: "v1", name: "v1" },
+    { id: "bug", name: "Bug" },
+    { id: "combat", name: "combat" },
+    { id: "all", name: "launch" },
+  ];
+  const cards = Array.from({ length: 10 }, (_, i) => ({
+    status: "todo",
+    labels: i < 8 ? ["all", "v1", "combat"] : ["bug"],
+  }));
+
+  it("is what it is about, then the kind of work, then a tag that is on nearly all", () => {
+    const ranks = tagRanks(known, cards.slice(0, 3));
+    expect(sortLabels(["v1", "bug", "combat"], ranks, null).labels[0]).toBe(
+      "combat",
+    );
+    const many = tagRanks(known, cards);
+    expect(sortLabels(["all", "bug"], many, null).labels).toEqual([
+      "bug",
+      "all",
+    ]);
+  });
+
+  it("does not call a tag common because of tasks that are done", () => {
+    const done = cards.map((c, i) => (i < 8 ? { ...c, status: "done" } : c));
+    expect(tagRanks(known, done).all).toBeUndefined();
+  });
+
+  it("keeps the tags nobody picked apart, so a save can put them back", () => {
+    expect(sortLabels(["v1", "bug", "combat"], {}, new Set(["bug"]))).toEqual({
+      labels: ["bug"],
+      rest: ["v1", "combat"],
+    });
+  });
+
+  it("leaves a task in the lane it was put in", () => {
+    const ranks = { v1: 1, bug: 1 };
+    // "combat" would claim it back from "bug", so it goes.
+    expect(relabel(["ui", "combat", "v1"], "bug", ranks)).toEqual([
+      "bug",
+      "v1",
+    ]);
+    expect(relabel(["ui", "combat", "v1"], "map", ranks)).toEqual([
+      "map",
+      "combat",
+      "v1",
+    ]);
   });
 });

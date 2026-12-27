@@ -5,21 +5,18 @@ import { toast } from "sonner";
 import { useSendToJira } from "@/components/tasks/JiraLinkProvider";
 import {
   saveCardsAction,
-  setProjectCategoriesAction,
   setProjectLayoutAction,
 } from "@/lib/actions/project-map";
 import { joinTagsAction } from "@/lib/actions/tags";
 import { withChanges, type CardChange } from "@/lib/project-map";
-import type { ProjectCategory, Task } from "@/lib/schemas";
+import type { Task } from "@/lib/schemas";
 import { tryAsk, trySave } from "@/lib/try-save";
 import { useConfirm } from "@/components/ui/confirm-dialog";
 import { NEW_TAG_COLOR, newTagKey } from "./engine/stage";
 import type { MapData, Save } from "./engine/types";
 
-/** What was done, and what there was before: cards that moved, or tags sorted another way. */
-type Step =
-  | Pick<Save, "cards" | "back">
-  | { sorted: ProjectCategory[]; before: ProjectCategory[] };
+/** What was done, and what there was before. */
+type Step = Pick<Save, "cards" | "back">;
 
 /** As many as anybody goes back by hand. */
 const UNDO_MAX = 40;
@@ -64,8 +61,10 @@ export function useMapSaves(base: MapData, tasks: Task[]) {
   };
   const realCards = (cards: CardChange[]) =>
     Promise.all(
-      cards.map(async (card) =>
-        card.labels ? { ...card, labels: await real(card.labels) } : card,
+      cards.map(async ({ rest = [], ...card }) =>
+        card.labels
+          ? { ...card, labels: await real([...card.labels, ...rest]) }
+          : card,
       ),
     );
 
@@ -83,17 +82,26 @@ export function useMapSaves(base: MapData, tasks: Task[]) {
           ? [...data.tags, { id: key, name: newTag, color: NEW_TAG_COLOR }]
           : data.tags,
       }));
-      // The server makes the tag and puts them in it, so they go without the name it had here.
-      const list = key
-        ? cards.map(({ id }) => ({ id }))
-        : await realCards(cards);
+      // The server makes the tag and puts them in it, so they go with only the tags they keep.
+      const without = (card: CardChange) => ({
+        ...card,
+        labels: card.labels?.filter((id) => id !== key),
+      });
+      const list = await realCards(key ? cards.map(without) : cards);
       const res = await trySave(
         () => saveCardsAction({ projectId, cards: list, newTag }),
         onFail,
       );
       made((res?.ok && res.data?.tagId) || null);
       if (!res?.ok) return;
-      if (res.data?.why) toast(res.data.why);
+      const { why, tagId } = res.data ?? {};
+      // With tags picked to divide the page, the new one is one of them.
+      if (tagId && base.layout.lanes?.length) {
+        const { order, folded, lanes, circles } = base.layout;
+        const layout = { order, folded, circles, lanes: [...lanes, tagId] };
+        await trySave(() => setProjectLayoutAction({ projectId, ...layout }));
+      }
+      if (why) toast(why);
       for (const { id, status } of cards) {
         const task = status && tasks.find((t) => t.id === id);
         if (task) void sendToJira(task, status);
@@ -101,24 +109,10 @@ export function useMapSaves(base: MapData, tasks: Task[]) {
     });
   };
 
-  const sendSorted = (categories: ProjectCategory[], onFail: () => void) => {
-    start(async () => {
-      change((data) => ({ ...data, categories }));
-      const list = await Promise.all(
-        categories.map(async (c) => ({ ...c, tagIds: await real(c.tagIds) })),
-      );
-      await trySave(
-        () => setProjectCategoriesAction({ projectId, categories: list }),
-        onFail,
-      );
-    });
-  };
-
   const takeBack = (step: Step) => {
     forget(step);
     toast.dismiss(TOAST);
-    if ("sorted" in step) sendSorted(step.before, () => {});
-    else send({ cards: step.back, back: step.cards, said: null }, () => {});
+    send({ cards: step.back, back: step.cards, said: null }, () => {});
   };
 
   /** Can be taken back from now on. Answers what to do when the save is refused. */
@@ -145,14 +139,6 @@ export function useMapSaves(base: MapData, tasks: Task[]) {
       send(next, did({ cards, back }, said));
     },
 
-    sort(
-      sorted: ProjectCategory[],
-      before: ProjectCategory[],
-      said: string | null,
-    ) {
-      sendSorted(sorted, did({ sorted, before }, said));
-    },
-
     undo() {
       const step = steps.current.at(-1);
       if (step) takeBack(step);
@@ -170,7 +156,11 @@ export function useMapSaves(base: MapData, tasks: Task[]) {
           }),
         );
         await trySave(() =>
-          setProjectLayoutAction({ projectId, order, folded }),
+          setProjectLayoutAction({
+            ...{ projectId, order, folded },
+            lanes: layout.lanes ?? [],
+            circles: layout.circles ?? [],
+          }),
         );
       });
     },

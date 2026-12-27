@@ -1,7 +1,10 @@
-// What a hand does on the timeline: bars to other days or another lane, their ends, a whole lane, new arrows, and the days themselves.
+// What a hand does on the timeline. A bar goes to other days and nowhere else,
+// a name to another lane and to no other day, so neither changes by accident
+// what the other one says. A lane's name moves the lane, and dots make links.
 
 import { daysGuessed, daysIn, type Span } from "@/lib/project-timeline";
 import { boxChange, type CardChange } from "@/lib/project-map";
+import type { Rect } from "@/lib/project-map-layout";
 import { onDay } from "@/lib/task-dates";
 import { esc, make } from "./dom";
 import { clamp } from "./spring";
@@ -14,11 +17,12 @@ import {
   type Press,
 } from "./stage";
 import { daysSaid, NO_DAYS, short, type Timeline } from "./timeline";
+import { around } from "./tip";
 import { curve, point } from "./timeline-arrows";
 import type { MapTask } from "./types";
 
-/** "both" moves the whole bar, "days" a whole lane of them, which stays where it is up and down. */
-type Part = "first" | "last" | "both" | "days";
+/** "both" moves the whole bar to other days, "row" the task to another lane. */
+type Part = "first" | "last" | "both" | "row";
 
 type Held = { id: string; card: CardThing; x: number; y: number; w: number };
 
@@ -41,6 +45,21 @@ type Bars = Drag & {
 const SVG = "http://www.w3.org/2000/svg";
 /** This close to the side of the page the days begin to move. */
 const SIDE = 44;
+/** This far back before a lane that made way comes back. */
+const TURN = 28;
+/** This far into the next lane before it makes way. */
+const INTO = 34;
+
+/** Where a lane goes with the hand at `y`: past every one it is well into. */
+function placeFor(all: [string, Rect][], from: number, y: number): number {
+  const into = (r: Rect) => Math.min(r.h / 2, INTO);
+  const above = all.findIndex(
+    ([, r], i) => i < from && y < r.y + r.h - into(r),
+  );
+  if (above >= 0) return above;
+  const below = all.findLastIndex(([, r], i) => i > from && y > r.y + into(r));
+  return below >= 0 ? below : from;
+}
 
 /** The lane the first card in the hand belongs to. One with no days belongs to the lane it would have. */
 const ownLane = ({ home, keeps }: Bars): string =>
@@ -48,7 +67,7 @@ const ownLane = ({ home, keeps }: Bars): string =>
 
 /** The lane it is over when that is another one, so everything in the hand goes to it. */
 const otherLane = (bars: Bars): string | null =>
-  bars.part !== "both" || bars.lane === NO_DAYS || bars.lane === ownLane(bars)
+  bars.part !== "row" || bars.lane === NO_DAYS || bars.lane === ownLane(bars)
     ? null
     : bars.lane;
 
@@ -64,9 +83,10 @@ export class TimelineHand {
     return this.bars?.now ?? null;
   }
 
-  /** Something is in the hand that could lose its days, or get some. */
-  get carries(): boolean {
-    return this.bars?.part === "both";
+  /** A task with only a due date is being pulled into days to work on it. */
+  stretches(id: string): boolean {
+    const { bars } = this;
+    return bars?.part === "first" && bars.held.has(id);
   }
 
   /** The other lane a card in the hand would go to. */
@@ -86,14 +106,15 @@ export class TimelineHand {
     const { el, id, box, touch, x, y } = press;
     const flag = el.closest<HTMLElement>("[data-flag]")?.dataset.flag;
     if (flag) return this.holdFlag(flag, x, y);
-    if (!id && box === undefined) return this.pan(press);
     if (!stage.data.canEdit) {
       if (!id) return this.pan(press);
       return stage.allowed([id]).length > 0;
     }
+    if (!id && box === undefined) return this.pan(press);
     if (id) {
       // Too small to hit by accident: a finger taps the bar first.
-      if (!touch && el.closest(".tie")) return this.tie(id, x, y);
+      const tie = !touch && el.closest(".tie");
+      if (tie) return this.tie(id, tie.matches(".before"), x, y);
       const end = !touch && el.closest(".end");
       if (end) {
         return this.hold([id], end.matches(".first") ? "first" : "last", x, y);
@@ -101,13 +122,76 @@ export class TimelineHand {
       const { picked } = stage;
       if (!picked.has(id)) stage.letPickedGo();
       const rest = [...picked].filter((o) => o !== id && stage.at.cards[o]);
-      return this.hold([id, ...rest], "both", x, y);
+      if (!el.closest(".tn")) return this.hold([id, ...rest], "both", x, y);
+      // By what is linked, or in one list, there is no other lane to go to.
+      return this.time.divided ? this.hold([id, ...rest], "row", x, y) : false;
     }
-    if (box === NO_DAYS) return false;
-    const all = [...this.time.bars.keys()].filter(
-      (one) => stage.at.cards[one].box === box && one !== DRAFT_ID,
-    );
-    return this.hold(all, "days", x, y);
+    return this.time.divided && stage.divide === "tag" && box !== NO_DAYS
+      ? this.takeLane(box!, x, y)
+      : false;
+  }
+
+  // ── A lane ──────────────────────────────────────────────────────────────
+
+  /** Up or down past the others, which make way as it goes. */
+  private takeLane(key: string, x: number, y: number): boolean {
+    const { time } = this;
+    const { stage } = time;
+    const { body } = document;
+    const was = stage.order;
+    let turned: { up: boolean; y: number } | null = null;
+    const lanes = () =>
+      Object.entries(stage.at.boxes).filter(([k]) => k !== NO_DAYS);
+    const end = () => {
+      stage.drag = null;
+      stage.over = null;
+      body.classList.remove("map-bars");
+    };
+    const drag: Drag = {
+      ...{ kind: "lane", x, y, held: new Set<string>(), keeps: [key] },
+      move: (mx, my) => {
+        drag.x = mx;
+        drag.y = my;
+        const p = stage.toWorld(mx, my);
+        const all = lanes();
+        const from = all.findIndex(([k]) => k === key);
+        const to = placeFor(all, from, p.y);
+        // One that made way needs a clear move back, or tall lanes trade places under a still hand.
+        const back = turned && (to < from) !== turned.up;
+        if (to === from || (back && Math.abs(p.y - turned!.y) < TURN)) return;
+        turned = { up: to < from, y: p.y };
+        const next = all.map(([k]) => k);
+        next.splice(to, 0, ...next.splice(from, 1));
+        const hidden = stage.boxKeys.filter((k) => !next.includes(k));
+        stage.order = stage.orderWith([...next, ...hidden]);
+        stage.relayout();
+      },
+      drop: () => {
+        end();
+        const { order } = stage;
+        stage.order = was;
+        if (order.join() !== was.join()) stage.arrange({ order });
+        stage.relayout();
+        stage.catchUp();
+      },
+      cancel: () => {
+        end();
+        stage.order = was;
+        stage.relayout();
+        stage.catchUp();
+      },
+    };
+    stage.drag = drag;
+    stage.over = { box: key, index: 0 };
+    body.classList.add("map-bars");
+    stage.relayout();
+    stage.loop.jobs.add(() => {
+      if (stage.drag !== drag) return false;
+      stage.scrollAtEdges(drag);
+      return true;
+    });
+    stage.loop.wake();
+    return true;
   }
 
   // ── The days ────────────────────────────────────────────────────────────
@@ -169,7 +253,7 @@ export class TimelineHand {
     const grip = clamp(
       stage.toWorld(x, y).x - list[0].x,
       0,
-      Math.max(0, time.dayW * 0.8),
+      Math.max(0, time.dayW * 0.5),
     );
     const { from } = time;
     const top = stage.places.scroller.scrollTop;
@@ -180,7 +264,7 @@ export class TimelineHand {
       stage.drag = null;
       stage.over = null;
       this.bars = null;
-      body.classList.remove("map-bars");
+      body.classList.remove("map-bars", "map-row");
       list.forEach(({ card }, i) => {
         card.el.classList.remove("up");
         [card.k, card.c] = stiff[i];
@@ -220,6 +304,7 @@ export class TimelineHand {
       card.el.classList.add("up");
     });
     body.classList.add("map-bars");
+    body.classList.toggle("map-row", part === "row");
     stage.relayout();
     stage.loop.jobs.add((_, dt) => {
       if (stage.drag !== drag) return false;
@@ -227,7 +312,7 @@ export class TimelineHand {
       const dx = drag.x - x;
       const dy = drag.y - y + stage.places.scroller.scrollTop - top;
       this.fly(drag, dx, dy, (from - time.from) * time.dayW, grip);
-      if (part !== "days") stage.scrollAtEdges(drag);
+      stage.scrollAtEdges(drag);
       return true;
     });
     stage.loop.wake();
@@ -241,19 +326,23 @@ export class TimelineHand {
     const { part, was, home, list } = drag;
     const said = JSON.stringify([drag.lane, ...drag.now]);
     const p = stage.toWorld(drag.x, drag.y);
-    drag.by = Math.round((drag.x - x0) / time.dayW + time.from - from);
-    if (part === "both") {
+    drag.by =
+      part === "row"
+        ? 0
+        : Math.round((drag.x - x0) / time.dayW + time.from - from);
+    const list0 = stage.at.boxes[NO_DAYS];
+    const inList = list0 && p.x >= list0.x && p.y >= list0.y;
+    if (part === "both") drag.lane = inList ? NO_DAYS : ownLane(drag);
+    if (part === "row") {
       const over = Object.entries(stage.at.boxes).find(
-        ([, r]) => p.y >= r.y - 3 && p.y < r.y + r.h + 3,
+        ([key, r]) =>
+          key !== NO_DAYS && p.y >= r.y - 4 && p.y < r.y + r.h + 4,
       );
-      const lane = over?.[0] ?? ownLane(drag);
-      // Joined by arrows is not somewhere a card can be put.
-      const bound = stage.choices.arrows && lane !== NO_DAYS;
-      drag.lane = bound ? ownLane(drag) : lane;
-      const { lane: box } = drag;
-      const other = otherLane(drag) ?? (box !== home && box === NO_DAYS);
-      stage.over = other ? { box, index: 0 } : null;
+      drag.lane = over?.[0] ?? drag.lane;
     }
+    const { lane: box } = drag;
+    const other = otherLane(drag) !== null || (box !== home && box === NO_DAYS);
+    stage.over = other ? { box, index: 0 } : null;
     const now = new Map<string, Span | null>();
     list.forEach(({ id }, i) => {
       now.set(id, this.spanUnder(drag, id, i, p.x - grip));
@@ -274,9 +363,10 @@ export class TimelineHand {
     const done = time.stage.byId.get(id)!.status === "done";
     if (done && span && part !== "first") return span;
     if (part === "both" && lane === NO_DAYS) return null;
+    if (part === "row") return span ?? null;
     if (!span) {
       // Several with no day yet go one after the other.
-      const a = Math.round(time.dayAtX(x)) + i;
+      const a = Math.floor(time.dayAtX(x)) + i;
       const { subs } = time.stage.byId.get(id)!;
       return { a, b: a + daysGuessed(subs) - 1 };
     }
@@ -290,24 +380,21 @@ export class TimelineHand {
   private say(drag: Bars): void {
     const { time } = this;
     const { stage } = time;
-    const { part, home, by, list, now } = drag;
+    const { part, home, list, now } = drag;
     const { id, card } = list[0];
     const along = drag.pushed.length;
     const more = along ? `<em>moves ${along} more</em>` : "";
     const r = card.el.getBoundingClientRect();
     const color = stage.boxColor(home);
-    if (part === "days") {
-      const how = by
-        ? `${daysSaid(Math.abs(by))} ${by > 0 ? "later" : "sooner"}`
-        : "Same days";
-      const html = `<b>${esc(stage.boxName(home))}</b><p>${how}${more}</p>`;
-      const name = stage.boxes.get(stage.boxId(home))?.el.firstElementChild;
-      return time.tip.show(html, name!.getBoundingClientRect(), color, true);
+    if (part === "row") {
+      const other = otherLane(drag);
+      const to = stage.boxName(other ?? home);
+      const html = `<b>${esc(to)}</b><p>${other === null ? "Where it is now" : tasksSaid(list.length)}</p>`;
+      const at = around(drag.x, drag.y, 16);
+      return time.tip.show(html, at, stage.boxColor(other ?? home), true);
     }
     const span = now.get(id);
     if (!span) return time.tip.show("<b>No days</b>", r, color, true);
-    const other = otherLane(drag);
-    const where = other === null ? "" : ` in ${esc(stage.boxName(other))}`;
     const several = list.length > 1 ? `<em>${tasksSaid(list.length)}</em>` : "";
     const first = time.links.find(([before, then]) => {
       const task = stage.byId.get(before)!;
@@ -320,7 +407,7 @@ export class TimelineHand {
       ? `<p class="bad">Starts before "${title}" ends</p>`
       : "";
     time.tip.show(
-      `<b>${time.spanName(span)}</b><p>${daysSaid(daysIn(span))}${where}${several}${more}</p>${early}`,
+      `<b>${time.spanName(span)}</b><p>${daysSaid(daysIn(span))}${several}${more}</p>${early}`,
       r,
       color,
       true,
@@ -331,11 +418,14 @@ export class TimelineHand {
   private scrollDays(drag: Bars, dt: number): void {
     const { time } = this;
     const { stage } = time;
-    const W = stage.places.scroller.clientWidth;
+    if (drag.part === "row" || drag.lane === NO_DAYS) return;
+    const W = time.right;
     const { x } = stage.toWorld(drag.x, drag.y);
     const near = time.left + 26;
+    // Coming from the list, it has not been over the days yet.
+    if (x > W && drag.home === NO_DAYS) return;
     const right = x > W - SIDE ? x - W + SIDE : 0;
-    const by = x < near && drag.part !== "days" ? x - near : right;
+    const by = x < near ? x - near : right;
     if (!by) return;
     const step = (clamp(by, -SIDE, SIDE) * dt * 9) / time.dayW;
     time.show(time.from + step);
@@ -363,11 +453,12 @@ export class TimelineHand {
         const at = Math.min(end - 8, x + dx);
         return card.to({ x: at, w: end - at }, { snap: true });
       }
-      if (part === "days") {
-        const { y: row } = stage.at.cards[id] ?? { y };
-        return card.to({ x: x + dx, y: row });
+      if (part === "row") return card.to({ x: x + panned, y: y + dy + i * 3 });
+      // Up and down it stays on its line, until it is over the list of what has no days.
+      if (was.get(id)) {
+        const up = drag.lane === NO_DAYS ? y + dy : (stage.at.cards[id]?.y ?? y);
+        return card.to({ x: x + dx, y: up, s: 1.03 });
       }
-      if (was.get(id)) return card.to({ x: x + dx, y: y + dy, s: 1.03 });
       // No bar yet: under the hand, as long as it will be.
       const span = now.get(id);
       const wide = span ? daysIn(span) * time.dayW - 3 : w;
@@ -380,7 +471,7 @@ export class TimelineHand {
     const { slots, time } = this;
     const { stage } = time;
     const { bars } = this;
-    const moves = bars && (bars.part === "both" || bars.part === "days");
+    const moves = bars?.part === "both";
     const ids = moves ? bars.list.slice(0, 40).map(({ id }) => id) : [];
     const there = ids.filter((id) => stage.at.cards[id]);
     while (slots.children.length > there.length) slots.lastChild!.remove();
@@ -413,7 +504,9 @@ export class TimelineHand {
       const stays = before?.a === span?.a && before?.b === span?.b;
       const change: CardChange = {
         ...(stays ? { id } : time.toSpan(id, span)),
-        ...(free.has(id) ? boxChange(task, to!, divide) : {}),
+        ...(free.has(id)
+          ? boxChange(task, to!, divide, stage.data.ranks)
+          : {}),
       };
       if (Object.keys(change).length > 1) changes.push(change);
     }
@@ -494,8 +587,8 @@ export class TimelineHand {
 
   // ── A new arrow ─────────────────────────────────────────────────────────
 
-  /** From the dot of a bar to the one that comes next. */
-  private tie(from: string, x: number, y: number): boolean {
+  /** From a dot of a bar to the line of the one that comes next, or before. */
+  private tie(from: string, back: boolean, x: number, y: number): boolean {
     const { time } = this;
     const { stage, arrows, tip } = time;
     if (!stage.allowed([from]).length) return false;
@@ -518,7 +611,7 @@ export class TimelineHand {
     const over = (id: string | null) => {
       if (to) stage.cards.get(to)?.el.classList.remove("aimed", "no");
       to = id;
-      no = id && arrows.refusal(from, id);
+      no = id && (back ? arrows.refusal(id, from) : arrows.refusal(from, id));
       const el = id ? stage.cards.get(id)?.el : null;
       el?.classList.add("aimed");
       el?.classList.toggle("no", no !== null);
@@ -537,22 +630,24 @@ export class TimelineHand {
       move: (mx, my) => {
         drag.x = mx;
         drag.y = my;
-        const el = document.elementFromPoint(mx, my);
-        const id = el?.closest<HTMLElement>(".mc")?.dataset.id ?? null;
-        const next = id && id !== from && time.bars.has(id) ? id : null;
+        // The whole line of a task takes it, its name too.
+        const p = stage.toWorld(mx, my);
+        const id = p.x < time.right ? time.names.rowAt(p.y) : null;
+        const next = id && id !== from ? id : null;
         if (next !== to) over(next === DRAFT_ID ? null : next);
+        time.names.point(to);
         const html = !to
-          ? `<b>${esc(short(title))}</b><p>Drop it on the task that comes next</p>`
+          ? `<b>${esc(short(title))}</b><p>Drop it on the line of the task that comes ${back ? "before" : "next"}</p>`
           : no
             ? `<b>${no}</b>`
-            : `<b>${esc(short(stage.byId.get(to)!.title))}</b><p>comes after ${esc(short(title))}</p>`;
+            : `<b>${esc(short(stage.byId.get(to)!.title))}</b><p>comes ${back ? "before" : "after"} ${esc(short(title))}</p>`;
         time.sayAt(html, mx, my);
       },
       drop: () => {
         const [then, refused] = [to, no];
         end();
         if (refused) stage.host.say(refused);
-        else if (then) arrows.join(from, then);
+        else if (then) arrows.join(back ? then : from, back ? from : then);
         stage.catchUp();
       },
       cancel: () => {
@@ -564,9 +659,11 @@ export class TimelineHand {
     tip.hide();
     stage.loop.jobs.add(() => {
       if (stage.drag !== drag) return false;
-      const s = arrows.edge(from, true);
-      const e = (to && arrows.edge(to, false)) || stage.toWorld(drag.x, drag.y);
-      if (!s) return true;
+      const own = arrows.edge(from, !back);
+      const other =
+        (to && arrows.edge(to, back)) || stage.toWorld(drag.x, drag.y);
+      if (!own) return true;
+      const [s, e] = back ? [other, own] : [own, other];
       line.setAttribute("d", curve(s, e));
       head.setAttribute("d", point(e));
       return true;

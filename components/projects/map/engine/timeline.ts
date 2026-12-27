@@ -1,31 +1,34 @@
-// The timeline: the same cards as bars, a lane for each tag, step or priority,
-// or for each group of them joined by arrows.
+// The timeline: a line for every task, its name at the left and its bar on the
+// right, in lanes by tag, step or priority, by what is linked, or in none.
 //
 // A bar is the days a task is worked on. The day it is due is a flag beside it,
-// in timeline-flags.ts, and neither moves the other.
+// in timeline-flags.ts, and neither moves the other. One with only a due date
+// is a diamond on that day. What has no day at all waits in a list beside it.
 //
-// This file says where everything goes and which days show. What a hand does
-// on it is in timeline-hand.ts, the arrows in timeline-arrows.ts and the strip
-// of busy days under it in timeline-strip.ts.
+// This file says where everything goes and which days show. The names are in
+// timeline-names.ts, what a hand does in timeline-hand.ts, the links in
+// timeline-arrows.ts and the strip of busy days under it in timeline-strip.ts.
 
 import {
+  daysIn,
+  daysToFit,
   groupsByArrow,
+  lineOrder,
   linksOf,
   pushed,
   rowsOf,
-  daysIn,
   type Link,
   type Span,
 } from "@/lib/project-timeline";
 import { PRIORITIES, STEPS, type CardChange } from "@/lib/project-map";
-import { barOf, daysLate, isLate, onDay, type BarDays } from "@/lib/task-dates";
-import type {
-  Box,
-  BoxRect,
-  CardRect,
-  Placement,
-  Rect,
-} from "@/lib/project-map-layout";
+import {
+  barOf,
+  daysLate,
+  isLate,
+  onDay,
+  type BarDays,
+} from "@/lib/task-dates";
+import type { Box, CardRect, Placement, Rect } from "@/lib/project-map-layout";
 import { esc, make, one } from "./dom";
 import { clamp } from "./spring";
 import {
@@ -36,15 +39,17 @@ import {
   type LayOptions,
   type OwnBox,
   type Press,
+  DRAFT_ID,
   type Stage,
   type View,
 } from "./stage";
 import { around, Tip } from "./tip";
 import { Arrows } from "./timeline-arrows";
-import { Flags, FLAG_W } from "./timeline-flags";
+import { Flags } from "./timeline-flags";
 import { TimelineHand } from "./timeline-hand";
+import { BAR, Names, type Row } from "./timeline-names";
 import { Strip } from "./timeline-strip";
-import type { MapTask, Zoom } from "./types";
+import type { MapTask } from "./types";
 
 /** The lane of the cards that have no day. */
 export const NO_DAYS = "no days";
@@ -53,13 +58,17 @@ export const HEAD = 46;
 /** A day is never narrower or wider than this, in pixels. */
 const DAY_MIN = 7;
 const DAY_MAX = 150;
-/** Narrower than this a bar has no checkbox. */
-const THIN = 26;
+/** One press of a button brings the days this much closer. */
+const CLOSER = 1.5;
+/** The line with a lane's name, and all there is of a folded one. */
+const LANE_HEAD = 31;
 /** Between two lanes. */
-const BETWEEN = 6;
-/** The cards without a day: how tall, and how wide at least. */
-const TRAY_ROW = 27;
-const TRAY_W = 224;
+const BETWEEN = 8;
+/** The list of what has no days: how wide, and its lines. */
+const TRAY_W = 310;
+const TRAY_LINE = 30;
+const TRAY_TWO = 44;
+const TRAY_NAME = 24;
 /** As far back and ahead as it goes. */
 const PAST = -366;
 const AHEAD = 732;
@@ -73,6 +82,22 @@ const TRAY: OwnBox = {
   color: "var(--faint)",
   plain: true,
 };
+/** The one lane there is when there are no lanes. */
+const ALL: OwnBox = {
+  id: "days:all",
+  name: "",
+  color: "var(--faint)",
+  plain: true,
+};
+
+const CORNER =
+  '<div class="tt-corner"><span class="mo"></span><span class="tt-nav" role="group" aria-label="Days that show">' +
+  '<button type="button" data-go="back" title="Earlier days" aria-label="Earlier days">‹</button>' +
+  '<button type="button" data-go="today" title="Go to today">Today</button>' +
+  '<button type="button" data-go="on" title="Later days" aria-label="Later days">›</button>' +
+  '<i></i><button type="button" data-go="out" title="Farther (⌘ and scroll)" aria-label="Farther">−</button>' +
+  '<button type="button" data-go="in" title="Closer (⌘ and scroll)" aria-label="Closer">+</button>' +
+  '<button type="button" data-go="fit" title="All that is planned">Fit</button></span></div>';
 
 export const daysSaid = (n: number) => (n === 1 ? "1 day" : `${n} days`);
 
@@ -83,6 +108,7 @@ export class Timeline implements View {
   readonly tip: Tip;
   readonly arrows: Arrows;
   readonly flags: Flags;
+  readonly names: Names;
   private readonly hand: TimelineHand;
   private readonly strip: Strip;
   private off = new AbortController();
@@ -94,12 +120,12 @@ export class Timeline implements View {
   low = -12;
   high = 49;
   bars = new Map<string, Bar>();
-  private readonly rows = new Map<string, number>();
+  /** Which line comes before which. It stands still while something is in the hand. */
+  private rank = new Map<string, number>();
   private groups = new Map<string, string>();
   private width = 0;
   private headed = "";
   private gliding: object | null = null;
-  private repack = 0;
   /** Only these stay bright. */
   private lit: ReadonlySet<string> | null = null;
   private pointed: string | null = null;
@@ -108,7 +134,7 @@ export class Timeline implements View {
 
   private readonly head = make(
     "tt",
-    '<div class="tt-in"></div><b></b><span class="tt-at"></span>',
+    `<div class="tt-in"></div>${CORNER}<span class="tt-at"></span>`,
   );
   private readonly grid = make("tg", '<div class="tt-in"></div>');
   private readonly now = make("nowl");
@@ -116,7 +142,7 @@ export class Timeline implements View {
   private readonly guide = make("guide");
   private readonly empty = make(
     "no-bars",
-    "Nothing has a day yet. Drag a task up here, or onto a day in the map.",
+    "Nothing has a day yet. Drag a task here from the list.",
     "p",
   );
 
@@ -124,6 +150,7 @@ export class Timeline implements View {
     this.tip = new Tip(stage.air);
     this.arrows = new Arrows(this);
     this.flags = new Flags(this);
+    this.names = new Names(this);
     this.hand = new TimelineHand(this);
     this.strip = new Strip(this);
   }
@@ -134,18 +161,31 @@ export class Timeline implements View {
     return this.stage.places.scroller;
   }
 
-  private get few(): boolean {
+  get few(): boolean {
     return this.scroller.clientWidth < 760;
   }
 
-  /** Where the days begin, right of the names of the lanes. */
+  /** Where the days begin, right of the names. */
   get left(): number {
-    return this.few ? 96 : 164;
+    const { clientWidth } = this.scroller;
+    return this.few ? 138 : Math.round(clamp(clientWidth * 0.25, 270, 390));
+  }
+
+  /** The list of what has no days is on the page. With nothing planned it is all there is. */
+  get listed(): boolean {
+    return this.stage.choices.tray || this.bare;
+  }
+  private bare = false;
+
+  /** Where the days end: at the list beside them, when that is open. On a phone it stands under them. */
+  get right(): number {
+    const { clientWidth } = this.scroller;
+    return this.listed && !this.few ? clientWidth - TRAY_W - BETWEEN : clientWidth;
   }
 
   /** How many days show. */
   get showing(): number {
-    return (this.scroller.clientWidth - this.left) / this.dayW;
+    return (this.right - this.left) / this.dayW;
   }
 
   x(day: number): number {
@@ -200,7 +240,7 @@ export class Timeline implements View {
     return this.linked.links;
   }
 
-  /** What these push along. A finished task holds nobody back, one that was started stays where it is, and nothing moves that this person may not move. */
+  /** What these push along. A finished task holds nobody back, one that was started stays where it is, a due date is nobody's to push, and nothing moves that this person may not move. */
   pushedBy(
     moved: string[],
     to: ReadonlyMap<string, Span | null>,
@@ -219,6 +259,7 @@ export class Timeline implements View {
         next &&
         next.status !== "done" &&
         this.kindOf(next) !== "running" &&
+        this.kindOf(next) !== "due" &&
         !next.refused
       );
     });
@@ -233,6 +274,10 @@ export class Timeline implements View {
     const start = onDay(stage.dayAt(span.a), task.start);
     const end = onDay(stage.dayAt(span.b), task.end);
     const kind = this.kindOf(task);
+    // Only a day it is due: that is what moves, until it is stretched into days to work on it.
+    if (kind === "due" && span.a === span.b) {
+      return { id, due: onDay(stage.dayAt(span.a), task.due) };
+    }
     // Its last day is today, or the day it was finished: not one somebody picked.
     const open = kind === "running" || kind === "done";
     if (open && span.b === this.savedSpan(task)!.b) return { id, start };
@@ -263,6 +308,7 @@ export class Timeline implements View {
     stage.places.world.append(
       this.grid,
       this.hand.slots,
+      this.names.el,
       this.arrows.el,
       this.flags.el,
       this.now,
@@ -285,12 +331,12 @@ export class Timeline implements View {
     document.addEventListener(
       "pointerdown",
       (e) => {
-        const card = (e.target as Element).closest<HTMLElement>(".mc");
+        const card = (e.target as Element).closest<HTMLElement>(".mc, .tn");
         if (card?.dataset.id !== this.near) this.letNearGo();
       },
       { signal },
     );
-    stage.places.world.addEventListener("click", this.onEarly, { signal });
+    stage.places.world.addEventListener("click", this.onGo, { signal });
     // Walked to with the keys, it talks until something else has the keys.
     document.addEventListener(
       "focusin",
@@ -300,13 +346,12 @@ export class Timeline implements View {
       { signal },
     );
     stage.loop.after = () => this.drawOver();
-    this.rows.clear();
+    this.dayW = 0;
   }
 
   leave(): void {
     const { stage } = this;
     this.off.abort();
-    clearTimeout(this.repack);
     this.gliding = null;
     this.near = null;
     this.light(null);
@@ -314,6 +359,7 @@ export class Timeline implements View {
     stage.loop.after = null;
     this.arrows.clear();
     this.flags.clear();
+    this.names.clear();
     this.strip.leave();
     const { grid, now, projectDue, guide, head, empty } = this;
     for (const el of [grid, now, projectDue, guide, head, empty]) el.remove();
@@ -322,28 +368,36 @@ export class Timeline implements View {
 
   /** What stands between and over the bars, as they are on this frame. */
   private drawOver(): void {
+    this.names.draw();
     this.arrows.draw();
     this.flags.draw();
   }
 
   // ── Which lane ──────────────────────────────────────────────────────────
 
-  private get byArrow(): boolean {
-    return this.stage.choices.arrows;
+  private get byLink(): boolean {
+    return this.stage.choices.lanes === "links";
+  }
+
+  /** No lanes: one list, by date. */
+  private get flat(): boolean {
+    return this.stage.choices.lanes === "none";
   }
 
   boxOf(task: MapTask): string | null {
-    return this.byArrow ? (this.groups.get(task.id) ?? "") : null;
+    if (this.flat) return "";
+    return this.byLink ? (this.groups.get(task.id) ?? "") : null;
   }
 
   own(key: string): OwnBox | null {
     if (key === NO_DAYS) return TRAY;
-    if (!this.byArrow) return null;
+    if (this.flat && key === "") return ALL;
+    if (!this.byLink) return null;
     const { stage } = this;
     const end = stage.byId.get(key);
     return {
       id: `arrow:${key}`,
-      name: end?.title ?? "On their own",
+      name: end ? `Up to: ${end.title}` : "Not linked",
       color: stage.colorOf(end?.labels[0]),
       plain: !end,
     };
@@ -351,11 +405,6 @@ export class Timeline implements View {
 
   hotOf(draft: MapTask): string {
     return this.savedSpan(draft) ? this.stage.keyOf(draft) : NO_DAYS;
-  }
-
-  open(key: string): void {
-    if (key === NO_DAYS || this.byArrow) return;
-    this.stage.host.look("map", key);
   }
 
   // ── Where everything goes ───────────────────────────────────────────────
@@ -373,113 +422,184 @@ export class Timeline implements View {
       if (span) dated.push({ task, span });
       else if (task.status !== "done") undated.push(task);
     }
+    if (!stage.drag) this.bare = !dated.length;
+    const { right } = this;
     if (!stage.drag) this.reach(dated);
-    const { zoom } = stage.choices;
-    if (!this.dayW || (this.width !== W && zoom)) {
-      const { from, dayW } = this.zoomed(zoom || "month");
-      // A window that changes size shows as many days, from the same one on.
-      if (!this.dayW || zoom === "all") this.from = from;
-      this.dayW = dayW;
+    if (!this.dayW) Object.assign(this, this.fitted());
+    // Narrower or wider, it shows as many days, from the same one on.
+    else if (this.width && this.width !== right - left) {
+      const dayW = (this.dayW * (right - left)) / this.width;
+      this.dayW = clamp(dayW, DAY_MIN, DAY_MAX);
     }
-    this.width = W;
-
-    const lanes = this.lanes(dated);
-    const words = this.dayW < THIN ? 128 : 158;
-    const packed = [...lanes].map(([key, list]) => {
-      const folded = !this.byArrow && stage.folded.has(stage.boxId(key));
-      const { at, n } = rowsOf(
-        list.map(({ task, span }) => ({
-          id: task.id,
-          ...this.takes(task, span, folded ? 0 : words),
-          row: this.rows.get(task.id),
-        })),
-      );
-      for (const [id, row] of at) this.rows.set(id, row);
-      return { key, at, folded, n: Math.max(1, n) };
-    });
-
-    const cols = Math.max(1, Math.floor((W - left - 8) / TRAY_W));
-    const tray = undated.length > 0 || this.hand.carries;
-    const trayH = Math.max(1, Math.ceil(undated.length / cols)) * TRAY_ROW + 8;
-    const open = packed.filter((p) => !p.folded);
-    const rows = open.reduce((sum, p) => sum + p.n, 0);
-    const taken =
-      HEAD +
-      6 +
-      packed.length * 12 +
-      (packed.length - open.length) * 24 +
-      (tray ? trayH + BETWEEN : 0);
-    const pitch = clamp((H - taken) / Math.max(1, rows), 24, 31);
+    this.width = right - left;
 
     const boxes: Placement["boxes"] = {};
     const cards: Placement["cards"] = {};
     const list: Box[] = [];
-    const lane = (y: number, h: number, folded = false): BoxRect => ({
-      ...{ x: 0, y, w: W, h, k: 1, c: 0 },
-      ...{ head: 32, font: this.few ? 12 : 13.5, folded },
-    });
+    const rows = new Map<string, Row>();
+    const place = (
+      key: string,
+      ids: string[],
+      rect: Rect,
+      folded = false,
+    ): void => {
+      list.push({ key, ids });
+      boxes[key] = { ...rect, k: 1, c: 0, head: LANE_HEAD, font: 13.5, folded };
+    };
     this.bars = new Map();
-    let y = HEAD + 4;
-    for (const { key, at, folded, n } of packed) {
-      const step = folded ? 22 / n : pitch;
-      const h = folded ? 32 : Math.max(32, n * step + 6);
-      boxes[key] = lane(y, h, folded);
-      list.push({ key, ids: [...at.keys()] });
-      for (const { task, span } of lanes.get(key)!) {
-        const { cut, ...r } = this.barAt(span);
-        this.bars.set(task.id, { ...span, cut });
-        cards[task.id] = {
-          ...r,
-          y: y + 4 + at.get(task.id)! * step,
-          h: folded ? Math.max(1.5, step - 1) : step - 4,
-          box: key,
-        };
+    const lanes = this.lanes(dated);
+    if (!stage.drag) this.sortLines(lanes);
+    let y = HEAD + 6;
+    for (const [key, tasks] of lanes) {
+      const folded = this.divided && stage.folded.has(stage.boxId(key));
+      const top = y;
+      if (!this.flat) y += LANE_HEAD;
+      if (folded) {
+        this.layFolded(key, tasks, top, cards);
+      } else {
+        for (const { task, span } of tasks) {
+          const { cut, ...r } = this.barAt(span);
+          const h = this.names.heightOf(task);
+          this.bars.set(task.id, { ...span, cut });
+          rows.set(task.id, { y, h });
+          cards[task.id] = { ...r, y: y + (h - BAR) / 2, h: BAR, box: key };
+          y += h;
+        }
+        y += 4;
       }
-      y += h + BETWEEN;
+      const ids = tasks.map(({ task }) => task.id);
+      place(key, ids, { x: 0, y: top, w: right, h: y - top }, folded);
+      y += BETWEEN;
     }
-    if (!packed.length) y += 92;
-    // Below this there are no days, so no lines for them either.
-    const lanesEnd = y - BETWEEN;
-    if (tray) {
-      const w = (W - left - 6 - (cols - 1) * 6) / cols;
-      boxes[NO_DAYS] = lane(y, trayH);
-      list.push({ key: NO_DAYS, ids: undated.map((t) => t.id) });
-      undated.forEach((task, i) => {
-        cards[task.id] = {
-          x: left + (i % cols) * (w + 6),
-          y: y + 5 + Math.floor(i / cols) * TRAY_ROW,
-          w,
-          h: 23,
-          box: NO_DAYS,
-          hidden: false,
-        };
-      });
-      y += trayH + BETWEEN;
+    if (!lanes.size) y += 92;
+    this.names.rows = rows;
+
+    const runs: Placement["runs"] = {};
+    if (this.listed) {
+      const x = this.few ? 0 : right + BETWEEN;
+      const top = this.few ? y : HEAD + 6;
+      const end = this.layList(undated, x, top, W - x, cards, runs);
+      place(
+        NO_DAYS,
+        undated.map((t) => t.id),
+        { x, y: top, w: W - x, h: Math.max(end, this.few ? 0 : H - 8) - top },
+      );
+      y = Math.max(y, end + BETWEEN);
     }
 
     const height = Math.max(H, y);
-    stage.at = { width: W, height, used: y, size: 0, boxes, cards, runs: {} };
+    stage.at = { width: W, height, used: y, size: 0, boxes, cards, runs };
     for (const el of [this.grid, this.now, this.projectDue, this.guide]) {
-      el.style.height = `${(tray ? lanesEnd : height) - HEAD}px`;
+      el.style.height = `${height - HEAD}px`;
     }
-    this.grid.style.clipPath = `inset(0 0 0 ${left}px)`;
-    this.empty.hidden = packed.length > 0;
+    const cut = `${W - right}px`;
+    this.grid.style.clipPath = `inset(0 ${cut} 0 ${left}px)`;
+    this.head.style.clipPath = `inset(0 ${cut} 0 0)`;
+    this.empty.hidden = lanes.size > 0;
     this.empty.style.left = `${left}px`;
-    this.arrows.size(W, height, HEAD, left);
-    this.flags.size(W, height, left);
+    this.arrows.size(W, height, HEAD, left, W - right);
+    this.flags.size(W, height, left, W - right);
     this.writeDays();
-    stage.draw(
-      list,
-      `world z0 time${this.few ? " few" : ""}${this.dayW < THIN ? " thin" : ""}`,
-      options,
-    );
-    this.dress(words);
+    stage.draw(list, `world z0 time${this.few ? " few" : ""}`, options);
+    this.names.write();
+    this.dress();
     this.place();
     this.early();
     this.strip.draw();
     this.hand.drawSlots();
     this.light(this.lit);
     if (!stage.loop.live.size) this.drawOver();
+  }
+
+  /** The lanes are what the map is divided by, so they fold and move as its boxes do. */
+  get divided(): boolean {
+    return this.stage.choices.lanes === "divide";
+  }
+
+  /** All of a folded lane in the line of its name, thin and without words. */
+  private layFolded(
+    key: string,
+    tasks: { task: MapTask; span: Span }[],
+    y: number,
+    cards: Placement["cards"],
+  ): void {
+    const { at, n } = rowsOf(
+      tasks.map(({ task, span }) => ({
+        id: task.id,
+        x0: span.a * this.dayW,
+        x1: (span.b + 1) * this.dayW,
+      })),
+      0,
+    );
+    const step = Math.min(9, 21 / Math.max(1, n));
+    const top = y + (LANE_HEAD - n * step) / 2;
+    for (const { task, span } of tasks) {
+      const { cut, ...r } = this.barAt(span);
+      this.bars.set(task.id, { ...span, cut });
+      cards[task.id] = {
+        ...r,
+        y: top + at.get(task.id)! * step,
+        h: Math.max(1.5, step - 1),
+        box: key,
+      };
+    }
+  }
+
+  /** What has no days, under the names of its lanes. Answers where it ends. */
+  private layList(
+    tasks: MapTask[],
+    x: number,
+    top: number,
+    w: number,
+    cards: Placement["cards"],
+    runs: Placement["runs"],
+  ): number {
+    const { stage } = this;
+    const { letters } = stage;
+    const { divide } = stage.choices;
+    const byTag = divide === "tag" || !this.divided;
+    const keyOf = (task: MapTask) =>
+      byTag ? (task.labels[0] ?? "") : stage.keyOf(task);
+    const keys: readonly string[] = byTag
+      ? stage.boxKeys
+      : divide === "step"
+        ? STEPS
+        : PRIORITIES;
+    let y = top + LANE_HEAD + 2;
+    for (const key of keys) {
+      const mine = tasks.filter((task) => keyOf(task) === key);
+      if (!mine.length) continue;
+      mine.sort((a, b) => a.order - b.order);
+      if (byTag) {
+        runs[`list:${key}`] = {
+          ...{ x: x + 10, y: y + 5, w: w - 20, h: TRAY_NAME - 5 },
+          run: key,
+        };
+        y += TRAY_NAME;
+      }
+      for (const { id, title } of mine) {
+        const font = letters.font(500, 12.5);
+        const two = letters.lines(title, w - 40, font) > 1;
+        const h = two ? TRAY_TWO : TRAY_LINE;
+        const rect = { x: x + 7, y, w: w - 14, h: h - 4 };
+        cards[id] = { ...rect, box: NO_DAYS, hidden: false };
+        y += h;
+      }
+      y += 6;
+    }
+    return y;
+  }
+
+  /** From the first to begin to the last. */
+  private sortLines(lanes: Map<string, { task: MapTask; span: Span }[]>): void {
+    this.rank = new Map();
+    for (const [key, list] of lanes) {
+      const lines = lineOrder(
+        list.map((one) => ({ ...one.span, order: one.task.order, one })),
+      ).map(({ one }) => one);
+      lanes.set(key, lines);
+      lines.forEach(({ task }, i) => this.rank.set(task.id, i));
+    }
   }
 
   /** How far back and ahead the days go: a little further than the tasks. */
@@ -507,7 +627,8 @@ export class Timeline implements View {
     const { divide } = stage.choices;
     let keys: readonly string[] =
       divide === "tag" ? stage.boxKeys : divide === "step" ? STEPS : PRIORITIES;
-    if (this.byArrow) {
+    if (this.flat) keys = [""];
+    if (this.byLink) {
       // By their saved days, so no lane changes its name while one of its bars is in the hand.
       const saved = dated.map(
         ({ task, span }) => [task.id, this.savedSpan(task) ?? span] as const,
@@ -528,64 +649,22 @@ export class Timeline implements View {
     for (const [key, list] of lanes) {
       // The one something was taken from stays, and the one it is over opens.
       if (!list.length && !hand.keeps(key)) lanes.delete(key);
+      const rank = ({ task }: { task: MapTask }) =>
+        this.rank.get(task.id) ?? Infinity;
+      if (stage.drag) list.sort((a, b) => rank(a) - rank(b) || 0);
     }
     return lanes;
   }
 
-  /** From where to where a bar takes room in its row. Its words can be longer than it is, and its flag can be far from it. */
-  private takes({ id, title }: MapTask, { a, b }: Span, words: number) {
-    const { dayW } = this;
-    const x0 = a * dayW;
-    const end = (b + 1) * dayW;
-    if (!words) return { x0, x1: end };
-    const { at, room } = this.wordsOf(id, { a, b }, words);
-    const w = Math.min(room, this.letters(title) + 6);
-    const wide = Math.max(end - 6, x0 + at + w);
-    const due = this.flags.dayOf(id);
-    if (due === null) return { x0, x1: wide };
-    const flag = (due + 1) * dayW;
-    return {
-      x0: Math.min(x0, flag),
-      x1: Math.max(wide, due > b ? flag + FLAG_W : 0),
-    };
-  }
-
-  /** Where a bar with its words ends, from where it begins. */
-  wordsEnd(id: string): number {
-    const bar = this.bars.get(id)!;
-    const { at, room } = this.wordsOf(id, bar, this.dayW < THIN ? 128 : 158);
-    return at + Math.min(room, this.letters(this.stage.byId.get(id)!.title));
-  }
-
-  private letters(title: string): number {
-    const { letters } = this.stage;
-    return letters.width(title, letters.font(500, 12));
-  }
-
-  /** Where a bar's words begin and how long they can be. They never run into its flag: a long bar cuts them, a short one has them after it. */
-  private wordsOf(
-    id: string,
-    { a, b }: Span,
-    words: number,
-  ): { at: number; room: number } {
-    const { dayW } = this;
-    const at = dayW < THIN ? 8 : 27;
-    const room = Math.max(words, (b - a + 1) * dayW - 32);
-    const due = this.flags.dayOf(id);
-    const flag = due === null ? -1 : (due + 1 - a) * dayW;
-    const { title } = this.stage.byId.get(id)!;
-    if (flag <= 0 || flag > at + Math.min(room, this.letters(title)) + 4) {
-      return { at, room };
-    }
-    return flag > at + 64
-      ? { at, room: flag - at - 6 }
-      : { at: flag + FLAG_W, room: words };
+  /** Whether a bar holds its own name. */
+  private holds(id: string, wide: number): boolean {
+    const { letters, byId } = this.stage;
+    return letters.width(byId.get(id)!.title, letters.font(500, 12)) < wide - 16;
   }
 
   /** Where these days are on the screen. A bar that began before them is cut at the first one. */
   barAt({ a, b }: Span): Omit<CardRect, "box" | "y" | "h"> & { cut: boolean } {
-    const { left } = this;
-    const W = this.scroller.clientWidth;
+    const { left, right: W } = this;
     const x = this.x(a) + 1.5;
     const end = this.x(b + 1) - 1.5;
     const from = Math.max(x, left + 3);
@@ -607,41 +686,43 @@ export class Timeline implements View {
   }
 
   /** What only this view gives to the lanes and the cards. */
-  private dress(words: number): void {
+  private dress(): void {
     const { stage } = this;
-    for (const [key, r] of Object.entries(stage.at.boxes)) {
-      const el = stage.boxes.get(stage.boxId(key))!.el;
-      el.style.setProperty("--lw", `${this.left - 8}px`);
-      el.classList.toggle("tall", r.h > 50);
-      el.classList.toggle("tray", key === NO_DAYS);
-      el.classList.toggle("bound", this.byArrow || key === NO_DAYS);
+    for (const key of Object.keys(stage.at.boxes)) {
+      const { classList: cl } = stage.boxes.get(stage.boxId(key))!.el;
+      cl.toggle("tray", key === NO_DAYS);
+      cl.toggle("bound", !this.divided || key === NO_DAYS);
+      cl.toggle("nameless", this.flat && key !== NO_DAYS);
+      cl.toggle("moves", this.divided && stage.divide === "tag");
     }
     for (const [id, r] of Object.entries(stage.at.cards)) {
       const el = stage.cards.get(id)?.el;
       if (!el) continue;
       const bar = this.bars.get(id);
-      const { at, room } = bar
-        ? this.wordsOf(id, bar, words)
-        : { at: 0, room: r.w - 34 };
-      el.style.setProperty("--tw", `${room.toFixed(0)}px`);
-      const after = Math.max(0, at - (this.dayW < THIN ? 8 : 27));
-      el.style.setProperty("--ta", `${after.toFixed(0)}px`);
       const { classList: cl } = el;
       const kind = bar ? this.kindOf(stage.byId.get(id)!) : null;
       cl.toggle("undated", !bar);
       cl.toggle("running", kind === "running");
-      cl.toggle("no-plan", kind === "due");
-      cl.toggle("flat", r.h < 15);
+      cl.toggle("no-plan", kind === "due" && !this.hand.stretches(id));
+      cl.toggle("late", isLate(stage.byId.get(id)!, stage.data.today));
+      cl.toggle("flat", Boolean(bar) && r.h < 15);
+      cl.toggle("worded", Boolean(bar) && this.holds(id, r.w));
       cl.toggle("cut", Boolean(bar?.cut));
       cl.toggle("near", this.near === id);
     }
   }
 
-  onCard({ subs, subsDone }: MapTask): string {
+  onCard(task: MapTask): string {
+    const { subs, subsDone } = task;
     const part = subs ? subsDone / subs : 0;
+    const due =
+      this.kindOf(task) === "due"
+        ? `<em class="aft">due ${this.dayName(this.stage.away(task.due!)).replace(/^To/, "to")}</em>`
+        : "";
     return (
-      `<i class="run-fill" style="transform:scaleX(${part})"></i>` +
+      `<i class="run-fill" style="transform:scaleX(${part})"></i>${due}` +
       `<i class="end first pull"></i><i class="end last pull"></i>` +
+      `<i class="tie before pull" title="Drag it onto what comes before"></i>` +
       `<i class="tie pull" title="Drag it onto what comes next"></i>`
     );
   }
@@ -651,7 +732,7 @@ export class Timeline implements View {
   /** Written once for the days there are. After that it only moves and stretches. */
   private writeDays(): void {
     const { dayW, low, high } = this;
-    const kind = dayW < 15 ? "far" : dayW < 29 ? "mid" : "near";
+    const kind = dayW < 19 ? "far" : dayW < 31 ? "mid" : "near";
     const { today } = this.stage.data;
     const { due } = this.stage.data;
     const last = due ? this.stage.away(due) : null;
@@ -686,12 +767,12 @@ export class Timeline implements View {
 
   /** All that depends only on which days show. */
   private place(): void {
-    const { left, dayW, from, stage } = this;
-    const W = this.scroller.clientWidth;
+    const { left, right: W, dayW, from, stage } = this;
     const { style } = stage.places.world;
     style.setProperty("--dw", `${dayW.toFixed(3)}px`);
     style.setProperty("--lx", `${left}px`);
     const move = `translateX(${(left - from * dayW).toFixed(2)}px)`;
+    this.head.classList.toggle("few", this.few);
     one(this.head, ".tt-in").style.transform = move;
     one(this.grid, ".tt-in").style.transform = move;
     const clock = new Date();
@@ -704,7 +785,7 @@ export class Timeline implements View {
     this.projectDue.style.opacity = end < left || end > W ? "0" : "1";
     const first = this.date(Math.ceil(from));
     const month = `${MONTHS[first.getUTCMonth()]} ${first.getUTCFullYear()}`;
-    write(one(this.head, "b"), month);
+    write(one(this.head, ".tt-corner .mo"), month);
     this.strip.place();
   }
 
@@ -747,10 +828,28 @@ export class Timeline implements View {
     }
   }
 
-  private onEarly = (e: MouseEvent) => {
-    const to = (e.target as Element).closest<HTMLElement>(".early");
-    if (to) this.glide({ from: Number(to.dataset.to) - this.showing / 2 });
+  private onGo = (e: MouseEvent) => {
+    const target = e.target as Element;
+    const to = target.closest<HTMLElement>(".early");
+    if (to) return this.glide({ from: Number(to.dataset.to) - this.showing / 2 });
+    const go = target.closest<HTMLElement>("[data-go]")?.dataset.go;
+    if (go) this.go(go);
   };
+
+  /** What the buttons over the names do. */
+  private go(where: string): void {
+    this.leaveIt();
+    const { from, showing, dayW } = this;
+    if (where === "back") return this.glide({ from: from - showing * 0.6 });
+    if (where === "on") return this.glide({ from: from + showing * 0.6 });
+    if (where === "today") return this.glide({ from: -showing * 0.15 });
+    if (where === "fit") return this.glide(this.fitted());
+    const by = where === "in" ? CLOSER : 1 / CLOSER;
+    const next = clamp(dayW * by, DAY_MIN, DAY_MAX);
+    // Around today when it shows, else around the middle.
+    const at = from < 0.5 && from + showing > 0.5 ? 0.5 : from + showing / 2;
+    this.glide({ from: at - ((at - from) * dayW) / next, dayW: next });
+  }
 
   // ── Other days ──────────────────────────────────────────────────────────
 
@@ -773,24 +872,27 @@ export class Timeline implements View {
       if (!card || stage.drag?.held.has(id)) continue;
       card.to({ x: r.x, w: r.w, o: r.hidden ? 0 : 1 }, { snap: true });
       card.el.classList.toggle("cut", cut);
+      card.el.classList.toggle("worded", this.holds(id, r.w));
     }
-    stage.places.world.classList.toggle("thin", this.dayW < THIN);
     this.hand.drawSlots();
     this.drawOver();
   }
 
-  private zoomed(zoom: Zoom): { from: number; dayW: number } {
-    const room = this.scroller.clientWidth - this.left;
-    const { few, low, high } = this;
-    if (zoom === "all") {
-      return { from: low, dayW: clamp(room / (high - low), DAY_MIN, DAY_MAX) };
-    }
-    if (zoom === "two") return { from: -1.5, dayW: room / (few ? 7 : 15) };
-    return { from: few ? -2 : -4, dayW: room / (few ? 14 : 34) };
-  }
-
-  zoomTo(zoom: Zoom): void {
-    this.glide(this.zoomed(zoom));
+  /** From just before today to the end of what is planned. */
+  private fitted(): { from: number; dayW: number } {
+    const { stage } = this;
+    const { due } = stage.data;
+    const open = [...stage.byId.values()].filter((t) => t.status !== "done");
+    const spans = open.flatMap((task) => {
+      const span = this.savedSpan(task);
+      const day = this.flags.dayOf(task.id);
+      return span ? [{ a: span.a, b: Math.max(span.b, day ?? span.b) }] : [];
+    });
+    const { a, b } = daysToFit(spans, due ? stage.away(due) : null);
+    const room = this.right - this.left;
+    // On a phone a whole project is too thin to touch.
+    const days = this.few ? 9 : b + 1 - a;
+    return { from: a + 0.5, dayW: clamp(room / days, DAY_MIN, 96) };
   }
 
   /** The hand has it from here on. */
@@ -801,7 +903,6 @@ export class Timeline implements View {
   glide({ from, dayW = this.dayW }: { from: number; dayW?: number }): void {
     const { loop } = this.stage;
     const settle = () => {
-      this.rows.clear();
       this.stage.relayout();
     };
     if (loop.still) {
@@ -851,19 +952,16 @@ export class Timeline implements View {
       const at = this.dayAtX(x);
       const by = Math.exp(-clamp(e.deltaY, -60, 60) * 0.008);
       const dayW = clamp(this.dayW * by, DAY_MIN, DAY_MAX);
-      if (stage.choices.zoom) stage.host.choose({ zoom: "" });
       this.show(at - (x - this.left) / dayW, dayW);
-      // Words take another part of a row now, but the rows wait until the wheel stops.
-      clearTimeout(this.repack);
-      this.repack = window.setTimeout(() => {
-        if (stage.view !== this || stage.drag) return;
-        this.rows.clear();
-        stage.relayout();
-      }, 170);
       return true;
     }
-    const across = e.shiftKey && !e.deltaX ? e.deltaY : e.deltaX;
-    if (Math.abs(across) <= Math.abs(e.deltaY) && !e.shiftKey) return false;
+    // Over the days themselves, up and down goes through them too.
+    const over = (e.target as Element).closest(".tt");
+    const across =
+      (e.shiftKey || over) && !e.deltaX ? e.deltaY : e.deltaX;
+    if (Math.abs(across) <= Math.abs(e.deltaY) && !e.shiftKey && !over) {
+      return false;
+    }
     e.preventDefault();
     this.stopGliding();
     this.leaveIt();
@@ -890,12 +988,14 @@ export class Timeline implements View {
     }
     this.arrows.light(ids);
     this.flags.light(ids);
+    this.names.light(ids);
   }
 
   /** Nothing is pointed at any more. */
   leaveIt(): void {
     this.pointed = null;
     this.light(null);
+    this.names.point(null);
     this.tip.hide();
     this.guide.style.opacity = "0";
     this.head.classList.remove("at");
@@ -906,9 +1006,10 @@ export class Timeline implements View {
     if (e.pointerType === "touch" || stage.drag || e.buttons) return;
     const target = e.target as Element;
     const day = target.closest<HTMLElement>(".tt i");
-    const { x } = stage.toWorld(e.clientX, e.clientY);
+    const { x, y } = stage.toWorld(e.clientX, e.clientY);
     const n = Math.floor(this.dayAtX(x));
-    const on = x > this.left;
+    const on = x > this.left && x < this.right;
+    this.names.point(x < this.right && !day ? this.names.rowAt(y) : null);
     this.guide.style.opacity = on ? "1" : "0";
     if (on) {
       this.guide.style.transform = `translateX(${this.x(n).toFixed(1)}px)`;
@@ -924,13 +1025,20 @@ export class Timeline implements View {
       ? stage.cards.get(flag)?.el
       : target.closest<HTMLElement>(".mc");
     const arrow = target.closest<HTMLElement>(".wire");
+    const name = target.closest<HTMLElement>(".tn")?.dataset.id;
     const what =
       card?.dataset.id ??
+      (name ? `name ${name}` : null) ??
       arrow?.dataset.key ??
       (day ? `day ${day.dataset.n}` : null);
     if (what === this.pointed) return;
     this.pointed = what;
     if (card) this.pointAt(card.dataset.id!);
+    else if (name) {
+      this.tip.hide();
+      const all = this.arrows.chain(name);
+      this.light(all.size > 1 ? all : null);
+    }
     else if (arrow) this.arrows.pointAt(arrow, e.clientX, e.clientY);
     else if (day) {
       this.lightDay(Number(day.dataset.n));
@@ -965,8 +1073,8 @@ export class Timeline implements View {
   private cardHtml(task: MapTask): string {
     const { stage } = this;
     const span = this.spanOf(task);
-    const { labels, title, subs, subsDone, id } = task;
-    const tags = labels.map((label) => stage.tagName(label)).join(", ");
+    const { labels, rest, title, subs, subsDone, id } = task;
+    const tags = [...labels, ...rest].map((label) => stage.tagName(label)).join(", ");
     const days = this.daysHtml(task, span);
     const steps = subs ? `<em>${subsDone} of ${subs} steps</em>` : "";
     const line = (other: string) => {
@@ -990,9 +1098,9 @@ export class Timeline implements View {
   }
 
   private daysHtml(task: MapTask, span: Span | null): string {
-    if (!span) return "No days yet. Drag it onto the timeline.";
+    if (!span) return "No days yet. Drag it onto one.";
     const kind = this.kindOf(task);
-    if (kind === "due") return "No days to work on it yet.";
+    if (kind === "due") return "No days to work on it. Pull its left side to give it some.";
     const long = span.a < span.b ? `, ${daysSaid(daysIn(span))}` : "";
     return kind === "running" && span.b === 0
       ? `Since ${this.dayName(span.a).replace(/^To/, "to")}${long}`
@@ -1029,23 +1137,36 @@ export class Timeline implements View {
     this.pointAt(id);
   }
 
-  /** A finger shows a bar first, and opens it with a second tap. */
-  clicked({ el, id, touch }: Press): boolean {
-    const flag = el.closest<HTMLElement>("[data-flag]");
-    if (flag) {
-      this.stage.host.open(flag.dataset.flag!);
+  /** A click says what it is and what can be done with it, and changes nothing. A finger shows a bar first, with its handles, and that with a second tap. */
+  clicked({ el, id, box, touch, keys }: Press): boolean {
+    const { stage } = this;
+    const flag = el.closest<HTMLElement>("[data-flag]")?.dataset.flag;
+    if (!flag && !id && box !== undefined) return this.clickedLane(box, keys);
+    const which = flag ?? id;
+    if (!which || (keys && !flag)) return false;
+    if (touch && !flag && this.near !== id && this.bars.has(which)) {
+      this.near = which;
+      this.dress();
+      this.pointAt(which, "<p>Tap it again for more.</p>");
       return true;
     }
-    if (!touch || !id) return false;
-    if (this.near === id) {
-      this.near = null;
-      this.leaveIt();
-      this.dress(this.dayW < THIN ? 128 : 158);
-      return false;
-    }
-    this.near = id;
-    this.dress(this.dayW < THIN ? 128 : 158);
-    this.pointAt(id, "<p>Tap it again to open it.</p>");
+    this.near = null;
+    this.leaveIt();
+    this.dress();
+    const at = (el.closest(".tn, .mc") ?? el).getBoundingClientRect();
+    stage.host.card(which, at);
+    return true;
+  }
+
+  /** Its name folds a lane. With a key held it picks all that is in it. */
+  private clickedLane(key: string, all: boolean): boolean {
+    const { stage } = this;
+    if (all) {
+      for (const [id, { box }] of Object.entries(stage.at.cards)) {
+        if (box === key && id !== DRAFT_ID) stage.picked.add(id);
+      }
+      stage.relayout();
+    } else if (this.divided && key !== NO_DAYS) stage.fold(key);
     return true;
   }
 

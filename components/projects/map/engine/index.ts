@@ -6,7 +6,14 @@ import { Hand } from "./hand";
 import { Keys } from "./keys";
 import { Peek } from "./peek";
 import { Timeline } from "./timeline";
-import type { Choices, Draft, Host, MapData, ViewName } from "./types";
+import type {
+  Choices,
+  Draft,
+  Host,
+  MapData,
+  MapTask,
+  ViewName,
+} from "./types";
 import { Venn } from "./venn";
 import { Week } from "./week";
 
@@ -24,7 +31,7 @@ export function createProjectMap(
 ) {
   const stage = new Stage(places, host, data, choices);
   const timeline = new Timeline(stage);
-  const venn = new Venn(stage, (id, key) => hand.putInBox([id], key, 0));
+  const venn = new Venn(stage);
   const views = { map: null, timeline, venn };
   const week = new Week(stage);
   const peek = new Peek(stage);
@@ -160,12 +167,7 @@ export function createProjectMap(
       }
     },
 
-    choose(next: Choices) {
-      const { zoom } = stage.choices;
-      if (next.zoom === zoom) return stage.choose(next);
-      stage.choices = next;
-      if (next.zoom && stage.view === timeline) timeline.zoomTo(next.zoom);
-    },
+    choose: (next: Choices) => stage.choose(next),
 
     /** Another way to look at the same cards, with only this box on the page when one is named. */
     look: (next: ViewName, only?: string) => stage.look(views[next], only),
@@ -196,11 +198,15 @@ export function createProjectMap(
     named: (name: string | null) => hand.named(name),
     unpick: () => hand.unpick(),
 
-    /** The name of a new category, or null when nobody wanted one after all. */
-    addCategory: (name: string | null) => venn.add(name),
-    changeCategory: (id: string, some: { name?: string; color?: string }) =>
-      venn.change(id, some),
-    removeCategory: (id: string) => venn.remove(id),
+    setStep: (id: string, status: MapTask["status"]) =>
+      stage.setStep(id, status),
+
+    /** The second one comes after the first from now on, or does not any more, or the other way round. */
+    join: (before: string, then: string) => timeline.arrows.tryJoin(before, then),
+    cut: (before: string, then: string) => timeline.arrows.cut(before, then),
+    flip: (before: string, then: string) => timeline.arrows.flip(before, then),
+    /** Several, one after the other, linked. */
+    inARow: (ids: string[]) => timeline.arrows.inARow(ids),
 
     destroy() {
       stage.view?.leave();
