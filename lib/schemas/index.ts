@@ -36,6 +36,17 @@ export const accountLinkSchema = z.object({
   expiresAt: z.string(),
 });
 
+/** A phone that may share into an account. Only its code's fingerprint is kept. */
+export const shareKeySchema = z.object({
+  _id: z.string(),
+  userId: z.string(),
+  tokenHash: z.string(),
+  /** "iPhone", as its owner tells it apart from their others. */
+  name: z.string(),
+  createdAt: z.string(),
+  lastUsedAt: z.string().nullable(),
+});
+
 // One row per user, written by the hosted billing service; the app only READS
 // it to answer "does this account have access?". Which payment provider fills
 // it is a hosted-deployment concern — the app is provider-agnostic.
@@ -291,6 +302,18 @@ export const subtaskSchema = z.object({
   done: z.boolean(),
 });
 
+/** What a task or a note keeps of having been shared from a phone. */
+const sharedFields = {
+  /** The link that was shared, as the app sent it. Opened only through safeLink. Content, so encrypted at rest. */
+  sourceUrl: z.string().nullable().optional(),
+  /** When it was shared. Its presence is what says "shared from a phone", in whatever project it is now. */
+  sourceAt: z.string().nullable().optional(),
+  /** The phone's name. It stays with its owner. */
+  sourceFrom: z.string().nullable().optional(),
+  /** When a night run last looked at it and wrote what it found. */
+  checkedAt: z.string().nullable().optional(),
+};
+
 export const taskSchema = z.object({
   _id: z.string(),
   userId: z.string(),
@@ -343,6 +366,7 @@ export const taskSchema = z.object({
   addedBy: z.string().nullable().optional(),
   /** Somebody other than the owner wrote words in it. Never cleared: an assistant reads those words as a stranger's. */
   guestText: z.boolean().optional(),
+  ...sharedFields,
 });
 
 export const habitSchema = z.preprocess(
@@ -405,6 +429,9 @@ export const noteSchema = z.object({
   lifeArea: z.enum(["personal", "work", "both"]),
   createdAt: z.string(),
   updatedAt: z.string(),
+  /** Words in it came with something shared from a phone. See taskSchema.guestText. */
+  guestText: z.boolean().optional(),
+  ...sharedFields,
 });
 
 export const goalSchema = z.object({
@@ -716,6 +743,7 @@ export type ExternalEvent = Omit<ExternalEventDoc, "_id"> & { id: string };
 export type UserDoc = z.infer<typeof userSchema>;
 export type Given = z.infer<typeof givenSchema>;
 export type AccountLinkDoc = z.infer<typeof accountLinkSchema>;
+export type ShareKeyDoc = z.infer<typeof shareKeySchema>;
 export type SettingsDoc = z.infer<typeof settingsSchema>;
 export type TagDoc = z.infer<typeof tagSchema>;
 export type Subtask = z.infer<typeof subtaskSchema>;

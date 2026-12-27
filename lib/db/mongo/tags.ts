@@ -1,3 +1,4 @@
+import { MongoServerError } from "mongodb";
 import { getDb } from "@/lib/mongodb";
 import { changesTo } from "@/lib/db/checked";
 import {
@@ -88,10 +89,16 @@ export async function insertTag(
     order: count,
     createdAt: iso(),
   };
-  await c.insertOne({
-    ...(await encryptFor("tags", userId, tag)),
-    nameKey: await blindIndexFor(userId, name),
-  });
+  try {
+    await c.insertOne({
+      ...(await encryptFor("tags", userId, tag)),
+      nameKey: await blindIndexFor(userId, name),
+    });
+  } catch (err) {
+    // Made by another request since the look above: the name is unique.
+    if (err instanceof MongoServerError && err.code === 11000) return null;
+    throw err;
+  }
   return toDto(tagSchema.parse(tag));
 }
 
@@ -216,7 +223,9 @@ export async function ensureTags(
   for (const name of names) {
     let tag = await getTagByName(userId, name);
     if (!tag) {
-      tag = (await insertTag(userId, name))!;
+      // Null when another request made it in between: that one is the tag.
+      tag =
+        (await insertTag(userId, name)) ?? (await getTagByName(userId, name))!;
     }
     ids.push(tag.id);
   }

@@ -24,6 +24,7 @@ import {
   pickImprovement,
   reportImprovement,
 } from "@/lib/mcp/tools/improvements";
+import { listShared, reportShared } from "@/lib/mcp/tools/share";
 import {
   createTask, createNote, createProject, createGoal, createHabit, createMeeting,
   updateTask, setTaskDates, completeTask, moveTask, updateNote, updateProject, updateGoal, updateHabit,
@@ -48,6 +49,8 @@ export const MCP_TOOLS = [
   offerImprovements,
   pickImprovement,
   reportImprovement,
+  listShared,
+  reportShared,
   createTask,
   createNote,
   createProject,

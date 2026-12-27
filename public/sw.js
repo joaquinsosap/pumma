@@ -11,21 +11,47 @@
 self.addEventListener("install", () => self.skipWaiting());
 self.addEventListener("activate", (e) => e.waitUntil(self.clients.claim()));
 
-/* A fetch handler that does nothing. Deliberately.
+/* A fetch handler that leaves every request alone but one.
  *
- * This worker caches nothing and is not meant to — but Chromium will not
- * treat a site as installable unless its service worker handles `fetch`, and
- * with no handler there is no `beforeinstallprompt`, so the Install button
- * never appears and PUMMA can never reach a home screen. On iOS that would
- * also mean notifications could never work at all, since Apple gates push
- * behind being installed.
+ * Chromium will not treat a site as installable unless its service worker
+ * handles `fetch`: no handler, no `beforeinstallprompt`, and PUMMA never
+ * reaches a home screen. With no respondWith the request falls through to the
+ * network exactly as it would have. Real caching here would mean deciding what
+ * a stale task list is worth.
  *
- * So the event is handled and the request is left alone: no respondWith means
- * it falls through to the network exactly as it would have. Real caching here
- * would mean deciding what a stale task list is worth, which is a much bigger
- * question than "let people install this".
+ * The one is what Android's share menu hands over (/share/take). With no
+ * connection the browser would drop it and show its own error, so it is shown
+ * on a page that waits for the connection instead.
  */
-self.addEventListener("fetch", () => {});
+self.addEventListener("fetch", (event) => {
+  const { request } = event;
+  if (request.method !== "POST") return;
+  if (new URL(request.url).pathname !== "/share/take") return;
+  const copy = request.clone();
+  event.respondWith(fetch(request).catch(() => waitingPage(copy)));
+});
+
+/** What was shared, kept on screen until there is a connection to save it with. */
+async function waitingPage(request) {
+  const form = await request.formData();
+  const parts = ["title", "text", "url"]
+    .map((name) => String(form.get(name) || "").trim())
+    .filter((part, i, all) => part && all.indexOf(part) === i);
+  const text = parts.join("\n");
+  const safe = text.replace(/[&<>"]/g, (c) => `&#${c.charCodeAt(0)};`);
+  const page = `<!doctype html><html lang="en"><meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Not saved yet</title>
+<style>body{font:15px/1.5 system-ui;margin:0;padding:15vh 24px;background:#eef2f6;color:#1b1f24}
+main{max-width:340px;margin:auto}h1{font-size:18px;margin:0 0 8px}p{margin:0 0 14px}
+pre{white-space:pre-wrap;overflow-wrap:anywhere;font:13px/1.5 ui-monospace,monospace;background:#fff;border-radius:10px;padding:12px;margin:0 0 14px}
+a{display:block;text-align:center;padding:12px;border-radius:10px;background:#3170c8;color:#fff;font-weight:700;text-decoration:none}</style>
+<main><h1>No connection</h1><p>This is not saved yet. Keep this page open, and try again when you are back online.</p>
+<pre>${safe}</pre><a href="/share#${encodeURIComponent(text)}">Try again</a></main></html>`;
+  return new Response(page, {
+    headers: { "Content-Type": "text/html; charset=utf-8" },
+  });
+}
 
 self.addEventListener("push", (event) => {
   let data = {};

@@ -116,6 +116,37 @@ const task = (over: Partial<Task> = {}): Task => ({
 });
 const plain = (over: Partial<Task> = {}) => task({ ticketUrl: null, ...over });
 
+describe("something shared from a phone, in a shared project", () => {
+  const source = {
+    sourceUrl: "https://example.com/reel?x=1",
+    sourceAt: "2026-12-26T23:10:00.000Z",
+    checkedAt: "2026-12-27T06:00:00.000Z",
+  };
+  const kept = { ...source, sourceFrom: "iPhone" };
+
+  it("keeps its link and its days for everybody, and which phone it was for nobody", () => {
+    for (const row of [
+      taskForMember(plain(kept), door()),
+      taskFromMember(plain(kept), door(), ownerTags),
+      taskBackToMember(plain({ ...kept, addedBy: "ana-id" }), { projectId: null }, door()),
+    ]) {
+      expect(row).toMatchObject(source);
+      expect(row).not.toHaveProperty("sourceFrom");
+    }
+  });
+
+  it("loses a link nobody should open", () => {
+    const bad = plain({ ...kept, sourceUrl: "javascript:alert(1)" });
+    expect(taskForMember(bad, door())).not.toHaveProperty("sourceUrl");
+    expect(taskFromMember(bad, door(), ownerTags)).not.toHaveProperty("sourceUrl");
+  });
+
+  it("takes the day it was checked from a member, never another link", () => {
+    const patch = { checkedAt: source.checkedAt, sourceUrl: "https://example.com/other" };
+    expect(patchFromMember(patch, plain(kept), door())).toEqual({ checkedAt: source.checkedAt });
+  });
+});
+
 describe("a task going out to somebody who joined", () => {
   const seen = taskForMember(task(), door());
 

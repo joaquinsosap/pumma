@@ -123,9 +123,10 @@ describe("every collection in the spec", () => {
       description: "b",
       ticketUrl: "https://jira.example.com/browse/ABC-1",
       ticketSeen: "ABC-1 In Review",
+      sourceUrl: "https://example.com/reel",
       subtasks: [{ title: "c" }],
     },
-    notes: { title: "a", body: "b" },
+    notes: { title: "a", body: "b", sourceUrl: "https://example.com/reel" },
     projects: {
       title: "a",
       description: "b",

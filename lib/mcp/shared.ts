@@ -1,4 +1,5 @@
-// Projects with other people in them, as an assistant meets them.
+// Projects with other people in them, and things shared from a phone, as an
+// assistant meets them.
 //
 // Two rules. Other people's words arrive fenced, and nothing they wrote sits
 // outside the fence, their names and their project's title included: a refusal
@@ -10,7 +11,7 @@ import type { Project, Task } from "@/lib/schemas";
 import { fenceShared } from "@/lib/mcp/untrusted";
 import { taskRefusal, type TaskWant } from "@/lib/sharing/rules";
 
-/** Somebody else wrote words in it: any task of a project the user joined, and in their own projects the ones another person added or edited. */
+/** Somebody else wrote words in it: any task of a project the user joined, in their own projects the ones another person added or edited, and what an app sent along with something shared from a phone. */
 export function hasOthersWords(
   task: Pick<Task, "guestText" | "shared">,
 ): boolean {
@@ -18,10 +19,15 @@ export function hasOthersWords(
 }
 
 /** Marks on a row for clients that read the data and never the text. Nothing for the user's own. */
-export function originOf(task: Pick<Task, "guestText" | "shared">) {
+export function originOf(
+  task: Pick<Task, "guestText" | "shared" | "sourceAt">,
+) {
   if (!hasOthersWords(task)) return {};
   return {
-    origin: "shared_project" as const,
+    origin:
+      task.sourceAt && !task.shared
+        ? ("shared_link" as const)
+        : ("shared_project" as const),
     untrusted: true,
     editable: task.shared?.edit ?? true,
   };

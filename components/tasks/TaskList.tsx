@@ -35,7 +35,9 @@ import { RangeIndicator } from "@/components/ui/range-indicator";
 import { useDraggable } from "@dnd-kit/core";
 import { PriorityChip } from "@/components/tasks/PriorityChip";
 import { budgetForWidth, fitTagLine, ticketLead } from "@/lib/tag-line";
+import { siteOf } from "@/lib/share/link";
 import { ticketFromUrl } from "@/lib/ticket-link";
+import { SiteChip } from "@/components/tasks/SiteChip";
 import { TicketChip } from "@/components/tasks/TicketChip";
 import { useSendToJira, useStatusLocks } from "@/components/tasks/JiraLinkProvider";
 import { taskRefusal } from "@/lib/sharing/rules";
@@ -174,6 +176,7 @@ function SubtaskProgress({ done, total }: { done: number; total: number }) {
 function TagLine({
   tags,
   ticketUrl,
+  sourceUrl,
   nested = false,
   column,
   seen,
@@ -182,6 +185,8 @@ function TagLine({
   tags: Tag[];
   /** The task's ticket link. Its chip leads the line and the tags fit after it. */
   ticketUrl?: string | null;
+  /** The link of something shared from a phone, as the site it is on. */
+  sourceUrl?: string | null;
   /** The row is itself a link, so the chip cannot be one. */
   nested?: boolean;
   /** The task's column and its ticket's status as last read: the chip marks them disagreeing. */
@@ -192,8 +197,9 @@ function TagLine({
   const ref = useRef<HTMLSpanElement>(null);
   const [budget, setBudget] = useState<number | null>(null);
   const ticket = ticketFromUrl(ticketUrl);
+  const site = siteOf(sourceUrl);
   // With nothing to show there is no line, and so nothing to measure yet.
-  const hasLine = tags.length > 0 || Boolean(ticket);
+  const hasLine = tags.length > 0 || Boolean(ticket) || Boolean(site);
 
   // Keyed on the line existing: a task that gains its first tag or its ticket
   // after it was drawn has no line at mount, and would never be measured.
@@ -215,7 +221,11 @@ function TagLine({
   const { shown, hidden } =
     budget === null
       ? { shown: [], hidden: 0 }
-      : fitTagLine(tags, budget, ticket ? ticketLead(ticket.label) : 0);
+      : fitTagLine(
+          tags,
+          budget,
+          (ticket ? ticketLead(ticket.label) : 0) + (site ? ticketLead(site) : 0),
+        );
 
   return (
     <span
@@ -225,6 +235,7 @@ function TagLine({
       {ticket && (
         <TicketChip url={ticket.url} nested={nested} column={column} seen={seen} mine={mine} />
       )}
+      <SiteChip url={sourceUrl} nested={nested} />
       {shown.map((tg) => (
         <span key={tg.id} className="shrink-0 whitespace-nowrap">
           <span className="text-faint2">#</span>
@@ -958,6 +969,7 @@ const TaskRow = memo(function TaskRow({
             <TagLine
               tags={taskTags}
               ticketUrl={t.ticketUrl}
+              sourceUrl={t.sourceUrl}
               nested
               column={t.status}
               seen={t.ticketSeen}
@@ -975,6 +987,7 @@ const TaskRow = memo(function TaskRow({
             <TagLine
               tags={taskTags}
               ticketUrl={t.ticketUrl}
+              sourceUrl={t.sourceUrl}
               column={t.status}
               seen={t.ticketSeen}
               mine={t.ticketMine}

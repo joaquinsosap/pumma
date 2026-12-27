@@ -39,6 +39,8 @@ export const DELETE_ONLY_COLLECTIONS = [
   "projectInvites",
   // The unused way into an account somebody was given.
   "accountLinks",
+  // The phones that may share into it, by the fingerprint of their codes.
+  "shareKeys",
   // Pictures of the app a helper made. They leave by themselves, and a file of bytes is no use in an export.
   "improvementPictures",
 ] as const;

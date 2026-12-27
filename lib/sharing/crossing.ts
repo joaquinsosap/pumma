@@ -25,6 +25,7 @@ import {
 import { withProjectLifeTags } from "@/lib/life-area-sync";
 import { PROJECT_COLORS } from "@/lib/project-colors";
 import { AFTER_MAX, DAYS_MAX } from "@/lib/project-timeline";
+import { keptLink } from "@/lib/share/link";
 import { MAX_SUBTASKS } from "@/lib/subtask-changes";
 import { taskElapsedSec } from "@/lib/time";
 import { cssColor, entityId, isoDateTime, noteBody } from "@/lib/validation";
@@ -72,6 +73,21 @@ const colorOut = (color: string): string =>
 /** The tags a member picks among: the owner's, without the project's own, which their own tag stands in for. */
 export const extraTags = (door: Door): Tag[] =>
   door.tags.filter((t) => !t.isProjectPrimary);
+
+type Source = Pick<TaskDoc, "sourceUrl" | "sourceAt" | "checkedAt">;
+
+/** What a shared link keeps across accounts: the link, because the card is no use without it, and its two days. Never which phone it came from. */
+function sourceOf(task: Source): Source {
+  const sourceUrl = keptLink(task.sourceUrl);
+  const [sourceAt, checkedAt] = [task.sourceAt, task.checkedAt].map(
+    (at) => at && dateOut(at, null),
+  );
+  return {
+    ...(sourceUrl ? { sourceUrl } : {}),
+    ...(sourceAt ? { sourceAt } : {}),
+    ...(checkedAt ? { checkedAt } : {}),
+  };
+}
 
 // ---------------------------------------------------------------------------
 // Going out
@@ -236,6 +252,7 @@ export function taskForMember(task: Task, door: Door): Task {
     timerStartedAt: null,
     updatedAt: dateOut(task.updatedAt, null),
     ticketUrl: null,
+    ...sourceOf(task),
     shared: taskSharing(task, door),
   };
 }
@@ -287,6 +304,7 @@ export function noteForReader(
     lifeArea: reader.lifeArea,
     createdAt: dateOut(note.createdAt, NO_DAY),
     updatedAt: dateOut(note.updatedAt, NO_DAY),
+    ...sourceOf(note),
     shared: from,
   };
 }
@@ -315,6 +333,8 @@ const guestFields = z.object({
   days: z.number().int().min(1).max(DAYS_MAX).optional(),
   after: z.array(entityId).max(AFTER_MAX).optional(),
   order: z.number().finite(),
+  // A night run reads what is in the project too, and says when it did.
+  checkedAt: stamp.nullable().optional(),
 });
 const guestPatch = guestFields.partial();
 
@@ -410,6 +430,7 @@ export function taskFromMember(
   });
   return {
     ...parsed.data,
+    ...sourceOf(task),
     createdAt: createdAt.data,
     tagIds: withProjectLifeTags(
       ownerTagIds(task.tagIds ?? [], [], door.tags),
@@ -462,6 +483,7 @@ export function taskBackToMember(
     completedAt: current.completedAt,
     order: current.order,
     createdAt: current.createdAt,
+    ...sourceOf(current),
     ...parsed.data,
     tagIds: (patch.tagIds ?? door.lifeTagIds).filter((id) => !left.has(id)),
     lifeArea: patch.lifeArea ?? member.lifeArea,

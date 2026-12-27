@@ -54,6 +54,7 @@ import {
 import { NOTE_COLORS, noteColorName } from "@/lib/note-color";
 import { ColorSwatch } from "@/components/ui/color-swatch";
 import { Topbar } from "@/components/shell/Topbar";
+import { SharedFrom, SiteChip } from "@/components/tasks/SiteChip";
 import { toast } from "sonner";
 import { DeleteButton } from "@/components/ui/delete-button";
 import { EditableTitle } from "@/components/ui/editable-title";
@@ -481,6 +482,11 @@ export function NotesView({
           </span>
         </div>
         <NoteCardText note={n} />
+        {n.sourceUrl && (
+          <div className="mt-1.5 flex">
+            <SiteChip url={n.sourceUrl} nested />
+          </div>
+        )}
         <div className="mt-1.5 flex items-center gap-1.5">
           {n.tagIds.map((id) => {
             const tg = tagMap.get(id);
@@ -792,6 +798,16 @@ function SharedStrip({ children }: { children: React.ReactNode }) {
   );
 }
 
+/** The link of a note that was shared from a phone, over its words. */
+function SourceStrip({ note }: { note: Note }) {
+  if (!note.sourceAt) return null;
+  return (
+    <div className="flex shrink-0 border-b border-border2 px-5 py-2 max-lg:px-3">
+      <SharedFrom item={note} />
+    </div>
+  );
+}
+
 /** Somebody else's note, shared in a project you are both in. */
 function NoteToRead({
   note,
@@ -810,6 +826,7 @@ function NoteToRead({
       <SharedStrip>
         {by} shares this in {project}. Only {by} can change it.
       </SharedStrip>
+      <SourceStrip note={note} />
       <div className="min-h-0 flex-1 overflow-y-auto whitespace-pre-wrap break-words px-5 py-4 text-[14.5px] leading-relaxed text-ink max-lg:px-3 max-lg:py-2">
         {note.body}
       </div>
@@ -1143,6 +1160,7 @@ function NoteEditor({
           Everyone in {note.shared.project} can read this note.
         </SharedStrip>
       )}
+      <SourceStrip note={note} />
       <textarea
         ref={bodyBox}
         aria-label={blank ? "New note" : "Note body"}

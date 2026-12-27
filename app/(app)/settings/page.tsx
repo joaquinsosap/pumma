@@ -15,6 +15,7 @@ import { listMcpAudit } from "@/lib/db/mcp-audit";
 import { listConnectedClients } from "@/lib/mcp/connections";
 import { getSessionUserId } from "@/lib/auth/session";
 import { jiraBaseUrl, jiraStatusMap } from "@/lib/jira/connection-server";
+import { listPhones } from "@/lib/share/phone-server";
 import { releaseOrphans } from "@/lib/tag-protection";
 
 export default async function SettingsPage() {
@@ -78,6 +79,7 @@ export default async function SettingsPage() {
       // prop. See vapidPublicKey() for why it is not a NEXT_PUBLIC_ variable.
       pushPublicKey={vapidPublicKey()}
       mcpEndpoint={mcpEndpoint}
+      sharePhones={viewerId ? await listPhones(viewerId) : []}
       mcpActivity={mcpActivity}
       mcpClients={mcpClients}
       jira={jira}

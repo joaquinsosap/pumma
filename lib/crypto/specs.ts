@@ -24,10 +24,11 @@ export const SPECS = {
     // ticketUrl: a link into somebody's work tracker names their employer's
     // system and the ticket, which is content as much as the title is.
     // ticketSeen: the ticket's number and the tracker's own name for its step, that company's wording.
-    fields: ["title", "description", "ticketUrl", "ticketSeen"],
+    // sourceUrl: what somebody shared from their phone says what they watch and read.
+    fields: ["title", "description", "ticketUrl", "ticketSeen", "sourceUrl"],
     arrays: [{ path: "subtasks", fields: ["title"] }],
   },
-  notes: { fields: ["title", "body"] },
+  notes: { fields: ["title", "body", "sourceUrl"] },
   // ticketUrl: the same reasoning as a task's. It names the ticket a whole project stands for.
   // categories: the names somebody sorts the project's tags under, authored like the tags' own.
   projects: {

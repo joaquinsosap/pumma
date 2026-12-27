@@ -303,6 +303,16 @@ export async function convertNoteToTask(
     order: -Date.now(),
     createdAt: td,
     completedAt: null,
+    // What was shared from a phone stays that, with its link.
+    ...(stored.guestText ? { guestText: true } : {}),
+    ...(stored.sourceAt
+      ? {
+          sourceUrl: stored.sourceUrl,
+          sourceAt: stored.sourceAt,
+          sourceFrom: stored.sourceFrom,
+          checkedAt: stored.checkedAt,
+        }
+      : {}),
   });
   if (project) await syncGoalsForProject(userId, project.id);
   // Only once the task holds its words.

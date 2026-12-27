@@ -58,6 +58,7 @@ import {
   type NewTaskArrival,
 } from "@/lib/new-task-arrival";
 import { landCard } from "@/lib/land-card";
+import { SiteChip } from "@/components/tasks/SiteChip";
 import { TicketChip } from "@/components/tasks/TicketChip";
 import { useSendToJira, useStatusLocks } from "@/components/tasks/JiraLinkProvider";
 import { taskRefusal } from "@/lib/sharing/rules";
@@ -978,6 +979,7 @@ function KanbanCardShell({
             mine={task.ticketMine}
           />
         )}
+        {!overlay && <SiteChip url={task.sourceUrl} />}
         {task.tagIds.map((id) => {
           const tg = tagMap.get(id);
           if (!tg) return null;

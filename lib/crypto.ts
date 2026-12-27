@@ -7,6 +7,7 @@ import {
   createCipheriv,
   createDecipheriv,
   createHash,
+  createHmac,
   randomBytes,
 } from "crypto";
 
@@ -31,6 +32,10 @@ function key(): Buffer {
   }
   return createHash("sha256").update(secret).digest();
 }
+
+/** A fingerprint only this server can make, for a value a copy of the database must not confirm by guessing. */
+export const keyedHash = (text: string): string =>
+  createHmac("sha256", key()).update(text).digest("hex");
 
 /** Encrypt a UTF-8 string → base64(iv | tag | ciphertext). */
 export function encryptSecret(plaintext: string): string {

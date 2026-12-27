@@ -26,6 +26,7 @@ import { TagPicker } from "@/components/tags/TagPicker";
 import { DescriptionBox, DescriptionDraft } from "@/components/tasks/TaskDescription";
 import { TaskDates } from "@/components/tasks/TaskDates";
 import { TaskTimer } from "@/components/tasks/TaskTimer";
+import { SharedFrom } from "@/components/tasks/SiteChip";
 import { TicketBlock } from "@/components/tasks/TicketBlock";
 import { useSendToJira, useStatusLock } from "@/components/tasks/JiraLinkProvider";
 import { ScrollHint } from "@/components/ui/scroll-hint";
@@ -454,6 +455,15 @@ export function TaskDetailPanel({
             <p className="m-0 w-full text-[11.5px] text-faint">{statusLock}</p>
           )}
         </div>
+
+        {task.sourceAt && (
+          <section className="mb-5">
+            <h4 className="mb-2 font-mono text-[10px] font-semibold uppercase tracking-widest text-faint2">
+              Shared
+            </h4>
+            <SharedFrom item={task} />
+          </section>
+        )}
 
         <TaskDates task={task} status={status} />
 

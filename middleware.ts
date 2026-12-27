@@ -13,6 +13,11 @@ const OPEN_PATHS = [
   "/api/account/link",
   // Where a helper sends a picture. It has no cookie: the key it holds is checked there.
   "/api/improvements/pictures",
+  // A phone's share. It has no cookie either: its own code is checked there.
+  "/api/share",
+  "/api/share/place",
+  // What an Android phone hands over. It reads and saves nothing, and sends it on to the page that asks.
+  "/share/take",
 ];
 
 /**
@@ -60,6 +65,8 @@ export function middleware(request: NextRequest) {
 
   if (!hasSession) {
     const login = new URL("/login", request.url);
+    // What a phone handed over is in the "#" part, which the browser carries along, there and back.
+    if (pathname === "/share") login.searchParams.set("next", pathname);
     return NextResponse.redirect(login);
   }
   return NextResponse.next();

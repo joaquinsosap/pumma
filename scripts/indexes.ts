@@ -109,6 +109,12 @@ async function main() {
       .createIndex({ tokenHash: 1 }, { unique: true });
     await db.collection("projectInvites").createIndex({ userId: 1 });
 
+    // A phone's code is looked up by its fingerprint alone.
+    await db
+      .collection("shareKeys")
+      .createIndex({ tokenHash: 1 }, { unique: true });
+    await db.collection("shareKeys").createIndex({ userId: 1 });
+
     // Billing + demo (landing/payments feature)
     await db
       .collection("subscriptions")

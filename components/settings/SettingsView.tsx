@@ -81,6 +81,8 @@ import type { JiraStatusMap as StatusMap } from "@/lib/jira/status-map";
 import type { McpAuditRow } from "@/lib/mcp/audit-types";
 import type { ConnectedClient } from "@/lib/mcp/connections";
 import { GivenAccounts } from "@/components/settings/GivenAccounts";
+import { SharePhones } from "@/components/settings/SharePhones";
+import type { SharePhone } from "@/lib/share/phone-server";
 import { NotificationSettings } from "@/components/settings/NotificationSettings";
 import { InstallCard } from "@/components/pwa/InstallCard";
 import { DEFAULT_NOTIFICATION_SETTINGS } from "@/lib/notifications";
@@ -125,6 +127,8 @@ type Props = {
     /** Null until a Jira is connected: the tables need one to mean anything. */
     statusMap: StatusMap | null;
   };
+  /** The phones that share into this account. */
+  sharePhones?: SharePhone[];
   /** Last few MCP tool calls, newest first. */
   mcpActivity?: McpAuditRow[];
   /** Apps this account has approved, newest first. */
@@ -203,6 +207,7 @@ export function SettingsView({
   calendarFeeds = [],
   pushPublicKey = "",
   mcpEndpoint = "",
+  sharePhones = [],
   mcpActivity = [],
   mcpClients = [],
   jira = { address: null, tokenLast4: null, statusMap: null },
@@ -976,6 +981,14 @@ export function SettingsView({
             </SettingsGroupBlock>
 
             <SettingsGroupBlock id="connections" label="Connections">
+            <div id="phone" className="mb-6 scroll-mt-4">
+              <SettingsSection
+                title="Share from your phone"
+                description="Press Share in any app, pick PUMMA, and it is saved. On an iPhone it takes these steps once, in Safari on the iPhone itself. On Android, install PUMMA and it is in the share menu."
+              >
+                <SharePhones phones={sharePhones} />
+              </SettingsSection>
+            </div>
             <div id="mcp" className="mb-6 scroll-mt-4">
               <SettingsSection
                 title="AI clients (MCP)"

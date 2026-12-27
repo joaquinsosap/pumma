@@ -150,6 +150,18 @@ handed back to the user to check.
   bytes, they are stored through `sealBytes`, and no crypto spec lists them.
   The clock in the app process (`pictures-loop.ts`) deletes them two weeks
   after the thing is built or turned down: the privacy page promises that.
+- **A shortcut on somebody's phone never updates.** `public/PUMMA.shortcut` is made
+  by `scripts/share-shortcut.py`, and the copies already added keep sending the
+  same fields and pressing rows by the same words, so `/api/share`,
+  `/api/share/place` and the row names in `lib/share/menu.ts` keep taking them.
+  Every answer is a 200 with `ok`, because a shortcut can't see a status code.
+  In the script: no file on the phone (without iCloud Drive that step stops the
+  shortcut), no clipboard (iOS asks permission first), and an "If" compares a
+  text only. Apple's signature on the file ends on 2028-01-25: make it again
+  before.
+- **What a phone shares is a stranger's words.** They never go through
+  `parseOmni`, PUMMA never opens the link, and MCP hands them over fenced
+  (`guestText`). `/share` saves on a press, never on load: any site can open it.
 - **"Live" compares two times.** `next.config.ts` stamps `BUILT_AT`, and an
   improvement pushed before it counts as live. The development server has no
   stamp, so everything there waits for a release.

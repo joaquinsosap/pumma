@@ -150,7 +150,9 @@ export async function ensureTags(
   for (const name of names) {
     let tag = await getTagByName(userId, name);
     if (!tag) {
-      tag = (await insertTag(userId, name))!;
+      // Null when another request made it in between: that one is the tag.
+      tag =
+        (await insertTag(userId, name)) ?? (await getTagByName(userId, name))!;
     }
     ids.push(tag.id);
   }

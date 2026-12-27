@@ -35,6 +35,7 @@ type Work = Pick<
   | "status"
   | "completedAt"
   | "ticketUrl"
+  | "sourceUrl"
   | "ticketMine"
 >;
 type Routine = Pick<
@@ -80,6 +81,7 @@ export function dailyReport(input: {
       status,
       ticketMine,
       ticketUrl,
+      sourceUrl,
       completedAt,
     }) => ({
       id,
@@ -92,6 +94,7 @@ export function dailyReport(input: {
       status,
       ticketMine,
       ticketUrl,
+      sourceUrl,
       completedAt,
     }),
   );

@@ -5,6 +5,7 @@ import type {
   AccountLinkDoc,
   ProjectInviteDoc,
   ProjectMemberDoc,
+  ShareKeyDoc,
 } from "@/lib/schemas";
 import type { DailyReviewDoc } from "@/lib/schemas/daily-review";
 import type {
@@ -19,6 +20,8 @@ export type MemoryStore = SeedData & {
   projectInvites: ProjectInviteDoc[];
   /** The ways into accounts that were given. */
   accountLinks: AccountLinkDoc[];
+  /** The phones that may share into an account. */
+  shareKeys: ShareKeyDoc[];
   /** The reviews in The Daily. Made as the days go by. */
   dailyReviews: DailyReviewDoc[];
   /** What a helper offers to build. Never seeded: a sample account has no helper. */
@@ -38,6 +41,7 @@ function freshStore(): MemoryStore {
     projectMembers: [],
     projectInvites: [],
     accountLinks: [],
+    shareKeys: [],
     dailyReviews: [],
     improvements: [],
     improvementPictures: [],

@@ -79,6 +79,7 @@ import {
   type DatesPatch,
 } from "@/lib/task-dates";
 import { TICKET_URL_MAX, cleanTicketUrl } from "@/lib/ticket-link";
+import { keptLink } from "@/lib/share/link";
 import { ticketUrlFromInput } from "@/lib/jira/connection-server";
 import { statusLockOf } from "@/lib/jira/status-lock-server";
 import { mergeText, wasSeen } from "@/lib/merge-text";
@@ -703,8 +704,9 @@ export async function undoDeleteTask(snapshot: string): Promise<ActionResult> {
     projectId: project ? task.projectId : null,
     goalId: goals.some((g) => g.id === task.goalId) ? task.goalId : null,
     tagIds: (task.tagIds ?? []).filter((id) => tags.some((t) => t.id === id)),
-    // The snapshot is echoed back by the browser, so its link is vetted again.
+    // The snapshot is echoed back by the browser, so its links are vetted again.
     ticketUrl: cleanTicketUrl(task.ticketUrl),
+    sourceUrl: keptLink(task.sourceUrl),
   });
   if (!restored) return { ok: false, error: addRefusal(project) ?? GONE };
   revalidatePath("/", "layout");
@@ -1031,6 +1033,7 @@ export async function undoDeleteTasks(snapshot: string): Promise<ActionResult> {
       goalId: goals.some((g) => g.id === task.goalId) ? task.goalId : null,
       tagIds: (task.tagIds ?? []).filter((id) => tags.some((t) => t.id === id)),
       ticketUrl: cleanTicketUrl(task.ticketUrl),
+      sourceUrl: keptLink(task.sourceUrl),
     };
   });
 
