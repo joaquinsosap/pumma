@@ -39,6 +39,7 @@ import { cache } from "react";
 import { requireUserId } from "@/lib/auth/session";
 import { sharedMark } from "@/lib/sharing/mark-server";
 import { isOnMyPlate, notesPerProject } from "@/lib/sharing/rules";
+import { countTagUse } from "@/lib/omni-suggest";
 import type { Settings } from "@/lib/schemas";
 
 export type LoadAppDataOptions = {
@@ -190,6 +191,8 @@ function shellFromCore(
     sharedMark: core.sharedMark,
     // Counted over every note, whatever side of life is showing: the switch that shares them says how many go.
     noteCounts: notesPerProject(core.allNotes, core.tags),
+    // Over every task and note too: a tag typed on the phone can name a project from the other side of life.
+    tagUse: countTagUse(core.allTasks, core.allNotes, core.tags),
     counts: {
       openTasks: openTaskCount(plate),
       notes: notes.filter((n) => !n.hidden).length,

@@ -4,6 +4,8 @@ import {
   RESERVED_PRIORITY,
   RESERVED_TYPE,
 } from "@/lib/omni-reserved";
+import { isLifeTag } from "@/lib/life-area-sync";
+import { projectIdFromTags, type ProjectTagLike } from "@/lib/project-tags";
 
 /**
  * What the "#" you are halfway through typing could become.
@@ -104,15 +106,100 @@ export function suggestCompletions(
   return out;
 }
 
+/** How often each tag was used, in all and inside each project. Counts only, so the page needs no second list of tasks for it. */
+export type TagUse = {
+  all: Record<string, number>;
+  byProject: Record<string, Record<string, number>>;
+};
+
+/** Counted from every task and note, whatever side of life is showing: a work project is still known while Personal is open. */
+export function countTagUse(
+  tasks: { projectId: string | null; tagIds: string[] }[],
+  notes: { tagIds: string[]; hidden?: boolean }[],
+  tags: ProjectTagLike[],
+): TagUse {
+  const use: TagUse = { all: {}, byProject: {} };
+  const life = new Set(tags.filter((t) => isLifeTag(t.name)).map((t) => t.id));
+  const named = tags.filter((t) => t.projectId && !life.has(t.id));
+  const add = (tagIds: string[], projectId: string | null) => {
+    const own = projectId ? (use.byProject[projectId] ??= {}) : null;
+    for (const id of new Set(tagIds)) {
+      use.all[id] = (use.all[id] ?? 0) + 1;
+      // Nearly everything carries Personal or Work, so they say nothing about a project.
+      if (own && !life.has(id)) own[id] = (own[id] ?? 0) + 1;
+    }
+  };
+  for (const task of tasks) add(task.tagIds, task.projectId);
+  // A note is in a project by its tag.
+  for (const note of notes)
+    if (!note.hidden) add(note.tagIds, projectIdFromTags(note.tagIds, named));
+  return use;
+}
+
+/** The project a capture is about: its last project tag, or the project whose page is open. Personal and Work name a side of life, not a project. */
+export function captureProjectId(
+  tagIds: string[],
+  tags: ProjectTagLike[],
+  pageProjectId: string | null = null,
+): string | null {
+  const named = tags.filter((t) => !isLifeTag(t.name));
+  return projectIdFromTags(tagIds, named) ?? pageProjectId;
+}
+
+/** A project with fewer tags of its own than this has the row filled up with the ones used most elsewhere. */
+const ROW_FILL = 6;
+
 /**
- * Every tag, as the list to offer when nothing is being typed.
+ * The tags to offer while no "#" is being typed, most used first.
  *
- * The phone's bar shows this by default. It used to show the four capture
- * types instead, which the sheet already lists two inches below it — so the
- * one strip that is always within thumb reach spent itself repeating a
- * control rather than offering the thing you cannot otherwise reach without
- * typing "#" first.
+ * With a project, `own` is what its tasks and notes carry, and `rest` only
+ * fills a short row. Without one everything is in `rest`. A tag that is on the
+ * capture already is left out, and so is another project's: picking that would
+ * make a second task. Personal and Work come last, since nearly everything
+ * carries one of them.
  */
+export function rankTags<T extends ProjectTagLike>(
+  tags: T[],
+  use: TagUse,
+  projectId: string | null,
+  taken: string[],
+  limit = 12,
+): { own: T[]; rest: T[] } {
+  const here = (projectId && use.byProject[projectId]) || {};
+  const own: T[] = [];
+  const rest: T[] = [];
+  for (const tag of tags) {
+    if (taken.includes(tag.id)) continue;
+    const files = projectId && tag.projectId;
+    if (files && (tag.projectId !== projectId || tag.isProjectPrimary)) continue;
+    (here[tag.id] ? own : rest).push(tag);
+  }
+  // A project's own tag nobody used yet still says more about it than a label from elsewhere.
+  const group = (t: T) =>
+    isLifeTag(t.name) ? 2 : projectId && t.projectId ? 0 : 1;
+  own.sort((a, b) => here[b.id] - here[a.id]);
+  rest.sort(
+    (a, b) =>
+      group(a) - group(b) || (use.all[b.id] ?? 0) - (use.all[a.id] ?? 0),
+  );
+  return {
+    own: own.slice(0, limit),
+    rest: rest.slice(0, projectId ? Math.max(0, ROW_FILL - own.length) : limit),
+  };
+}
+
+/** The order a "#" with nothing after it offers tags in: the row's own, then the ones the row left out. */
+export function bareHashTags<T extends ProjectTagLike>(
+  tags: T[],
+  row: { own: T[]; rest: T[] },
+  taken: string[],
+): T[] {
+  const first = [...row.own, ...row.rest];
+  const skip = new Set([...taken, ...first.map((t) => t.id)]);
+  return [...first, ...tags.filter((t) => !skip.has(t.id))];
+}
+
+/** Tags as the chips of the row. */
 export function tagSuggestions(
   tags: { name: string; color?: string }[],
   limit = 12,

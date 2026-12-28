@@ -198,6 +198,7 @@ export default async function AppLayout({
                   taskNeedsProject={s?.taskNeedsProject}
                   tags={data.tags}
                   tasks={shellTasks}
+                  tagUse={data.tagUse}
                   projects={data.projects}
                   defaultType={data.settings?.defaultCaptureType ?? "task"}
                   dateOrder={data.settings?.dateOrder}

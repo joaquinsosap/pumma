@@ -15,12 +15,15 @@ export function CreateKey({
   kind,
   ready,
   busy = false,
+  isTight = false,
   className,
   ...rest
 }: Omit<ComponentProps<"button">, "children"> & {
   kind: CaptureButtonKind;
   ready: boolean;
   busy?: boolean;
+  /** Words only, where the arrow would take the room of a tag. */
+  isTight?: boolean;
 }) {
   const { background, words, tile } = createColors(kind, ready);
   return (
@@ -29,7 +32,8 @@ export function CreateKey({
       {...rest}
       // No border or surface class: the theme redraws a button that names one.
       className={cn(
-        "flex shrink-0 cursor-pointer items-center justify-between gap-2 whitespace-nowrap pr-1 font-bold transition-[background-color,color,filter] duration-150 disabled:cursor-default",
+        "flex shrink-0 cursor-pointer items-center justify-between gap-2 whitespace-nowrap font-bold transition-[background-color,color,filter] duration-150 disabled:cursor-default",
+        isTight ? "px-3" : "pr-1",
         ready && "enabled:hover:brightness-110",
         className,
       )}
@@ -37,13 +41,15 @@ export function CreateKey({
     >
       {busy ? "Creating…" : createLabel(kind)}
       {/* The arrow has a tile of its own, so it is seen before the words are read. */}
-      <span
-        aria-hidden
-        className="flex aspect-square h-[calc(100%-8px)] shrink-0 items-center justify-center rounded-[max(6px,22%)]"
-        style={{ background: tile }}
-      >
-        <ArrowRight className="h-[62%] w-[62%]" />
-      </span>
+      {!isTight && (
+        <span
+          aria-hidden
+          className="flex aspect-square h-[calc(100%-8px)] shrink-0 items-center justify-center rounded-[max(6px,22%)]"
+          style={{ background: tile }}
+        >
+          <ArrowRight className="h-[62%] w-[62%]" />
+        </span>
+      )}
     </button>
   );
 }

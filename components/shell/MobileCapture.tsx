@@ -2,6 +2,7 @@
 
 import { usePresence } from "@/components/ui/use-presence";
 import {
+  Fragment,
   useCallback,
   useEffect,
   useLayoutEffect,
@@ -49,9 +50,13 @@ import { OmniTokenSpans } from "@/components/shell/OmniHighlightInput";
 import {
   activeToken,
   applyCompletion,
+  bareHashTags,
+  captureProjectId,
+  rankTags,
   suggestCompletions,
   tagSuggestions,
   type OmniSuggestion,
+  type TagUse,
 } from "@/lib/omni-suggest";
 import { deriveLifeAreaFromTags, withLifeTags } from "@/lib/life-area-sync";
 import { useAssistant } from "@/components/assistant/AssistantProvider";
@@ -136,6 +141,8 @@ type Props = {
   tags: Tag[];
   /** The shell's own list, to tell which project a line sounds like. */
   tasks: ShellTask[];
+  /** How often each tag is used, in all and in each project: the order of the row on the keyboard. */
+  tagUse: TagUse;
   projects: Project[];
   defaultType?: OmniType;
   defaultDueToday: boolean;
@@ -186,6 +193,7 @@ const FIELD_TYPE = [
 export function MobileCapture({
   tags,
   tasks,
+  tagUse,
   projects,
   defaultType = "task",
   defaultDueToday: settingDueToday,
@@ -300,21 +308,46 @@ export function MobileCapture({
     () => capturableTags(tags, isTask),
     [tags, isTask],
   );
+  const parsed = parseOmni(text, tags, undefined, { dateOrder }, timeZone);
+  const takenIds = [...new Set([...selectedTagIds, ...parsed.tagIds])];
+  // The project this is about, from its tag or from the page a task is made on.
+  const rowProject = captureProjectId(
+    takenIds,
+    tags,
+    isTask ? (capture.projectId ?? null) : null,
+  );
+  // One string, so the row is ranked again when a tag goes on or off and not on every letter.
+  const takenKey = takenIds.join(" ");
+  const row = useMemo(
+    () => rankTags(offeredTags, tagUse, rowProject, takenKey.split(" ")),
+    [offeredTags, tagUse, rowProject, takenKey],
+  );
+  const token = activeToken(text, caret);
+  const inToken = token !== null;
+  const activeFragment = token?.fragment ?? "";
   // What the "#" under the caret could become. Empty whenever the caret is
-  // not inside one, which is what puts the type chips back on screen.
-  const completions = useMemo(
-    () => suggestCompletions(text, caret, offeredTags),
-    [text, caret, offeredTags],
-  );
-  const activeFragment = activeToken(text, caret)?.fragment ?? "";
-  // Mid-token it completes; otherwise it offers the tags themselves. It used
-  // to offer the four capture types here, which the sheet already lists just
-  // below — the one strip always under the thumb was spending itself on a
-  // duplicate.
-  const chips = useMemo(
-    () => (completions.length ? completions : tagSuggestions(offeredTags)),
-    [completions, offeredTags],
-  );
+  // not inside one, which is what puts the row of tags back on screen.
+  const completions = useMemo(() => {
+    if (!inToken) return [];
+    // A "#" with nothing after it asks what the row asks, so it keeps the row's order.
+    const inOrder = activeFragment
+      ? offeredTags
+      : bareHashTags(offeredTags, row, takenKey.split(" "));
+    return suggestCompletions(text, caret, inOrder);
+  }, [text, caret, offeredTags, inToken, activeFragment, row, takenKey]);
+  const chips = completions.length
+    ? completions
+    : tagSuggestions([...row.own, ...row.rest]);
+  // Where the tags the project uses end and the ones that fill a short row begin.
+  const ownEnd =
+    !completions.length && row.own.length && row.rest.length
+      ? row.own.length
+      : -1;
+  // Another set of tags is read from its first place, wherever the row was scrolled to.
+  const chipRowRef = useRef<HTMLDivElement>(null);
+  useLayoutEffect(() => {
+    if (chipRowRef.current) chipRowRef.current.scrollLeft = 0;
+  }, [rowProject, inToken, activeFragment]);
 
   const complete = (choice: OmniSuggestion) => {
     const next = applyCompletion(text, caret, choice);
@@ -361,7 +394,6 @@ export function MobileCapture({
     });
   };
 
-  const parsed = parseOmni(text, tags, undefined, { dateOrder }, timeZone);
   // Days of work typed and no due date: it has none, unless one was picked over the default.
   const planned = Boolean(parsed.start || parsed.end);
   const defaultPick = defaultDue(
@@ -615,6 +647,8 @@ export function MobileCapture({
       setCaret(0);
       if (keepOpen) {
         if (capture.presetToday) setPickedDue(td);
+        // The next capture reads the row from its first tag again.
+        if (chipRowRef.current) chipRowRef.current.scrollLeft = 0;
         // Put the caret back in the field before the toast can take it.
         requestAnimationFrame(() => fieldRef.current?.focus());
       } else {
@@ -828,7 +862,10 @@ export function MobileCapture({
                     #
                   </button>
                 )}
-                <div className="flex min-w-0 flex-1 items-center gap-1.5 overflow-x-auto [scrollbar-width:none]">
+                <div
+                  ref={chipRowRef}
+                  className="flex min-w-0 flex-1 items-center gap-1.5 overflow-x-auto [scrollbar-width:none]"
+                >
                   {makingProject && (
                     <span className="shrink-0 px-1 font-mono text-[10px] uppercase tracking-widest text-faint2">
                       the name of the project
@@ -839,28 +876,35 @@ export function MobileCapture({
                       #{activeFragment}
                     </span>
                   )}
-                  {(makingProject ? [] : chips).map((s) => (
-                    <button
-                      key={`${s.kind}:${s.word}`}
-                      type="button"
-                      onClick={() => complete(s)}
-                      className={cn(
-                        "shrink-0 rounded-full border px-3 py-1.5 text-[13px] font-medium transition-colors",
-                        s.kind === "new"
-                          ? "border-dashed border-faint2 text-muted"
-                          : "border-border bg-background text-ink",
+                  {(makingProject ? [] : chips).map((s, i) => (
+                    <Fragment key={`${s.kind}:${s.word}`}>
+                      {i === ownEnd && (
+                        <span
+                          aria-hidden
+                          className="h-5 w-px shrink-0 bg-border"
+                        />
                       )}
-                      style={
-                        s.color
-                          ? {
-                              color: paint(s.color),
-                              background: tagBg(s.color),
-                            }
-                          : undefined
-                      }
-                    >
-                      {s.kind === "new" ? `+ #${s.word}` : `#${s.word}`}
-                    </button>
+                      <button
+                        type="button"
+                        onClick={() => complete(s)}
+                        className={cn(
+                          "shrink-0 rounded-full border px-3 py-1.5 text-[13px] font-medium transition-colors",
+                          s.kind === "new"
+                            ? "border-dashed border-faint2 text-muted"
+                            : "border-border bg-background text-ink",
+                        )}
+                        style={
+                          s.color
+                            ? {
+                                color: paint(s.color),
+                                background: tagBg(s.color),
+                              }
+                            : undefined
+                        }
+                      >
+                        {s.kind === "new" ? `+ #${s.word}` : `#${s.word}`}
+                      </button>
+                    </Fragment>
                   ))}
                   {!makingProject && chips.length === 0 && (
                     <span className="shrink-0 px-1 font-mono text-[10px] uppercase tracking-widest text-faint2">
@@ -881,7 +925,8 @@ export function MobileCapture({
                       ? createWords
                       : `${createWords} and keep writing`
                   }
-                  className="h-9 rounded-[10px] pl-3 text-[13px]"
+                  isTight
+                  className="h-9 rounded-[10px] text-[13px]"
                 />
               </div>
             </div>
