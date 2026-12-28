@@ -1,6 +1,7 @@
 import { dateOf, hourIn } from "@/lib/task-dates";
 import { after } from "next/server";
 import { TagMenuProvider } from "@/components/tags/TagMenuProvider";
+import { AppFrame } from "@/components/shell/AppFrame";
 import { SidebarWithTag } from "@/components/shell/SidebarWithTag";
 import { OmniBox } from "@/components/shell/OmniBox";
 import { SpaceShortcuts } from "@/components/shell/SpaceShortcuts";
@@ -152,7 +153,7 @@ export default async function AppLayout({
             habits={data.habits}
             lifeView={lifeView}
           >
-          <div className="app-frame flex h-dvh overflow-hidden bg-background text-ink">
+          <AppFrame>
             <div className="app-sidebar hidden shrink-0 lg:block">{sidebar}</div>
             <AssistantProvider>
               <main className="app-shell flex min-w-0 flex-1 flex-col overflow-hidden px-3 pt-3 lg:px-6 lg:pt-5">
@@ -180,7 +181,7 @@ export default async function AppLayout({
                     data.calendarFeeds.filter((f) => f.enabled).length
                   }
                 />
-                <div className="hidden lg:block">
+                <div className="omni-row hidden lg:block">
                   <OmniBox
                     tags={data.tags}
                     tasks={shellTasks}
@@ -221,7 +222,7 @@ export default async function AppLayout({
                 />
               </main>
             </AssistantProvider>
-          </div>
+          </AppFrame>
           </QuickFindProvider>
           </JiraLinkProvider>
         </TaskTimerProvider>

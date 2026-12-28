@@ -202,6 +202,12 @@ handed back to the user to check.
   panel's holder has `sealedClass` (`TaskDetailPanel.tsx`): `contain: strict`
   does this only on a box with a place of its own, never on a flex or grid
   item. Measure typing with many rows, the sample data has 16.
+- **No style looks for the open page with `:has()`.** `.app-frame:has(.map-page)`
+  and its kind make the browser go through the whole page again for every letter
+  typed in any box: with 1500 tasks that was two thirds of what a key cost.
+  `AppFrame` writes `data-slim` and `data-map` from the address, and the styles
+  read those. `page-styles.test.ts` fails on a new one. `:has()` on a small box
+  is fine.
 - **`border-ink` can't mark a selection.** The tour section of `globals.css`
   forces `.border-ink` to a pale `var(--rim)`. Use a ring.
 - **The theme redraws any button that names a border or surface colour.** The

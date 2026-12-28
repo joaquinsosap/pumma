@@ -38,11 +38,11 @@
 
 /* The bar opens over the line of controls, so the page under it stays where it is while somebody types. */
 @media (width >= 64rem) {
-  .app-shell:has(.map-page) {
+  .app-frame:is([data-map], [data-coming]) .app-shell {
     padding-bottom: 0;
     overflow: hidden;
   }
-  .app-shell:has(.map-page) > div:has(> .omni-box) {
+  .app-frame:is([data-map], [data-coming]) .omni-row {
     position: relative;
     z-index: 40;
     flex: none;
@@ -60,7 +60,8 @@
   margin-bottom: 8px;
   transition: opacity 0.16s;
 }
-.app-shell:has(.omni-box:is(:focus-within, :has([data-state="open"])))
+.omni-row:has(.omni-box:is(:focus-within, :has([data-state="open"])))
+  ~ .app-page
   .map-head {
   opacity: 0;
   pointer-events: none;
@@ -1094,7 +1095,7 @@ body:is(.map-carrying, .map-carrying-box, .map-carrying-tag)
   pointer-events: none;
 }
 /* Clear of the days. */
-body:has(.map-page) [data-sonner-toaster][data-y-position="bottom"] {
+body.map-open [data-sonner-toaster][data-y-position="bottom"] {
   bottom: 92px;
 }
 

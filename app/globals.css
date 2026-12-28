@@ -2542,7 +2542,7 @@ svg.text-primary > path[fill="#fff"] {
   .app-sidebar > :is(.sidebar-rail, .sidebar-full) { grid-area: 1 / 1; }
   .sidebar-full:not(.fixed) { display: flex; }
   .sidebar-rail, .sidebar-full:not(.fixed) { transition: opacity 140ms, visibility 140ms; }
-  .app-frame:has(:is(.daily-page, .map-page)) {
+  .app-frame:is([data-slim], [data-coming]) {
     .app-sidebar, .sidebar-rail, .sidebar-full:not(.fixed) { transition-delay: var(--bars-second); }
     .sidebar-full:not(.fixed) { visibility: hidden; opacity: 0; }
     /* Opened over the page it slides away as on a tablet, and ends hidden: it must not fade again under the rail. */
@@ -2575,18 +2575,18 @@ svg.text-primary > path[fill="#fff"] {
   }
 }
 @media (width >= 80rem) {
-  .app-frame:not(:has(:is(.daily-page, .map-page))) .app-sidebar {
+  .app-frame:not([data-slim], [data-coming]) .app-sidebar {
     width: 236px;
     overflow: clip;
   }
-  .app-frame:not(:has(:is(.daily-page, .map-page))) :is(.sidebar-shade, .sidebar-fold) {
+  .app-frame:not([data-slim], [data-coming]) :is(.sidebar-shade, .sidebar-fold) {
     display: none;
   }
-  .app-frame:not(:has(:is(.daily-page, .map-page))) .sidebar-rail {
+  .app-frame:not([data-slim], [data-coming]) .sidebar-rail {
     visibility: hidden;
     opacity: 0;
   }
-  .app-frame:not(:has(:is(.daily-page, .map-page))) .sidebar-full {
+  .app-frame:not([data-slim], [data-coming]) .sidebar-full {
     display: flex;
     position: static;
     animation: none;
@@ -2595,7 +2595,7 @@ svg.text-primary > path[fill="#fff"] {
 
 /* Let the newspaper use the extra row until someone starts writing.
    Opening the date picker moves focus to a portal outside the bar. */
-.app-shell:has(:is(.daily-page, .map-page)) .omni-box {
+.app-frame:is([data-slim], [data-coming]) .omni-box {
   padding-block: 8px;
   max-width: 1800px;
   margin: 0 auto 12px;
@@ -2604,20 +2604,20 @@ svg.text-primary > path[fill="#fff"] {
     padding var(--bars-ms) var(--motion-ease),
     margin var(--bars-ms) var(--motion-ease);
 }
-.app-shell:has(:is(.daily-page, .map-page)) .omni-body {
+.app-frame:is([data-slim], [data-coming]) .omni-body {
   display: grid;
   grid-template-columns: minmax(0, 1fr);
   grid-template-rows: auto 0fr;
   transition: grid-template-rows 280ms var(--motion-ease);
 }
-.app-shell:has(:is(.daily-page, .map-page)) .omni-foot {
+.app-frame:is([data-slim], [data-coming]) .omni-foot {
   min-height: 0;
   overflow: clip;
   visibility: hidden;
   opacity: 0;
   transition: opacity 180ms, visibility 280ms;
 }
-.app-shell:has(:is(.daily-page, .map-page)) .omni-box:is(:focus-within, :has([data-state="open"])) {
+.app-frame:is([data-slim], [data-coming]) .omni-box:is(:focus-within, :has([data-state="open"])) {
   .omni-body { grid-template-rows: auto 1fr; }
   .omni-foot { visibility: visible; opacity: 1; }
 }

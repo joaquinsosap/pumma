@@ -375,6 +375,12 @@ export function ProjectMap({
     [filed],
   );
 
+  // For what is drawn outside the page, such as the toasts.
+  useEffect(() => {
+    document.body.classList.add("map-open");
+    return () => document.body.classList.remove("map-open");
+  }, []);
+
   const isDesktop = useIsDesktop();
   const task = taskId ? (own.find((t) => t.id === taskId) ?? null) : null;
   const close = () => void setTaskId(null);

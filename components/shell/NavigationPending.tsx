@@ -2,8 +2,15 @@
 
 import Link, { useLinkStatus } from "next/link";
 import { useRouter } from "next/navigation";
-import { useEffect, useRef, useState, type ComponentProps } from "react";
+import {
+  useEffect,
+  useLayoutEffect,
+  useRef,
+  useState,
+  type ComponentProps,
+} from "react";
 import { createPortal } from "react-dom";
+import { projectOnPath } from "@/lib/slim-page";
 import { PagePlaceholder } from "./PagePlaceholder";
 
 type Props = Omit<ComponentProps<typeof Link>, "href"> & { href: string };
@@ -73,6 +80,17 @@ function PendingSpace({ href }: { href: string }) {
       window.removeEventListener("keydown", dismiss);
     };
   }, []);
+
+  // The grey shape of a project's own page stands under the thin bar, as the page will.
+  const toProject = host !== null && projectOnPath(href.split("?")[0]) !== null;
+  useLayoutEffect(() => {
+    const frame = document.querySelector<HTMLElement>(".app-frame");
+    if (!toProject || !frame) return;
+    frame.dataset.coming = "";
+    return () => {
+      delete frame.dataset.coming;
+    };
+  }, [toProject]);
 
   return (
     <>
