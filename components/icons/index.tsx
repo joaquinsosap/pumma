@@ -15,6 +15,7 @@
  */
 export {
   ArrowLeftGlyph as ArrowLeft,
+  ArrowRightGlyph as ArrowRight,
   AssistantGlyph as Sparkles,
   BoardGlyph as Board,
   CalendarGlyph as Calendar,

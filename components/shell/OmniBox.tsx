@@ -65,6 +65,7 @@ import { isTutorialActive } from "@/lib/tutorial-lock";
 import { trySave } from "@/lib/try-save";
 import { useTimezone } from "@/components/shell/TimeZoneProvider";
 import { EnterKey, Pencil, Sparkles } from "@/components/icons";
+import { CreateKey } from "@/components/shell/CreateKey";
 import { useOmniHold } from "@/components/shell/OmniHold";
 import { HOLD_MS, POP_EASE } from "@/lib/omni-hold";
 import { nextOmniKind, type OmniMode } from "@/lib/omni-switch";
@@ -982,7 +983,10 @@ export function OmniBox({
             </button>
           )}
           {mode === "capture" && captureHint && !makingProject && (
-            <span className="hidden shrink-0 font-mono text-[10px] text-faint transition-colors duration-200 group-focus-within:text-muted md:inline">
+            <span
+              title={captureHint}
+              className="hidden min-w-0 truncate font-mono text-[10px] text-faint transition-colors duration-200 group-focus-within:text-muted md:inline"
+            >
               → {captureHint}
             </span>
           )}
@@ -1069,8 +1073,20 @@ export function OmniBox({
           )}
           <span className="hidden shrink-0 font-mono text-[10px] text-faint2 transition-all duration-200 group-focus-within:font-semibold group-focus-within:text-ink sm:inline">
             <EnterKey className="mr-1 inline-block h-3 w-3 align-[-2px]" />
-            {mode === "assistant" ? "send" : "add"}
+            {mode === "assistant" && "send"}
           </span>
+          {mode === "capture" && (
+            <CreateKey
+              kind={makingProject ? "project" : type}
+              ready={Boolean(text.trim())}
+              // Only a project keeps its words in the bar while it saves.
+              busy={pending && makingProject}
+              onClick={submit}
+              disabled={pending && makingProject}
+              className="h-[30px] rounded-[9px] pl-3 text-[12px]"
+              {...keepFocus}
+            />
+          )}
         </div>
         <div className="omni-foot">
           {aiMode ? (
@@ -1182,16 +1198,6 @@ export function OmniBox({
                   />
                 </div>
               )}
-              <div className="ml-auto flex shrink-0 items-center gap-2">
-                <button
-                  type="button"
-                  onClick={submit}
-                  disabled={pending && makingProject}
-                  className="cursor-pointer rounded-lg border-none bg-ink px-4 py-1 text-[12px] font-bold text-background"
-                >
-                  Add
-                </button>
-              </div>
             </div>
           )}
         </div>

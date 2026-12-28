@@ -31,6 +31,11 @@ export const CAPTURE_NAMES: Record<OmniType, string> = {
   note: "note",
 };
 
+/** The words on the button that saves a capture, the same on the bar and on the phone. */
+export function createLabel(kind: CaptureButtonKind): string {
+  return `Create ${kind === "project" ? "project" : CAPTURE_NAMES[kind]}`;
+}
+
 /** What the bar suggests typing for each kind, on a page with nothing more specific to say. */
 const KIND_PLACEHOLDER: Record<OmniType, string> = {
   task: 'Capture a task… try "pay rent friday #finance !high: transfer to the landlord"',

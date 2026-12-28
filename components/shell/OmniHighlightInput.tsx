@@ -246,7 +246,8 @@ export const OmniHighlightInput = forwardRef<HTMLInputElement, Props>(
     }, []);
 
     return (
-      <div className="flex min-w-0 flex-1 items-center gap-2">
+      // Never under 200px: the page's hint beside it is cut short first.
+      <div className="flex min-w-[200px] flex-1 items-center gap-2">
         <div className="relative min-w-0 flex-1">
           <div
             aria-hidden

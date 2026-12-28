@@ -3,8 +3,21 @@ import { describe, expect, it } from "vitest";
 import {
   captureButtonFor,
   capturePlaceholder,
+  createLabel,
   getCaptureContext,
 } from "@/lib/capture-context";
+
+describe("createLabel", () => {
+  it.each([
+    ["task", "Create task"],
+    ["habit", "Create habit"],
+    ["goal", "Create goal"],
+    ["note", "Create note"],
+    ["project", "Create project"],
+  ] as const)("names what a %s capture makes", (kind, words) => {
+    expect(createLabel(kind)).toBe(words);
+  });
+});
 
 describe("captureButtonFor", () => {
   it.each([

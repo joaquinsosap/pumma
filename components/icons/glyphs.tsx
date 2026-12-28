@@ -188,6 +188,8 @@ const CHEVRON_DOWN = "M4.4 7.9 12 16.1l7.6-8.2h-2.7L12 11.9 7.1 7.9Z";
 
 const ARROW_LEFT = "M3.3 12 11.1 4.9v4.4h9.6v5.4h-9.6v4.4Z";
 
+const ARROW_RIGHT = "M20.7 12 12.9 4.9v4.4H3.3v5.4h9.6v4.4Z";
+
 /* The Return key's own arrow: down the right-hand stem, then left into the
    head. This replaces a bare "↵" in the capture bar and the tutorial, where
    the glyph was whatever the fallback font happened to draw. */
@@ -226,6 +228,9 @@ export const ChevronDownGlyph = (p: IconProps) => (
   <Glyph d={CHEVRON_DOWN} {...p} />
 );
 export const ArrowLeftGlyph = (p: IconProps) => <Glyph d={ARROW_LEFT} {...p} />;
+export const ArrowRightGlyph = (p: IconProps) => (
+  <Glyph d={ARROW_RIGHT} {...p} />
+);
 export const EnterGlyph = (p: IconProps) => <Glyph d={ENTER} {...p} />;
 export const CheckGlyph = (p: IconProps) => <Glyph d={CHECK} {...p} />;
 export const PlusGlyph = (p: IconProps) => <Glyph d={PLUS} {...p} />;

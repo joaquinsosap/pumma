@@ -15,7 +15,6 @@ import { usePathname, useRouter, useSearchParams } from "next/navigation";
 import {
   CalendarDays,
   Pencil,
-  Plus,
   Sparkles,
   X,
 } from "@/components/icons";
@@ -31,7 +30,7 @@ import {
   tokenizeOmniInput,
   type OmniInputToken,
 } from "@/lib/parse";
-import { getCaptureContext } from "@/lib/capture-context";
+import { createLabel, getCaptureContext } from "@/lib/capture-context";
 import { createProjectAction } from "@/lib/actions/projects";
 import { PROJECT_TITLE_MAX, projectCreatedLine } from "@/lib/project-created";
 import { capturableTags, isViewOnly } from "@/lib/sharing/rules";
@@ -43,6 +42,7 @@ import { hrefWithLife, lifeAreaForCreate, viewShowing } from "@/lib/life-area";
 import { useLifeView } from "@/components/shell/LifeAreaToggle";
 import { useKeyboardInset } from "@/lib/use-keyboard-inset";
 import { useTapKeepsFocus } from "@/lib/use-tap-keeps-focus";
+import { CreateKey } from "@/components/shell/CreateKey";
 import { OmniTokenSpans } from "@/components/shell/OmniHighlightInput";
 import {
   activeToken,
@@ -590,15 +590,7 @@ export function MobileCapture({
     });
   };
 
-  const activeType = TYPES.find((t) => t.type === type)!;
-  const submitLabel =
-    mode === "assistant"
-      ? busy
-        ? "Thinking…"
-        : "Send to assistant"
-      : makingProject
-        ? "Create project"
-        : `Add ${activeType.label.toLowerCase()}`;
+  const createWords = createLabel(makingProject ? "project" : type);
 
   return (
     <div className="lg:hidden">
@@ -837,20 +829,18 @@ export function MobileCapture({
 
                 {/* Add without leaving. Outside the scroller so it stays under
                     the thumb however long the tag list is. */}
-                <button
-                  type="button"
+                <CreateKey
+                  kind={makingProject ? "project" : type}
+                  ready={Boolean(text.trim())}
                   onClick={quickAdd}
                   disabled={pending || !text.trim()}
                   aria-label={
                     makingProject
-                      ? "Create project"
-                      : `Add ${activeType.label.toLowerCase()} and keep writing`
+                      ? createWords
+                      : `${createWords} and keep writing`
                   }
-                  className="flex shrink-0 items-center gap-1 rounded-full bg-habits px-3.5 py-1.5 text-[13px] font-bold text-white transition-opacity disabled:opacity-35"
-                >
-                  <Plus className="h-3.5 w-3.5" strokeWidth={3} />
-                  Add
-                </button>
+                  className="h-9 rounded-[10px] pl-3 text-[13px]"
+                />
               </div>
             </div>
           )}
@@ -1103,21 +1093,25 @@ export function MobileCapture({
               paddingBottom: "calc(0.75rem + env(safe-area-inset-bottom))",
             }}
           >
-            <button
-              type="button"
-              onClick={() => submit()}
-              disabled={pending || (mode === "assistant" && busy) || !text.trim()}
-              className={cn(
-                "w-full rounded-2xl py-3.5 text-[15px] font-bold text-background transition-opacity disabled:opacity-40",
-                mode === "assistant" ? "bg-primary" : "bg-ink",
-              )}
-            >
-              {pending
-                ? makingProject
-                  ? "Creating…"
-                  : "Adding…"
-                : submitLabel}
-            </button>
+            {mode === "assistant" ? (
+              <button
+                type="button"
+                onClick={() => submit()}
+                disabled={pending || busy || !text.trim()}
+                className="h-[50px] w-full rounded-2xl bg-primary text-[15px] font-bold text-background transition-opacity disabled:opacity-40"
+              >
+                {busy ? "Thinking…" : "Send to assistant"}
+              </button>
+            ) : (
+              <CreateKey
+                kind={makingProject ? "project" : type}
+                ready={Boolean(text.trim())}
+                busy={pending}
+                onClick={() => submit()}
+                disabled={pending || !text.trim()}
+                className="h-[50px] w-full rounded-2xl pl-5 text-[15px]"
+              />
+            )}
           </div>
         </div>
       )}
