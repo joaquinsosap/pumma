@@ -189,12 +189,15 @@ export default async function AppLayout({
                     projects={data.projects}
                     defaultType={data.settings?.defaultCaptureType ?? "task"}
                     defaultDueToday={data.settings?.defaultDueToday ?? true}
+                    taskNeedsProject={s?.taskNeedsProject}
                     dateOrder={data.settings?.dateOrder}
                   />
                 </div>
                 <MobileCapture
                   defaultDueToday={s?.defaultDueToday ?? true}
+                  taskNeedsProject={s?.taskNeedsProject}
                   tags={data.tags}
+                  tasks={shellTasks}
                   projects={data.projects}
                   defaultType={data.settings?.defaultCaptureType ?? "task"}
                   dateOrder={data.settings?.dateOrder}

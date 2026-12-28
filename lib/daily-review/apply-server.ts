@@ -19,6 +19,7 @@ import {
   listTasks,
   updateTask,
 } from "@/lib/sharing/access";
+import { looseRefusal } from "@/lib/project-needed-server";
 import {
   GONE,
   VIEW_ONLY,
@@ -216,7 +217,8 @@ async function addTask(
     return { problem: "That project is gone. Edit this one and pick another." };
   }
   const project = projects.find((p) => p.id === filed.projectId) ?? null;
-  const refused = addRefusal(project);
+  const refused =
+    addRefusal(project) ?? (project ? null : await looseRefusal(userId));
   if (refused) return { problem: refused };
 
   const done = row.pick === "add_done";

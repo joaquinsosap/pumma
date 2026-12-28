@@ -165,6 +165,11 @@ handed back to the user to check.
 - **"Live" compares two times.** `next.config.ts` stamps `BUILT_AT`, and an
   improvement pushed before it counts as live. The development server has no
   stamp, so everything there waits for a release.
+- **A new way to make a task, or to take one out of its project, asks
+  `looseRefusal()` first** (`lib/project-needed-server.ts`). Somebody who set
+  "Every task needs a project" is told why, and a connected app gets the names
+  of the projects. What is shared from a phone, an undo and a deleted project
+  are left out on purpose: none of them can ask.
 - **The capture bar takes Tab, a space and any letter typed outside a field.**
   `components/daily/Deck.tsx` presses its own buttons on a space, and takes Tab
   and A to D only while somebody moves with the keyboard (`byKeys`). A new key

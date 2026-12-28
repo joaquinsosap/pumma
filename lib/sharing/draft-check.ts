@@ -22,6 +22,8 @@ type Here = {
   projects: Project[];
   tags: Tag[];
   tasks: Pick<Task, "id" | "projectId">[];
+  /** Why a task can't be without a project, for the person who set it so. */
+  loose?: string | null;
 };
 
 const isOwn = (p: Project) => (p.sharing?.role ?? "owner") === "owner";
@@ -40,7 +42,7 @@ export const noteReadIn = (
 
 export function sharedInDraft(
   ops: ChangeOp[],
-  { projects, tags, tasks }: Here,
+  { projects, tags, tasks, loose }: Here,
 ): { problems: DraftLine[]; notices: DraftLine[] } {
   const problems: DraftLine[] = [];
   const notices: DraftLine[] = [];
@@ -76,6 +78,16 @@ export function sharedInDraft(
     if (op.op === "delete") {
       const lost = op.entity === "project" && lostBy(own(op.id) ?? null);
       if (lost) notices.push({ index, message: lost });
+      return;
+    }
+    if (
+      loose &&
+      op.op === "create" &&
+      op.entity === "task" &&
+      !homeOf(op) &&
+      !made.has(op.fields.projectId ?? "")
+    ) {
+      problems.push({ index, message: loose });
       return;
     }
     for (const project of goesInto(op)) {

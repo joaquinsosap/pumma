@@ -71,6 +71,8 @@ import { HOLD_MS, POP_EASE } from "@/lib/omni-hold";
 import { nextOmniKind, type OmniMode } from "@/lib/omni-switch";
 import { useTapKeepsFocus } from "@/lib/use-tap-keeps-focus";
 import { capturableTags, isViewOnly } from "@/lib/sharing/rules";
+import { projectNamed } from "@/lib/project-needed";
+import { useWhichProject, WhichProject } from "@/components/shell/WhichProject";
 
 /**
  * The bar's bottom row, the same height in both modes.
@@ -150,6 +152,8 @@ type Props = {
   projects: Project[];
   defaultType?: OmniType;
   defaultDueToday?: boolean;
+  /** Set in Settings: a task that names no project is asked for one before it is saved. */
+  taskNeedsProject?: boolean;
   /** How "5/12" reads, from settings; the server reads the same when it saves. */
   dateOrder?: DateOrder;
 };
@@ -161,6 +165,7 @@ export function OmniBox({
   projects,
   defaultType = "task",
   defaultDueToday: settingDueToday = true,
+  taskNeedsProject = false,
   dateOrder = "dmy",
 }: Props) {
   const router = useRouter();
@@ -686,6 +691,23 @@ export function OmniBox({
     agendaDay ??
     (defaultDueToday ? iso(new Date(), timeZone) : null);
 
+  const which = useWhichProject({
+    isOn: taskNeedsProject,
+    isLoose:
+      taggable &&
+      isTask &&
+      Boolean(text.trim()) &&
+      projectNamed(
+        { page: capture.projectId, picked: selectedTagIds, typed: parsed.tagIds },
+        tags,
+        projects,
+      ) === null,
+    text: parsed.title || text,
+    tasks,
+    projects,
+    tags,
+  });
+
   // Days of work typed and no due date: it has none, unless one is picked.
   const planned = Boolean(parsed.start || parsed.end);
   const taskDue = dayToSave({
@@ -780,9 +802,12 @@ export function OmniBox({
     });
   };
 
-  const submit = () => {
+  /** `picked` is the answer to "Which project?". The button pressed under the question takes the lit one. */
+  const submit = (picked?: string) => {
     const trimmed = text.trim();
     if (!trimmed) return;
+    const into = picked ?? which.answer;
+    if (!into && which.ask()) return;
     if (makingProject) {
       if (!pending) submitProject(trimmed);
       return;
@@ -809,7 +834,8 @@ export function OmniBox({
           createFromOmni({
             text: trimmed,
             type,
-            projectId: type === "task" ? capture.projectId : undefined,
+            projectId:
+              type === "task" ? (into ?? capture.projectId) : undefined,
             due: type === "task" ? taskDue : undefined,
             priority: type === "task" ? pickedPriority : undefined,
             goalCategory: type === "goal" ? capture.goalCategory : undefined,
@@ -1081,7 +1107,12 @@ export function OmniBox({
               ready={Boolean(text.trim())}
               // Only a project keeps its words in the bar while it saves.
               busy={pending && makingProject}
-              onClick={submit}
+              // Under the question a press would take focus from it, and the question with it.
+              onMouseDown={(e) => which.asking && e.preventDefault()}
+              onClick={() => {
+                submit();
+                if (which.asking) inputRef.current?.focus();
+              }}
               disabled={pending && makingProject}
               className="h-[30px] rounded-[9px] pl-3 text-[12px]"
               {...keepFocus}
@@ -1089,7 +1120,22 @@ export function OmniBox({
           )}
         </div>
         <div className="omni-foot">
-          {aiMode ? (
+          {which.asking ? (
+            <WhichProject
+              which={which}
+              onPick={(id) => {
+                submit(id);
+                which.leave();
+                inputRef.current?.focus();
+              }}
+              onLeave={which.leave}
+              onBack={() => {
+                which.leave();
+                inputRef.current?.focus();
+              }}
+              className={OMNI_FOOT}
+            />
+          ) : aiMode ? (
             <div className={cn(OMNI_FOOT, "items-center")}>
               <span className="shrink-0 font-mono text-[10px] text-faint2">
                 A question gets an answer · a request gets a draft you can edit

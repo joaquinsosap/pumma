@@ -20,6 +20,7 @@ import {
   changesetSchema,
   type Changeset,
   type ChangeEntity,
+  type CreateOp,
 } from "@/lib/ai/changeset-schema";
 import { listGoals, updateGoal, deleteGoal } from "@/lib/db/goals";
 import { listProjects, updateProject, deleteProject } from "@/lib/db/projects";
@@ -30,6 +31,8 @@ import { listNotes } from "@/lib/db/notes";
 import { listTags } from "@/lib/db/tags";
 import * as access from "@/lib/sharing/access";
 import { sharedInDraft, type DraftLine } from "@/lib/sharing/draft-check";
+import { looseRefusal } from "@/lib/project-needed-server";
+import { projectIdFromTags } from "@/lib/project-tags";
 import { syncGoalsForProject } from "@/lib/goal-sync-server";
 import {
   applyCreate,
@@ -115,6 +118,7 @@ export async function previewChangesetAction(raw: Changeset): Promise<
     projects: await access.listProjects(userId),
     tags: await access.listTags(userId),
     tasks,
+    loose: await looseRefusal(userId),
   });
   const deletes: DeleteRadius[] = [];
 
@@ -203,6 +207,21 @@ export async function applyChangesetAction(
   const resolve = (entity: ChangeEntity, ref?: string | null): string | null =>
     ref ? (idByRef.get(ref) ?? (existing[entity].has(ref) ? ref : null)) : null;
 
+  const needsHome = (await looseRefusal(userId)) !== null;
+  /** Whether a new task has a project to go in: one named, or one a tag of it files into. */
+  const namesProject = async (op: CreateOp): Promise<boolean> => {
+    if (resolve("project", op.fields.projectId)) return true;
+    const names = (op.fields.tagNames ?? []).map((n) => n.toLowerCase());
+    // Read again for each: a project made in this draft brought a tag.
+    const now = await access.listTags(userId);
+    const worn = now.filter((t) => names.includes(t.name.toLowerCase()));
+    const tagged = projectIdFromTags(
+      worn.map((t) => t.id),
+      now,
+    );
+    return tagged !== null && (await access.getProject(userId, tagged)) !== null;
+  };
+
   // Creates parent-first, then updates, then deletes last — a merge's delete
   // must not run before the updates that empty the container.
   const order = { create: 0, update: 1, delete: 2 } as const;
@@ -224,6 +243,13 @@ export async function applyChangesetAction(
   try {
     for (let op of ops) {
       if (op.op === "create") {
+        if (op.entity === "task" && needsHome && !(await namesProject(op))) {
+          skipped.push({
+            label: op.fields.title || "A task",
+            reason: "needs a project, as you set it in Settings",
+          });
+          continue;
+        }
         const id = await applyCreate(userId, op, {
           td,
           tags,

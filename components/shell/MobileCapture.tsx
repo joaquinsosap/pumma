@@ -20,7 +20,7 @@ import {
 } from "@/components/icons";
 import { toast } from "sonner";
 import type { EntityLifeArea, OmniType } from "@/lib/types";
-import type { Project, Tag } from "@/lib/schemas";
+import type { Project, ShellTask, Tag } from "@/lib/schemas";
 import { addDays, iso } from "@/lib/date";
 import {
   defaultDue,
@@ -34,6 +34,8 @@ import { createLabel, getCaptureContext } from "@/lib/capture-context";
 import { createProjectAction } from "@/lib/actions/projects";
 import { PROJECT_TITLE_MAX, projectCreatedLine } from "@/lib/project-created";
 import { capturableTags, isViewOnly } from "@/lib/sharing/rules";
+import { projectNamed } from "@/lib/project-needed";
+import { useWhichProject, WhichProjectRow } from "@/components/shell/WhichProject";
 import { createFromOmni, undoCreate } from "@/lib/actions/tasks";
 import { announceNewTask } from "@/lib/new-task-arrival";
 import { announceNewNote } from "@/lib/new-note-arrival";
@@ -132,9 +134,13 @@ const LIFE_META: Record<
 
 type Props = {
   tags: Tag[];
+  /** The shell's own list, to tell which project a line sounds like. */
+  tasks: ShellTask[];
   projects: Project[];
   defaultType?: OmniType;
   defaultDueToday: boolean;
+  /** Set in Settings: a task that names no project is asked for one before it is saved. */
+  taskNeedsProject?: boolean;
   /** How "5/12" reads, from settings; the server reads the same when it saves. */
   dateOrder?: DateOrder;
 };
@@ -179,9 +185,11 @@ const FIELD_TYPE = [
  */
 export function MobileCapture({
   tags,
+  tasks,
   projects,
   defaultType = "task",
   defaultDueToday: settingDueToday,
+  taskNeedsProject = false,
   dateOrder = "dmy",
 }: Props) {
   const fieldRef = useRef<HTMLTextAreaElement | null>(null);
@@ -432,6 +440,25 @@ export function MobileCapture({
   const lifeTint =
     LIFE_META[makingProject ? lifeAreaForCreate(life) : captureArea];
 
+  const which = useWhichProject({
+    isOn: taskNeedsProject,
+    isLoose:
+      mode === "capture" &&
+      taskFields &&
+      Boolean(text.trim()) &&
+      projectNamed(
+        { page: capture.projectId, picked: selectedTagIds, typed: parsed.tagIds },
+        tags,
+        projects,
+      ) === null,
+    text: parsed.title || text,
+    tasks,
+    projects,
+    tags,
+  });
+  /** The button that asked: whether the sheet stays for the next one once it is answered. */
+  const stayOpen = useRef(false);
+
   const td = iso(new Date(), timeZone);
   const tomorrow = iso(addDays(1, new Date(), timeZone), timeZone);
 
@@ -489,7 +516,8 @@ export function MobileCapture({
     });
   };
 
-  const submit = (options?: { keepOpen?: boolean }) => {
+  /** `into` is the answer to "Which project?". */
+  const submit = (options?: { keepOpen?: boolean; into?: string }) => {
     const keepOpen = options?.keepOpen ?? false;
     const trimmed = text.trim();
     if (!trimmed || pending || (mode === "assistant" && busy)) return;
@@ -505,12 +533,18 @@ export function MobileCapture({
       submitProject(trimmed);
       return;
     }
+    // Asked once, under the line; a second press or Enter takes the likeliest.
+    const into = options?.into ?? which.answer;
+    if (!into && which.ask()) {
+      stayOpen.current = keepOpen;
+      return;
+    }
     startTransition(async () => {
       const res = await trySave(() =>
         createFromOmni({
           text: trimmed,
           type,
-          projectId: type === "task" ? capture.projectId : undefined,
+          projectId: type === "task" ? (into ?? capture.projectId) : undefined,
           due: type === "task" ? taskDue : undefined,
           priority: type === "task" ? pickedPriority : undefined,
           goalCategory: type === "goal" ? capture.goalCategory : undefined,
@@ -695,6 +729,14 @@ export function MobileCapture({
               <span className="mt-1.5 inline-block rounded-md bg-primary/10 px-2 py-0.5 font-mono text-[12px] text-primary">
                 📅 {parsed.dateLabel}
               </span>
+            )}
+            {which.asking && (
+              <WhichProjectRow
+                projects={which.shown}
+                onPick={(id) =>
+                  submit({ keepOpen: stayOpen.current, into: id })
+                }
+              />
             )}
           </div>
 

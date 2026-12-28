@@ -82,6 +82,8 @@ export const settingsSchema = z.object({
   look: z.enum(LOOK_IDS).nullable().default(null).catch(null),
   defaultCaptureType: z.enum(["task", "habit", "goal", "note"]),
   defaultDueToday: z.boolean(),
+  /** No task without a project: the bar asks which one before it saves. See `lib/project-needed.ts`. */
+  taskNeedsProject: z.boolean().default(false),
   weekStart: z.enum(["mon", "sun"]),
   birthDate: z.string().nullable().default(null),
   lifeSpanYears: z.number().default(LIFE_SPAN_DEFAULT),

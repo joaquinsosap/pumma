@@ -42,6 +42,8 @@ import {
   updateTask as updateSharedTask,
   updateTasks,
 } from "@/lib/sharing/access";
+import { needsProjectSaid } from "@/lib/project-needed";
+import { looseRefusal } from "@/lib/project-needed-server";
 import { noteReadIn } from "@/lib/sharing/draft-check";
 import {
   moveRefused,
@@ -258,6 +260,9 @@ export const createTask = defineTool({
     const project = await landingProject(caller, ctx, input);
     if (project?.sharing?.role === "viewer") {
       return refuse("The user can view that project, not add to it.");
+    }
+    if (!project && (await looseRefusal(caller.userId))) {
+      return refuse(needsProjectSaid(await listProjects(caller.userId)));
     }
     if (project?.sharing?.owner && ticketUrl) {
       return refuse(

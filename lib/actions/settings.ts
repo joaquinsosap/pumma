@@ -51,6 +51,7 @@ const settingsPatchSchema = z
   .object({
     defaultCaptureType: z.enum(["task", "habit", "goal", "note"]).optional(),
     defaultDueToday: z.boolean().optional(),
+    taskNeedsProject: z.boolean().optional(),
     weekStart: z.enum(["mon", "sun"]).optional(),
     birthDate: isoDate.nullable().optional(),
     lifeSpanYears: z.number().int().min(1).max(LIFE_SPAN_MAX).optional(),
@@ -140,6 +141,7 @@ const settingsPatchSchema = z
 export async function updateSettingsAction(patch: {
   defaultCaptureType?: OmniType;
   defaultDueToday?: boolean;
+  taskNeedsProject?: boolean;
   weekStart?: "mon" | "sun";
   birthDate?: string | null;
   lifeSpanYears?: number;

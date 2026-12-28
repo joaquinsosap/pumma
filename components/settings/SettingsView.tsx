@@ -603,6 +603,15 @@ export function SettingsView({
                 onCheckedChange={(v) => update({ defaultDueToday: v })}
               />
             </SettingRow>
+            <SettingRow
+              label="Every task needs a project"
+              description="With no project named, the capture bar asks which one before it saves. Tasks that have none today stay as they are."
+            >
+              <Switch
+                checked={settings?.taskNeedsProject ?? false}
+                onCheckedChange={(v) => update({ taskNeedsProject: v })}
+              />
+            </SettingRow>
             {/* Across the width, not down a narrow column. This panel is
                 full width because its copy needs the room, and stacking
                 four short controls under that copy just moved the empty

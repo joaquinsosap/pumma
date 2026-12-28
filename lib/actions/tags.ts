@@ -18,6 +18,7 @@ import {
   updateTask,
   updateTasks,
 } from "@/lib/sharing/access";
+import { looseRefusal } from "@/lib/project-needed-server";
 import { setJoinedSide } from "@/lib/sharing/people-server";
 import {
   GONE,
@@ -111,6 +112,9 @@ async function toggleOneEntityTag(
     // Project tags file the task. A task belongs to one project, so adding a
     // second project's tag replaces the first rather than stacking.
     const nextProjectId = projectAfterRetag(tagIds, task, tags);
+    const loose =
+      task.projectId && !nextProjectId ? await looseRefusal(userId) : null;
+    if (loose) return { ok: false, error: loose };
     tagIds = withSingleProjectTag(tagIds, nextProjectId, tags);
 
     // Moving to a project adopts that project's side of life, replacing

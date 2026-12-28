@@ -49,6 +49,7 @@ export async function bootstrapNewUser(user: {
     look: null,
     defaultCaptureType: "task",
     defaultDueToday: true,
+    taskNeedsProject: false,
     defaultTasksTab: "all" as const,
     defaultTasksGroup: "none" as const,
     defaultTasksStatus: [],

@@ -22,6 +22,7 @@ import {
   noteReadIn,
   updateNote,
 } from "@/lib/sharing/access";
+import { looseRefusal } from "@/lib/project-needed-server";
 import { ownTagIds } from "@/lib/sharing/rules";
 import { listTags, ensureLifeTags, ensureTags } from "@/lib/db/tags";
 import {
@@ -279,6 +280,13 @@ export async function convertNoteToTask(
   // Filed like any task with those tags: in their project, wearing its tags and its side of life.
   const filed = projectIdFromTags(kept, tags);
   const project = projects.find((p) => p.id === filed) ?? null;
+  if (!project && (await looseRefusal(userId))) {
+    return {
+      ok: false,
+      error:
+        "Every task needs a project. Put a project's tag on this note first, or switch that off in Settings.",
+    };
+  }
   const tagIds = withProjectLifeTags(
     withProjectTags(
       withSingleProjectTag(kept, project?.id ?? null, tags),

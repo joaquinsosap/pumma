@@ -12,6 +12,7 @@ import {
 } from "@/lib/parse";
 import { ensureTags } from "@/lib/db/tags";
 import { listProjects as listOwnProjects } from "@/lib/db/projects";
+import { looseRefusal } from "@/lib/project-needed-server";
 import {
   changeSubtask,
   deleteNote,
@@ -186,6 +187,12 @@ export async function createFromOmni(
       tags,
     );
     if (refused) return { ok: false, error: refused };
+    const named =
+      projectIdFromTags([...validPickedTagIds, ...p.tagIds], tags) ??
+      (projectId ? (await getProject(userId, projectId))?.id : null) ??
+      lifeProjectFromTyped(p.tagIds, tags, await listOwnProjects(userId))?.id;
+    const loose = named ? null : await looseRefusal(userId, settings);
+    if (loose) return { ok: false, error: loose };
   }
   const newTagIds = await ensureTags(userId, p.newTagNames);
   const view = lifeView ?? "personal";
@@ -433,6 +440,13 @@ export async function addTask(
     tags,
   );
   if (refused) return { ok: false, error: refused };
+  const inProject =
+    projectIdFromTags(p.tagIds, tags) ??
+    (parsed.data.projectId
+      ? (await getProject(userId, parsed.data.projectId))?.id
+      : null);
+  const loose = inProject ? null : await looseRefusal(userId, settings);
+  if (loose) return { ok: false, error: loose };
   const newTagIds = await ensureTags(userId, p.newTagNames);
   const tagIds = withLifeTags(
     [...new Set([...p.tagIds, ...newTagIds])],
@@ -802,6 +816,8 @@ export async function bulkUpdateTasks(input: BulkTaskPatch): Promise<
   let leftToJira = 0;
   let refused = 0;
   let why: string | null = null;
+  // Read once, and only when one of them would be left without a project.
+  let loose: Promise<string | null> | null = null;
   // Every task here goes to one project: the one picked, or the one a tag names.
   let movedTo: Project | null = null;
   const moved: Task[] = [];
@@ -854,6 +870,16 @@ export async function bulkUpdateTasks(input: BulkTaskPatch): Promise<
       // `add` files the task, exactly as toggling that tag on its own would.
       const nextProjectId =
         projectId !== undefined ? projectId : projectAfterRetag(tagIds, task, tags);
+
+      if (task.projectId && !nextProjectId) {
+        loose ??= looseRefusal(userId);
+        const stays = await loose;
+        if (stays) {
+          refused += 1;
+          why ??= stays;
+          continue;
+        }
+      }
 
       tagIds = withSingleProjectTag(tagIds, nextProjectId, tags);
       if (nextProjectId && nextProjectId !== task.projectId) {
@@ -1083,7 +1109,9 @@ export async function setTaskProject(
 
   const nextProjectId = project ? parsed.data.projectId : null;
   if (nextProjectId === existing.projectId) return { ok: true, data: existing };
-  const refused = moveRefusal(existing, project);
+  const refused =
+    moveRefusal(existing, project) ??
+    (nextProjectId ? null : await looseRefusal(userId));
   if (refused) return { ok: false, error: refused };
 
   // Tags and projectId are two views of one fact, so moving by drag or by the
