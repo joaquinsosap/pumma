@@ -14,7 +14,11 @@ export type FolderTag = {
   folder?: string | null;
 };
 
-type NoteLike = { id: string; tagIds: string[] };
+type NoteLike = {
+  tagIds: string[];
+  /** The tag pinned to decide where the note sits. */
+  groupTagId?: string | null;
+};
 
 export const FOLDER_NAME_MAX = 40;
 
@@ -34,16 +38,23 @@ export function folderKey(name: string): string {
 const INVISIBLE = /[\u200B-\u200D\u2060\uFEFF]/g;
 
 /** Personal and work ride on nearly everything, so they never make a group or join a folder. */
-function ownTag(tag: FolderTag | undefined): boolean {
-  return Boolean(tag) && !isLifeTag(tag!.name);
+function ownTag(tag: FolderTag): boolean {
+  return !isLifeTag(tag.name);
 }
 
-/** The tag a note sits under when grouped by tag: its first one that is not personal or work. */
+/** The note's tags in the order they get a say: the pinned one, then as they were put on. */
+function byPin({ tagIds, groupTagId }: NoteLike): string[] {
+  return groupTagId && tagIds.includes(groupTagId)
+    ? [groupTagId, ...tagIds]
+    : tagIds;
+}
+
+/** The tag a note sits under when grouped by tag: the pinned one, or its first that is not personal or work. */
 export function noteGroupTag<T extends FolderTag>(
   note: NoteLike,
   byId: Map<string, T>,
 ): T | null {
-  for (const id of note.tagIds) {
+  for (const id of byPin(note)) {
     const tag = byId.get(id);
     if (tag && ownTag(tag)) return tag;
   }
@@ -52,7 +63,7 @@ export function noteGroupTag<T extends FolderTag>(
 
 export type TagGroup<N, T> = { key: string; tag: T | null; notes: N[] };
 
-/** Notes under their first own tag, groups by the tag's name, "No tag" last. Notes keep the order they came in. */
+/** Notes under their pinned or first own tag, groups by the tag's name, "No tag" last. Notes keep the order they came in. */
 export function noteTagGroups<N extends NoteLike, T extends FolderTag>(
   notes: N[],
   tags: T[],
@@ -102,8 +113,9 @@ export type FolderGroup<N, T> = {
 };
 
 /**
- * Notes under the folder of their first tag that has one, "Not in a folder"
- * last. Every folder shows, empty or not, so one just made is there to see.
+ * Notes under the folder of their pinned tag, or of their first tag that has
+ * one when the pinned one has none, "Not in a folder" last. Every folder
+ * shows, empty or not, so one just made is there to see.
  */
 export function noteFolderGroups<N extends NoteLike, T extends FolderTag>(
   notes: N[],
@@ -122,7 +134,7 @@ export function noteFolderGroups<N extends NoteLike, T extends FolderTag>(
   );
   const loose: N[] = [];
   for (const note of notes) {
-    const folder = note.tagIds
+    const folder = byPin(note)
       .map((id) => folderOfTag.get(id))
       .find((f): f is Folder<T> => Boolean(f));
     if (folder) groups.get(`folder:${folder.key}`)!.notes.push(note);

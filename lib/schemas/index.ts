@@ -427,6 +427,8 @@ export const noteSchema = z.object({
   color: z.string().nullable().optional(),
   // Out of the list, search and the assistant until shown again; absent is shown. A flag, not a secret.
   hidden: z.boolean().optional(),
+  // The tag pinned to say where the note sits in the grouped list; absent or null is its first one.
+  groupTagId: z.string().nullable().optional(),
   // See taskSchema.lifeArea above — same "both" rule applies to notes.
   lifeArea: z.enum(["personal", "work", "both"]),
   createdAt: z.string(),

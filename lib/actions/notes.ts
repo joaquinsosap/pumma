@@ -28,6 +28,7 @@ import { listTags, ensureLifeTags, ensureTags } from "@/lib/db/tags";
 import {
   deriveLifeAreaFromTags,
   hasLifeTag,
+  isLifeTag,
   withLifeTags,
   withProjectLifeTags,
 } from "@/lib/life-area-sync";
@@ -47,6 +48,7 @@ const newNoteSchema = z.object({
   body: noteBody,
   tagIds: z.array(entityId).max(100),
   view: z.enum(["personal", "work", "both"]),
+  groupTagId: entityId.nullable().optional(),
 });
 
 /**
@@ -59,10 +61,12 @@ export async function createNote(input: {
   body: string;
   tagIds: string[];
   view: LifeView;
+  /** The tag pinned before the note was saved. */
+  groupTagId?: string | null;
 }): Promise<ActionResult<{ id: string }>> {
   const parsed = newNoteSchema.safeParse(input);
   if (!parsed.success) return { ok: false, error: refusal(parsed.error) };
-  const { id, title, body, tagIds: picked, view } = parsed.data;
+  const { id, title, body, tagIds: picked, view, groupTagId } = parsed.data;
   const userId = await requireUserId();
   const { today: td } = await userToday();
   // Sent twice: the first time saved it and its answer was lost.
@@ -80,6 +84,7 @@ export async function createNote(input: {
       body,
       tagIds,
       pinned: false,
+      ...(groupTagId && tagIds.includes(groupTagId) ? { groupTagId } : {}),
       lifeArea: deriveLifeAreaFromTags(tagIds, tags),
       createdAt: td,
       updatedAt: td,
@@ -222,6 +227,35 @@ export async function setNoteColor(
   // Not an edit to what the note says, so "last edited" stays where it was.
   if ((note.color ?? null) !== picked) {
     await updateNote(userId, parsed.data, { color: picked });
+  }
+  revalidatePath("/", "layout");
+  return { ok: true };
+}
+
+/** Pins one of a note's tags, so the grouped list puts the note under it. The tags themselves stay as they are. */
+export async function setNoteGroupTag(
+  id: string,
+  tagId: string,
+): Promise<ActionResult> {
+  const parsed = entityId.safeParse(id);
+  const picked = entityId.safeParse(tagId);
+  if (!parsed.success || !picked.success) {
+    return { ok: false, error: "Invalid input" };
+  }
+  const userId = await requireUserId();
+  const note = await getNote(userId, parsed.data);
+  if (!note) return { ok: false, error: "Not found" };
+  const tag = (await listTags(userId)).find((t) => t.id === picked.data);
+  if (!tag || !note.tagIds.includes(tag.id)) {
+    return { ok: false, error: "The note no longer has that tag" };
+  }
+  if (isLifeTag(tag.name)) {
+    return { ok: false, error: "Personal and Work are not groups" };
+  }
+  // Not an edit to what the note says, so "last edited" stays where it was.
+  if (note.groupTagId !== picked.data) {
+    const saved = await updateNote(userId, note.id, { groupTagId: picked.data });
+    if (!saved) return { ok: false, error: "Not found" };
   }
   revalidatePath("/", "layout");
   return { ok: true };

@@ -130,6 +130,7 @@ export async function deleteTag(userId: string, id: string): Promise<boolean> {
   for (const n of store.notes) {
     if (n.userId === userId && n.tagIds.includes(id)) {
       n.tagIds = n.tagIds.filter((x) => x !== id);
+      if (n.groupTagId === id) n.groupTagId = null;
     }
   }
   // A goal following a gone tag would count it as a 0% part forever.

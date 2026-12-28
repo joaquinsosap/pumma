@@ -466,12 +466,15 @@ async function carryOver(
   userId: string,
   from: string,
   to: string,
-  notes: { id: string; tagIds: string[] }[],
+  notes: { id: string; tagIds: string[]; groupTagId?: string | null }[],
 ): Promise<void> {
   const swap = (tagIds: string[]) => swapped(tagIds, from, to);
   for (const note of notes) {
     if (note.tagIds.includes(from)) {
-      await updateNote(userId, note.id, { tagIds: swap(note.tagIds) });
+      await updateNote(userId, note.id, {
+        tagIds: swap(note.tagIds),
+        ...(note.groupTagId === from ? { groupTagId: to } : {}),
+      });
     }
   }
   for (const habit of await listHabits(userId)) {

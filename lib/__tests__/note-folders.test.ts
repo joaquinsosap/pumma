@@ -25,6 +25,46 @@ const roblox = tag("t2", "roblox");
 const ideas = tag("t3", "ideas");
 
 describe("grouping notes by tag", () => {
+  it("uses a pinned tag for just that note without rearranging its tags", () => {
+    const tagIds = ["p", "t1", "t2"];
+    const groups = noteTagGroups(
+      [{ ...note("a", tagIds), groupTagId: "t2" }, note("b", tagIds)],
+      [personal, warlord, roblox],
+    );
+    expect(groups.map((g) => [g.tag?.name, g.notes.map((n) => n.id)])).toEqual([
+      ["roblox", ["a"]],
+      ["warlord", ["b"]],
+    ]);
+    expect(tagIds).toEqual(["p", "t1", "t2"]);
+  });
+
+  it("never groups under Personal or Work, not even for a pin left on one", () => {
+    const groups = noteTagGroups(
+      [
+        { ...note("a", ["t1", "p"]), groupTagId: "p" },
+        { ...note("b", ["w"]), groupTagId: "w" },
+      ],
+      [work, personal, warlord],
+    );
+    expect(groups.map((g) => [g.tag?.name, g.notes.map((n) => n.id)])).toEqual([
+      ["warlord", ["a"]],
+      [undefined, ["b"]],
+    ]);
+  });
+
+  it("ignores a pin if the tag is missing or no longer on the note", () => {
+    const groups = noteTagGroups(
+      [
+        { ...note("a", ["p", "gone", "t1"]), groupTagId: "gone" },
+        { ...note("b", ["p", "t1"]), groupTagId: "t2" },
+      ],
+      [personal, warlord, roblox],
+    );
+    expect(groups).toHaveLength(1);
+    expect(groups[0].tag).toBe(warlord);
+    expect(groups[0].notes.map((n) => n.id)).toEqual(["a", "b"]);
+  });
+
   it("puts a note under its first tag that is not personal or work", () => {
     const groups = noteTagGroups(
       [note("a", ["p", "t1", "t2"]), note("b", ["t2"])],
@@ -113,6 +153,21 @@ describe("grouping notes by folder", () => {
       groups.map((g) => [g.folder?.name ?? "loose", g.notes.map((n) => n.id)]),
     );
     expect(byFolder).toEqual({ Brain: ["a"], Games: ["b"] });
+  });
+
+  it("prefers the pinned tag's folder only while the note wears it", () => {
+    const groups = noteFolderGroups(
+      [
+        { ...note("a", ["t1", "t3"]), groupTagId: "t3" },
+        { ...note("b", ["t1"]), groupTagId: "t3" },
+        { ...note("c", ["t4", "t1"]), groupTagId: "t4" },
+      ],
+      tags,
+    );
+    expect(groups.map((g) => [g.folder?.name, g.notes.map((n) => n.id)])).toEqual([
+      ["Brain", ["a"]],
+      ["Games", ["b", "c"]],
+    ]);
   });
 
   it("leaves notes whose tags have no folder in Not in a folder, last", () => {

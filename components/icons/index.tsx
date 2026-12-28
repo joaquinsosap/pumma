@@ -82,6 +82,7 @@ export {
   Moon,
   MoreHorizontal,
   MousePointerClick,
+  Pin,
   ArrowUpRight,
   Maximize2,
   Plug,

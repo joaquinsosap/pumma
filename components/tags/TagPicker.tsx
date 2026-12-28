@@ -1,13 +1,20 @@
 "use client";
 
 import { useState } from "react";
-import { X } from "@/components/icons";
+import { Pin, X } from "@/components/icons";
 import type { Project, Tag } from "@/lib/schemas";
 import { tagBg } from "@/lib/parse";
 import { isLifeTag, SPECIAL_LIFE_TAGS } from "@/lib/life-area-sync";
+import { noteGroupTag } from "@/lib/note-folders";
 import { paint } from "@/lib/themes";
 import { cn } from "@/lib/utils";
 import { AddTagButton, chipLineClass, useTagSearch } from "@/components/tags/TagSearchBox";
+
+/** Only notes let you choose which tag groups them. */
+export type GroupPin = {
+  tagId: string | null;
+  onPin: (tagId: string) => void;
+};
 
 type Props = {
   tags: Tag[];
@@ -25,6 +32,8 @@ type Props = {
   fixed?: boolean;
   /** Tags one tap away, after "+ Tag", and what the box offers first. What it already wears is left out. */
   quick?: Tag[];
+  /** A pin on each tag it wears but Personal and Work. Suggestions still just add the tag. */
+  groupPin?: GroupPin;
 };
 
 /** Compact chips (life tags, then what it wears) and "+ Tag", a box that suggests as you type and creates a name nobody has. */
@@ -38,6 +47,7 @@ export function TagPicker({
   disabled = false,
   fixed = false,
   quick,
+  groupPin,
 }: Props) {
   const [open, setOpen] = useState(false);
   // With tags one tap away the box answers in their place, to its right. A phone has no room there.
@@ -113,15 +123,79 @@ export function TagPicker({
     </button>
   );
 
+  const groupedUnder =
+    groupPin &&
+    noteGroupTag({ tagIds: selectedTagIds, groupTagId: groupPin.tagId }, byId);
+
+  // Separate buttons so pressing the pin can never take the tag off.
+  const selectedChip = (tag: Tag) => {
+    if (!groupPin) return chip(tag, true);
+    const current = tag.id === groupedUnder?.id;
+    const label = `Group this note under ${tag.name}`;
+    return (
+      <span
+        key={tag.id}
+        // Closing search on press would move the button before the tap lands.
+        onMouseDown={open ? (e) => e.preventDefault() : undefined}
+        className="flex max-w-full items-stretch rounded-lg border-2 font-mono text-[11px] font-bold shadow-[1px_1px_0_var(--shadow)]"
+        style={{
+          color: paint(tag.color),
+          background: tagBg(tag.color),
+          borderColor: paint(tag.color),
+        }}
+      >
+        <button
+          type="button"
+          disabled={disabled}
+          aria-pressed={current}
+          aria-label={label}
+          title={current ? `Grouped under ${tag.name}` : label}
+          onClick={(e) => {
+            if (open) e.currentTarget.focus({ preventScroll: true });
+            if (groupPin.tagId !== tag.id) groupPin.onPin(tag.id);
+          }}
+          className="flex min-h-6 w-6 shrink-0 items-center justify-center rounded-md hover:bg-current/10 focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-ink disabled:opacity-60 pointer-coarse:min-h-9 pointer-coarse:w-9"
+        >
+          <Pin
+            aria-hidden
+            className="size-3.5 pointer-coarse:size-4"
+            fill={current ? "currentColor" : "none"}
+          />
+        </button>
+        <button
+          type="button"
+          disabled={disabled}
+          onClick={(e) => {
+            if (open) e.currentTarget.focus({ preventScroll: true });
+            onToggle(tag.id);
+          }}
+          aria-label={`Take ${tag.name} off`}
+          title={`Take ${tag.name} off`}
+          className="flex min-w-0 items-center gap-1.5 rounded-md py-1 pl-1 pr-2 hover:bg-current/10 focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-ink disabled:opacity-60"
+        >
+          <span className="truncate">{tag.name}</span>
+          <X className="h-2.5 w-2.5 shrink-0 opacity-60" />
+        </button>
+      </span>
+    );
+  };
+
   return (
     <div className="flex flex-col">
-      <div className="flex flex-wrap items-center gap-1.5">
+      <div
+        className={cn(
+          "flex flex-wrap items-center gap-1.5",
+          // A pin is made for a finger there, and its line grows with it.
+          groupPin && "pointer-coarse:items-stretch",
+        )}
+      >
+        {/* Personal and Work never make a group, so they get no pin. */}
         {lifeTags.map((tag) => chip(tag, on.has(tag.id)))}
         {fixed ? (
           tags.map((tag) => chip(tag, on.has(tag.id)))
         ) : (
           <>
-            {chosen.map((tag) => chip(tag, true))}
+            {chosen.map(selectedChip)}
             {open ? (
               box.input
             ) : (

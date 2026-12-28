@@ -356,6 +356,7 @@ it("holds for every action, whoever sends the junk", async () => {
           sweptTag({ ...bugs, id: "c".repeat(24) }),
         ]),
         call("updateNoteAction", notes.updateNoteAction, note.id, "title", "a"),
+        call("setNoteGroupTag", notes.setNoteGroupTag, note.id, flag.id),
         call("createNote", notes.createNote, {
           id: "e".repeat(24),
           title: "New note 2",

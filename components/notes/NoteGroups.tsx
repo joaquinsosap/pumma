@@ -231,7 +231,7 @@ function FolderTagsField({
  * pointer would move the button before the click lands. */
 const keepFocus = (e: React.MouseEvent) => e.preventDefault();
 
-/** The list grouped: by each note's first own tag, or by the folders made from tags. */
+/** The list grouped: by each note's pinned or first own tag, or by the folders made from tags. */
 export function NoteGroups({
   mode,
   notes,

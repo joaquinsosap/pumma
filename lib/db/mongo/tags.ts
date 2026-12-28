@@ -206,6 +206,9 @@ export async function deleteTag(userId: string, id: string): Promise<boolean> {
     db
       .collection<NoteDoc>("notes")
       .updateMany({ userId, tagIds: id }, { $pull: { tagIds: id } }),
+    db
+      .collection<NoteDoc>("notes")
+      .updateMany({ userId, groupTagId: id }, { $set: { groupTagId: null } }),
     // A goal following a gone tag would count it as a 0% part forever.
     db
       .collection<GoalDoc>("goals")

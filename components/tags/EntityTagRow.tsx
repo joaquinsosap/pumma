@@ -4,7 +4,7 @@ import { useTransition } from "react";
 import { useRouter } from "next/navigation";
 import type { Tag } from "@/lib/schemas";
 import { toggleEntityTag, type TaggableEntity } from "@/lib/actions/tags";
-import { TagPicker } from "@/components/tags/TagPicker";
+import { TagPicker, type GroupPin } from "@/components/tags/TagPicker";
 import { trySave } from "@/lib/try-save";
 import { useSyncedDraft } from "@/lib/use-synced-draft";
 
@@ -17,6 +17,10 @@ type Props = {
   quick?: Tag[];
   /** Notes wear project tags too; habits, goals and projects take plain labels only. */
   allTags?: boolean;
+  /** Notes only: the tag that decides the group, see TagPicker. */
+  groupPin?: GroupPin;
+  /** A note can stay open after its tags take it out of the current view. */
+  onTagsSaved?: (tagIds: string[]) => void;
 };
 
 /**
@@ -33,6 +37,8 @@ export function EntityTagRow({
   selectedTagIds,
   quick,
   allTags = false,
+  groupPin,
+  onTagsSaved,
 }: Props) {
   const router = useRouter();
   const [pending, startTransition] = useTransition();
@@ -45,11 +51,12 @@ export function EntityTagRow({
         toggleEntityTag(entity, entityId, tagId, apply),
       );
       if (!res) return;
-      setSelected((prev) =>
-        apply
-          ? [...prev.filter((id) => id !== tagId), tagId]
-          : prev.filter((id) => id !== tagId),
-      );
+      const changed = (prev: string[]) => {
+        const rest = prev.filter((id) => id !== tagId);
+        return apply ? [...rest, tagId] : rest;
+      };
+      setSelected(changed);
+      onTagsSaved?.(changed(selected));
       // A life tag can move a goal to the other column and drag a project's
       // tasks with it, so the server's version is the one to believe.
       router.refresh();
@@ -64,6 +71,7 @@ export function EntityTagRow({
       labelsOnly={!allTags}
       quick={quick}
       disabled={pending}
+      groupPin={groupPin}
     />
   );
 }

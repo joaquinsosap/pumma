@@ -760,10 +760,17 @@ export async function updateNote(
   patch: Parameters<typeof notes.updateNote>[2],
 ): Promise<Note | null> {
   const shares = await notesTheyShare(userId);
-  // Taking the tag off is a change to the others too, so the tags it had count as well.
-  const before =
-    shares.length && patch.tagIds ? await notes.getNote(userId, id) : null;
+  // A tag taken off takes its pin along. A merge brings the pin's new tag itself.
+  const before = patch.tagIds ? await notes.getNote(userId, id) : null;
+  if (
+    before?.groupTagId &&
+    patch.groupTagId === undefined &&
+    !patch.tagIds?.includes(before.groupTagId)
+  ) {
+    patch = { ...patch, groupTagId: null };
+  }
   const saved = await notes.updateNote(userId, id, patch);
+  // Taking the tag off is a change to the others too, so the tags it had count as well.
   await noteTouched(shares, [
     ...(before?.tagIds ?? []),
     ...(saved?.tagIds ?? []),
