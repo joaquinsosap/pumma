@@ -7,7 +7,7 @@ import { useSearchParams } from "next/navigation";
 import { Pencil } from "@/components/icons";
 import { useQueryState } from "nuqs";
 import type { Goal, Project, Task, Tag } from "@/lib/schemas";
-import { hrefWithLife, parseLifeView } from "@/lib/life-area";
+import { parseLifeView } from "@/lib/life-area";
 import { Topbar } from "@/components/shell/Topbar";
 import { KanbanBoard, boardOrder } from "@/components/projects/KanbanBoard";
 import { arrayMove } from "@dnd-kit/sortable";
@@ -37,7 +37,7 @@ import {
 import { JiraImportButton } from "@/components/projects/JiraImportButton";
 import { JiraSyncButton } from "@/components/projects/JiraSyncButton";
 import { CaptureButton } from "@/components/shell/CaptureButton";
-import { SpaceLink } from "@/components/shell/NavigationPending";
+import { AdvancedViewLink } from "@/components/projects/AdvancedViewLink";
 import { isViewOnly, moveRefusal } from "@/lib/sharing/rules";
 import { ticketFromUrl } from "@/lib/ticket-link";
 import { setTaskProject } from "@/lib/actions/tasks";
@@ -348,14 +348,8 @@ export function ProjectsView({
 
   const boardActions = (
     <>
-      {selected && (
-        <SpaceLink
-          href={hrefWithLife(`/projects/${selected.id}`, lifeView)}
-          title="All of this project on one page"
-          className="shrink-0 rounded-lg px-2.5 py-1.5 text-xs font-semibold text-muted transition-colors hover:bg-hover hover:text-ink"
-        >
-          Map
-        </SpaceLink>
+      {selected && !isDesktop && (
+        <AdvancedViewLink project={selected} lifeView={lifeView} look="phone" />
       )}
       {selected && jiraConnected && selectedHoldsTickets && (
         <JiraSyncButton projectId={selected.id} />
@@ -473,6 +467,11 @@ export function ProjectsView({
                 {!viewOnly && (
                   <CaptureButton type="task" className="max-lg:hidden" />
                 )}
+                <AdvancedViewLink
+                  project={selected}
+                  lifeView={lifeView}
+                  look="words"
+                />
                 {joined && (
                   <span className="min-w-0 truncate font-mono text-[10px] text-faint">
                     {viewOnly ? "view only, from " : "from "}

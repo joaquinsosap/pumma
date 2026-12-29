@@ -92,6 +92,19 @@ export const JiraMark = (p: IconProps) => <Glyph d={JIRA} {...p} />;
 // Three columns of different lengths, a board.
 const BOARD = "M3 3.5h5v17H3Z" + "M9.5 3.5h5v11h-5Z" + "M16 3.5h5v14h-5Z";
 
+const node = (x: number, y: number) =>
+  `M${x - 3.3} ${y}a3.3 3.3 0 1 0 6.6 0 3.3 3.3 0 1 0-6.6 0Z` +
+  `M${x - 1.5} ${y}a1.5 1.5 0 1 0 3 0 1.5 1.5 0 1 0-3 0Z`;
+// Four things and what ties them, a graph. The ties stop short of the rings: where two shapes overlap, evenodd cuts a hole.
+const GRAPH =
+  node(12, 4.5) +
+  node(4.5, 12) +
+  node(19.5, 12) +
+  node(12, 19.5) +
+  "M8.96 6.26l1.28 1.28-2.7 2.7-1.28-1.28Z" +
+  "M7.9 11.1h8.2v1.8H7.9Z" +
+  "M16.46 13.76l1.28 1.28-2.7 2.7-1.28-1.28Z";
+
 export const HomeGlyph = (p: IconProps) => <Glyph d={HOME} {...p} />;
 export const TasksGlyph = (p: IconProps) => <Glyph d={TASKS} {...p} />;
 export const NotesGlyph = (p: IconProps) => <Glyph d={NOTES} {...p} />;
@@ -99,6 +112,7 @@ export const HabitsGlyph = (p: IconProps) => <Glyph d={HABITS} {...p} />;
 export const GoalsGlyph = (p: IconProps) => <Glyph d={GOALS} {...p} />;
 export const ProjectsGlyph = (p: IconProps) => <Glyph d={PROJECTS} {...p} />;
 export const BoardGlyph = (p: IconProps) => <Glyph d={BOARD} {...p} />;
+export const GraphGlyph = (p: IconProps) => <Glyph d={GRAPH} {...p} />;
 export const CalendarGlyph = (p: IconProps) => <Glyph d={CALENDAR} {...p} />;
 export const LifeCalendarGlyph = (p: IconProps) => <Glyph d={LIFE} {...p} />;
 export const AssistantGlyph = (p: IconProps) => <Glyph d={ASSISTANT} {...p} />;

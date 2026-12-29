@@ -1553,8 +1553,9 @@ body {
    only place the aura shows: a soft ring in the accent, the way a focused
    surface glowed in Aero, at a tenth of the intensity. A tab in a title bar
    (Home's Today, Pending, Yesterday) is a word you pick, not a control, so it
-   keeps its own colour. */
-:is(button, [role="button"], select, summary):is(
+   keeps its own colour. A link that sits among buttons asks for their face
+   with `as-button`. */
+:is(button, [role="button"], .as-button, select, summary):is(
     .border-border,
     .border-border2,
     .bg-surface,
@@ -1579,7 +1580,7 @@ select {
     border-color 150ms ease;
 }
 
-:is(button, [role="button"], select, summary):is(
+:is(button, [role="button"], .as-button, select, summary):is(
     .border-border,
     .border-border2,
     .bg-surface,
@@ -1594,7 +1595,7 @@ select:hover:not(:disabled) {
     0 0 9px -1px color-mix(in oklab, var(--primary) 38%, transparent);
 }
 
-:is(button, [role="button"], select, summary):is(
+:is(button, [role="button"], .as-button, select, summary):is(
     .border-border,
     .border-border2,
     .bg-surface,
@@ -2086,8 +2087,8 @@ svg.text-primary > path[fill="#fff"] {
 :root[data-finish="matte"] .widget-head > * > a:hover, :root[data-finish="matte"] .widget-head > a:hover { background-color: var(--hover) !important; }
 :root[data-finish="matte"] .bg-surface2\/60 { background-color: var(--band) !important; border-bottom-color: var(--border) !important; }
 :root[data-finish="matte"] .bg-surface2\/60 h3 { color: var(--ink) !important; }
-:root[data-finish="matte"] :is(button,[role="button"],select,summary):is(.border-border,.border-border2,.bg-surface,.bg-surface2,.bg-chip):not(.border-\[1\.8px\]):not([role="switch"]), :root[data-finish="matte"] .widget-head button:not(.bg-ink):not([role="tab"]), :root[data-finish="matte"] select { background-color: var(--face) !important; border-color: var(--face-line) !important; box-shadow: none !important; }
-:root[data-finish="matte"] :is(button,[role="button"],select,summary):is(.border-border,.border-border2,.bg-surface,.bg-surface2,.bg-chip):not(.border-\[1\.8px\]):not([role="switch"]):hover:not(:disabled), :root[data-finish="matte"] .widget-head button:not(.bg-ink):not([role="tab"]):hover, :root[data-finish="matte"] select:hover:not(:disabled) { border-color: var(--face-line-hover) !important; box-shadow: none !important; }
+:root[data-finish="matte"] :is(button,[role="button"],.as-button,select,summary):is(.border-border,.border-border2,.bg-surface,.bg-surface2,.bg-chip):not(.border-\[1\.8px\]):not([role="switch"]), :root[data-finish="matte"] .widget-head button:not(.bg-ink):not([role="tab"]), :root[data-finish="matte"] select { background-color: var(--face) !important; border-color: var(--face-line) !important; box-shadow: none !important; }
+:root[data-finish="matte"] :is(button,[role="button"],.as-button,select,summary):is(.border-border,.border-border2,.bg-surface,.bg-surface2,.bg-chip):not(.border-\[1\.8px\]):not([role="switch"]):hover:not(:disabled), :root[data-finish="matte"] .widget-head button:not(.bg-ink):not([role="tab"]):hover, :root[data-finish="matte"] select:hover:not(:disabled) { border-color: var(--face-line-hover) !important; box-shadow: none !important; }
 :root[data-finish="matte"] .bg-ink, :root[data-finish="matte"] .bg-primary { background-color: var(--btn) !important; box-shadow: none !important; }
 :root[data-finish="matte"] .bg-ink:hover:not(:disabled) { box-shadow: none !important; filter: brightness(0.94); }
 :root[data-finish="matte"] .text-background { color: var(--on-primary) !important; }
