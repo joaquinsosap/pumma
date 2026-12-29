@@ -17,6 +17,8 @@ import {
   type PlanCount,
 } from "@/lib/daily-review/plan";
 import { settled } from "@/lib/daily-review/settle";
+import { toldBy } from "@/lib/daily-review/from";
+import { cardOf, wholeTitle, type Card } from "@/lib/daily-review/tile";
 import { statusLockLine } from "@/lib/jira/status-lock";
 import { filterByLifeView } from "@/lib/life-area";
 import { isLifeTag } from "@/lib/life-area-sync";
@@ -31,8 +33,7 @@ import { ticketFromUrl } from "@/lib/ticket-link";
 import { dayOfStamp } from "@/lib/timezone";
 import type { LifeView } from "@/lib/types";
 
-/** A task as a link. */
-export type Card = { id: string; title: string; done: boolean };
+export type { Card };
 
 export type ViewRow = Pick<
   ReviewRow,
@@ -54,6 +55,10 @@ export type ViewRow = Pick<
   title: string;
   /** What the helper called the work, to start a new task from when the match is wrong. */
   work: string;
+  /** The chat it was done in, by the name that chat has. */
+  chat: string | null;
+  /** Its own task. Null while it has none. */
+  card: Card | null;
   /** The date it goes by, and which one that is. */
   due: string | null;
   dueWord: string;
@@ -165,6 +170,10 @@ export const dueRow = (taskId: string): ReviewRow => ({
   taskId,
 });
 
+/** A line a helper sent is called like its chat, until somebody gives it other words. */
+const helpersName = (row: ReviewRow) =>
+  row.id.startsWith("w:") && !row.edited ? row.title : null;
+
 /** Its day has come by the end of this one, and it is still open. */
 export const dueBy = (task: Task, date: string): boolean =>
   isLate(task, shiftDays(date, 1));
@@ -202,11 +211,13 @@ export function reviewView(input: ReviewInput): ReviewView {
     asking(rows, byId).filter(
       (r) => r.kind !== "due" && asks(r) && !coveredBy(r, rows),
     );
+  const lockOf = (task: Task) =>
+    taskRefusal(task, "tick") ?? statusLockLine(task, input.jira);
   const card = (id: string | null): Card[] => {
     const task = id ? byId.get(id) : undefined;
-    return task
-      ? [{ id: task.id, title: task.title, done: task.status === "done" }]
-      : [];
+    if (!task) return [];
+    const project = (task.projectId && projectById.get(task.projectId)) || null;
+    return [cardOf(task, { project, lock: lockOf(task), date, timezone })];
   };
 
   const rows = review ? current(review) : [];
@@ -251,8 +262,10 @@ export function reviewView(input: ReviewInput): ReviewView {
       stamp: row.stamp,
       state: row.state,
       problem: row.problem,
-      title: task?.title ?? row.title,
+      title: task ? wholeTitle(task) : row.title,
       work: row.title,
+      chat: toldBy(row.why).chat ?? helpersName(row),
+      card: card(row.taskId)[0] ?? null,
       due: task && dateOf(task),
       dueWord: task ? dateWord(task) : "Due",
       projectId: filing.projectId,
@@ -272,9 +285,7 @@ export function reviewView(input: ReviewInput): ReviewView {
           title: s.title,
           likely: row.likelyTicks.includes(s.id),
         })),
-      lock: task
-        ? (taskRefusal(task, "tick") ?? statusLockLine(task, input.jira))
-        : null,
+      lock: task ? lockOf(task) : null,
       held: task
         ? taskRefusal(task, "edit")
         : row.projectId && !project

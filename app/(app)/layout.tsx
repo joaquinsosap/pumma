@@ -50,6 +50,8 @@ function slimTasks(tasks: Task[]): ShellTask[] {
     createdAt: t.createdAt, updatedAt: t.updatedAt,
     timerStartedAt: t.timerStartedAt, timeSpentSec: t.timeSpentSec,
     shared: t.shared,
+    // Only the few that came from a phone, so the rest carry nothing for it.
+    ...(t.sourceAt ? { sourceUrl: t.sourceUrl } : {}),
   }));
 }
 

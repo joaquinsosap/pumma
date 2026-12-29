@@ -87,6 +87,11 @@ export function useReview(stored: ReviewView | null, life: LifeView) {
     answer: (row: ViewRow, next: Answer) => answer([{ row, answer: next }]),
     answerAll: answer,
     write,
+    /** The same for a box that saves what is typed in it, which shows a refusal itself. */
+    rewrite: (row: ViewRow, work: Work) => {
+      say(null);
+      return writeReviewWork({ date, id: row.id, stamp: oid(), ...work });
+    },
 
     /** Puts the small things on one line, ready to be applied. */
     async gather(): Promise<boolean> {

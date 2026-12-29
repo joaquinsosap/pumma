@@ -1,5 +1,5 @@
 // Whole rows for the tests of yesterday's review, spread with what each one is about.
-import type { ReviewView, ViewRow } from "@/lib/daily-review/view";
+import type { Card, ReviewView, ViewRow } from "@/lib/daily-review/view";
 import type { Project, Tag, Task } from "@/lib/schemas";
 import type { DailyReview, ReviewRow } from "@/lib/schemas/daily-review";
 
@@ -146,8 +146,10 @@ const viewRow: ViewRow = {
   problem: "",
   title: "Write the watering guide",
   work: "Write the watering guide",
+  chat: null,
+  card: null,
   due: null,
-    dueWord: "Due",
+  dueWord: "Due",
   projectId: null,
   tagIds: [],
   project: null,
@@ -198,3 +200,16 @@ export const aView = (over: Partial<ReviewView> = {}): ReviewView => ({
   ...view,
   ...over,
 });
+
+const card: Card = {
+  id: id(1),
+  title: "Fix the sprinkler",
+  done: false,
+  project: null,
+  steps: { done: 0, all: 0 },
+  link: null,
+  unnamed: false,
+  isNew: false,
+  lock: null,
+};
+export const aCard = (over: Partial<Card> = {}): Card => ({ ...card, ...over });

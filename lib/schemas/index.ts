@@ -855,7 +855,7 @@ export type Note = Omit<NoteDoc, "_id"> & { id: string; shared?: NoteSharing };
 /** Shared across the sidebar, quick find, tag menu and running timer. */
 export type ShellTask = Pick<Task,
   "id" | "title" | "status" | "due" | "projectId" | "tagIds" |
-  "createdAt" | "updatedAt" | "timerStartedAt" | "timeSpentSec" | "shared"
+  "createdAt" | "updatedAt" | "timerStartedAt" | "timeSpentSec" | "shared" | "sourceUrl"
 >;
 export type ShellNote = Pick<Note,
   "id" | "title" | "tagIds" | "hidden" | "pinned" | "updatedAt" | "shared"

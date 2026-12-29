@@ -11,8 +11,10 @@ export type Choice = {
   name: string;
   /** What it does. */
   line: string;
+  /** The picture on its button. */
+  look: "done" | "open" | "swap" | "link" | "out" | "today" | "day" | "keep";
   /** The answer it gives, or what has to be asked before it is one. */
-  gives: Answer | "date" | "link";
+  gives: Answer | "date" | "link" | "wrong";
   /** It is the answer now. */
   on: boolean;
   /** The work looks like this one. Marked, never picked by itself. */
@@ -23,9 +25,9 @@ export type Choice = {
 
 export const questionOf = ({ kind }: Pick<ViewRow, "kind">): string =>
   ({
-    match: "Is it finished?",
-    new: "Keep it as a task?",
-    due: "Did you finish it?",
+    match: "Is this task finished?",
+    new: "Add this to your tasks?",
+    due: "Is this task finished?",
   })[kind];
 
 /** Why nothing about this one can be changed right now. */
@@ -38,11 +40,13 @@ export function choicesOf(row: ViewRow, today: string): Choice[] {
   const edit = busy ?? row.held;
   const choice = (
     pick: ReviewPick,
+    look: Choice["look"],
     name: string,
     line: string,
     over: Partial<Choice> = {},
   ): Choice => ({
     name,
+    look,
     line,
     gives: press(row, pick),
     on: row.pick === pick,
@@ -56,58 +60,84 @@ export function choicesOf(row: ViewRow, today: string): Choice[] {
   switch (row.kind) {
     case "match":
       return [
-        choice("done", "Done", "Ticks the task.", {
+        choice("done", "done", "Yes, finished", "Ticks the task.", {
           likely: looks("done"),
           off: status,
         }),
-        choice("still_open", "Still open", "Keeps it on your list.", {
+        choice("still_open", "open", "Not yet", "Keeps it on your list.", {
           likely: looks("open"),
         }),
-        choice("wrong", "Not this task", "Pick the right one.", {
-          gives: "link",
+        choice("wrong", "swap", "Wrong task", "The work was something else.", {
+          gives: "wrong",
         }),
       ];
     case "new":
       return [
-        choice("add_done", "Yes, done", "Goes in as finished work.", {
-          likely: looks("done"),
-          off: edit,
-        }),
-        choice("add_open", "Yes, still open", "There is more to do.", {
-          likely: looks("open"),
-          off: edit,
-        }),
-        isOwn(row)
-          ? choice("skip", "Remove it", "Takes it out of the review.")
-          : choice("skip", "Skip it", "Leaves it out."),
+        choice(
+          "add_done",
+          "done",
+          "Add it, done",
+          "Goes in as finished work.",
+          {
+            likely: looks("done"),
+            off: edit,
+          },
+        ),
+        choice(
+          "add_open",
+          "open",
+          "Add it, still to do",
+          "There is more to do.",
+          {
+            likely: looks("open"),
+            off: edit,
+          },
+        ),
+        ...(isOwn(row)
+          ? [choice("skip", "out", "Remove it", "Takes it out of the review.")]
+          : [
+              choice("add_open", "link", "One of my tasks", "Pick which one.", {
+                gives: "link",
+                on: false,
+              }),
+              choice("skip", "out", "Leave it out", "No task is made."),
+            ]),
       ];
     case "due": {
       const isMoved = row.pick === "move" && row.to !== null;
       const toToday = isMoved && dayCalled(row.to!, today) === "today";
       return [
-        choice("done", "I did it", "Ticks the task.", { off: status }),
-        choice("move", "Move to today", "Goes on today’s plan.", {
+        choice("done", "done", "Yes, finished", "Ticks the task.", {
+          off: status,
+        }),
+        choice("move", "today", "Move to today", "Goes on today’s plan.", {
           gives: pressDay(row, "today"),
           on: toToday,
           off: edit,
         }),
         choice(
           "move",
+          "day",
           "Another day",
           isMoved && !toToday
             ? `${dayCalled(row.to!, today)}.`
             : "Opens the calendar.",
           { gives: "date", on: isMoved && !toToday, off: edit },
         ),
-        choice("leave", "Leave it", "Stays as it is."),
+        choice("leave", "keep", "Leave it", "Stays as it is."),
       ];
     }
   }
 }
 
-/** The answer has more to it than one press: a task that was finished can have a checklist to go through. */
+/**
+ * The answer has more to it than one press: open work can go on a day, and a
+ * task that was due and got finished can have a checklist to go through.
+ */
 export const asksMore = (row: ViewRow, { pick }: Answer): boolean =>
-  row.kind === "due" && pick === "done" && row.left.length > 0;
+  pick === "still_open" ||
+  pick === "add_open" ||
+  (row.kind === "due" && pick === "done" && row.left.length > 0);
 
 /**
  * The rows whose work already says how they stand, each with that answer. Not

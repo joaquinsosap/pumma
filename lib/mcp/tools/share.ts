@@ -138,7 +138,9 @@ export const reportShared = defineTool({
     reason: line(400).describe("Why, or where it went. One sentence."),
     title: line(120)
       .optional()
-      .describe("A better name. Used only while it has the one PUMMA gave it."),
+      .describe(
+        "A better name, as the thing to do: \"Try Excalidraw, a whiteboard for sketches\". Used only while it has the one PUMMA gave it.",
+      ),
     close: z
       .boolean()
       .default(false)

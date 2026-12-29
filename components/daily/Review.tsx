@@ -21,6 +21,7 @@ import {
 import { Dialog, DialogContent } from "@/components/ui/dialog";
 import { clearAnswers } from "@/lib/daily-review/choices";
 import { isReviewable, shiftDay } from "@/lib/daily-review/day";
+import { toldBy } from "@/lib/daily-review/from";
 import {
   didWhat,
   gapsSaid,
@@ -37,6 +38,7 @@ import {
   press,
   pressDay,
 } from "@/lib/daily-review/screen";
+import { openShared, savedOnly } from "@/lib/daily-review/tile";
 import type { Receipt, ReviewView, ViewRow } from "@/lib/daily-review/view";
 import { oid } from "@/lib/date";
 import { hrefWithLife, type LifeView } from "@/lib/life-area";
@@ -44,9 +46,11 @@ import { paint } from "@/lib/themes";
 import { cn } from "@/lib/utils";
 import { Deck, useDeck } from "./Deck";
 import { More, Unfold } from "./More";
-import { Cards, ReviewQuestion, taskHref, type Ask } from "./ReviewCard";
+import { From, ReviewQuestion, type Ask } from "./ReviewCard";
 import { FindTask, NameWork, PickDate, Preview } from "./ReviewDialogs";
 import { Strip, type Lane } from "./Strip";
+import { TaskLink } from "./TaskWindow";
+import { TaskTile } from "./TaskTile";
 import type { ReviewState } from "./use-review";
 
 /** What was due has no project's colour: it is one part of the day. The ink in it keeps the letter on it readable in every look. */
@@ -76,32 +80,42 @@ function Fold({
   );
 }
 
-/** Work that needs no answer: what it was, and the tasks it is on. */
+/** Work that needs no answer: when it was, what came of it, and the tasks it is on. */
 function Known({ row, color, ask }: { row: ViewRow; color: string; ask: Ask }) {
   const [isOpen, setOpen] = useState(false);
+  const { proof } = toldBy(row.why);
+  const saved = savedOnly(row.cards);
   return (
-    <div
-      className="paper-did"
-      style={{ "--lane": color } as CSSProperties}
-    >
-      <i className="paper-dot" />
-      <div>
-        <b>{row.title}</b>
-        {row.said && <p className="text-[13px] text-muted">{row.said}</p>}
-        {row.why && <p className="text-[13px] text-muted">{row.why}</p>}
-        <Cards cards={row.cards} life={ask.life} />
+    <div className="paper-did" style={{ "--lane": color } as CSSProperties}>
+      <div className="min-w-0">
+        <From row={row} date={ask.date} today={ask.today} />
+        {saved ? (
+          <p className="paper-saved">
+            <Plus className="size-4" />
+            {saved}
+          </p>
+        ) : (
+          row.said && <p>{row.said}</p>
+        )}
+        {proof && <p className="text-[13px] text-muted">{proof}</p>}
+        <More
+          limit={3}
+          items={row.cards.map((c) => (
+            <TaskTile key={c.id} card={c} life={ask.life} />
+          ))}
+        />
         {isOpen && (
-          <div className="flex flex-wrap gap-x-4">
+          <div className="mt-2.5 flex flex-wrap gap-2">
             <button
               type="button"
-              className="paper-link min-h-9"
+              className="paper-choice"
               onClick={() => ask.open("work", row)}
             >
               Make it a task
             </button>
             <button
               type="button"
-              className="paper-link min-h-9"
+              className="paper-choice"
               onClick={() => ask.open("link", row)}
             >
               Link to a task
@@ -122,18 +136,43 @@ function Known({ row, color, ask }: { row: ViewRow; color: string; ask: Ask }) {
   );
 }
 
+/** Reels and links from the phone that some work tried. The work is on their tasks already, so all there is to ask is which are finished. */
+function Tried({ row, ask }: { row: ViewRow; ask: Ask }) {
+  const shared = row.cards.filter((c) => c.link !== null);
+  const one = shared.length === 1;
+  return (
+    <div className="paper-q-card">
+      <From row={row} date={ask.date} today={ask.today} />
+      {row.said && (
+        <div className="paper-told">
+          <p>{row.said}</p>
+        </div>
+      )}
+      <h3 className="paper-asks">
+        {one ? "Finished with this one?" : "Finished with any of these?"}
+      </h3>
+      <p className="text-[13px] text-muted">
+        You shared {one ? "it" : "them"} from your phone. Tick what is done.
+      </p>
+      <More
+        limit={4}
+        items={shared.map((c) => (
+          <TaskTile key={c.id} card={c} life={ask.life} ticks />
+        ))}
+      />
+    </div>
+  );
+}
+
 /** What a review changed, each with a way to its task. */
 export const receiptRows = (receipt: Receipt[], life: LifeView) =>
   receipt.map((r) => (
     <div className="paper-row" key={r.id}>
       <Check className="size-4 shrink-0 text-habits" />
       {r.here && r.taskId ? (
-        <Link
-          className="flex-1 hover:underline"
-          href={taskHref(r.taskId, life)}
-        >
+        <TaskLink className="flex-1 hover:underline" id={r.taskId} life={life}>
           {r.title}
-        </Link>
+        </TaskLink>
       ) : (
         <span className="flex-1 text-muted">{r.title}</span>
       )}
@@ -151,7 +190,7 @@ const Still = memo(
 
 /** What the dialog is about. A piece of work added by hand has no row yet. */
 type Subject =
-  | { kind: "date" | "link" | "work" | "place"; id: string }
+  | { kind: "date" | "link" | "work"; id: string }
   | { kind: "add"; id: string }
   | { kind: "preview" };
 
@@ -214,6 +253,7 @@ export function Review({
     });
   }
   const rows = lanes.flatMap((lane) => lane.asked);
+  const tried = v.known.filter((r) => openShared(r.cards).length > 0);
   const left = rows.filter((r) => r.pick === null);
   const clear = clearAnswers(left, today);
   const picked = chosen(v);
@@ -234,14 +274,12 @@ export function Review({
     life,
     date,
     today,
-    nothing:
-      v.notes === "here"
-        ? `Nothing you did ${isYesterday ? "yesterday" : "that day"} shows it finished.`
-        : null,
     deck,
     hasMore: left.length > 0,
     answer: state.answer,
     link: state.link,
+    write: state.write,
+    rewrite: state.rewrite,
     open: (kind, row) => show({ kind, id: row.id }),
   };
   const olderAsk: Ask = {
@@ -312,17 +350,9 @@ export function Review({
           />
         );
       case "work":
-      case "place":
         return (
           <NameWork
-            title={
-              wrong
-                ? "New task"
-                : v.known.includes(row) || v.small.includes(row)
-                  ? "Make it a task"
-                  : "Edit suggested task"
-            }
-            place={on.kind === "place"}
+            title={wrong ? "New task" : "Make it a task"}
             start={{
               title: row.work,
               projectId: row.projectId,
@@ -465,15 +495,25 @@ export function Review({
           )),
         )}
       </Deck>
-      {v.known.length > 0 && (
+      {tried.length > 0 && (
+        <div className="mt-5">
+          <h3>From your phone</h3>
+          {tried.map((r) => (
+            <Tried key={r.id} row={r} ask={ask} />
+          ))}
+        </div>
+      )}
+      {v.known.length > tried.length && (
         <div className="mt-5">
           <h3 className="mb-2">Also done, nothing to answer</h3>
           <More
             limit={4}
             items={lanes.flatMap((lane) =>
-              lane.known.map((r) => (
-                <Known key={r.id} row={r} color={lane.color} ask={ask} />
-              )),
+              lane.known
+                .filter((r) => !tried.includes(r))
+                .map((r) => (
+                  <Known key={r.id} row={r} color={lane.color} ask={ask} />
+                )),
             )}
           />
         </div>
@@ -526,12 +566,13 @@ export function Review({
             items={v.tracked.map((t) => (
               <div className="paper-row" key={t.id}>
                 <Check className="size-4 shrink-0 text-habits" />
-                <Link
+                <TaskLink
                   className="flex-1 hover:underline"
-                  href={taskHref(t.id, life)}
+                  id={t.id}
+                  life={life}
                 >
                   {t.title}
-                </Link>
+                </TaskLink>
                 <span className="shrink-0 text-[12px] text-muted">
                   {t.doneOn === date ? t.project : `Done ${shortDay(t.doneOn)}`}
                 </span>
@@ -541,10 +582,7 @@ export function Review({
         </Fold>
       )}
       {v.older.length > 0 && (
-        <Fold
-          title={`Older overdue tasks, ${v.older.length}`}
-          open={olderOpen}
-        >
+        <Fold title={`Older overdue tasks, ${v.older.length}`} open={olderOpen}>
           <p className="mb-2 text-[13px] text-muted">
             These were due before {day}.
           </p>
@@ -553,12 +591,7 @@ export function Review({
               limit={8}
               at={v.older.findIndex((r) => r.id === older.open)}
               items={v.older.map((r) => (
-                <ReviewQuestion
-                  key={r.id}
-                  row={r}
-                  color={DUE}
-                  ask={olderAsk}
-                />
+                <ReviewQuestion key={r.id} row={r} color={DUE} ask={olderAsk} />
               ))}
             />
           </Deck>

@@ -10,6 +10,7 @@ import type { ViewRow } from "@/lib/daily-review/view";
 import { GONE } from "@/lib/sharing/rules";
 import {
   TODAY,
+  aCard,
   aRow,
   aTask,
   aViewRow,
@@ -19,7 +20,7 @@ import {
 const match = aViewRow({ id: "w:11111111", kind: "match", taskId: id(1) });
 const fresh = aViewRow({ id: "w:22222222", kind: "new" });
 const due = aViewRow({ id: `t:${id(3)}`, kind: "due", taskId: id(3) });
-const card = { id: id(9), title: "Water the beds", done: false };
+const card = aCard({ id: id(9), title: "Water the beds" });
 
 const names = (row: ViewRow) => choicesOf(row, TODAY).map((c) => c.name);
 const choice = (row: ViewRow, name: string) =>
@@ -31,13 +32,18 @@ const on = (row: ViewRow) =>
 
 describe("the answers to a question", () => {
   it("fit what is asked", () => {
-    expect(questionOf(match)).toBe("Is it finished?");
-    expect(names(match)).toEqual(["Done", "Still open", "Not this task"]);
-    expect(questionOf(fresh)).toBe("Keep it as a task?");
-    expect(names(fresh)).toEqual(["Yes, done", "Yes, still open", "Skip it"]);
-    expect(questionOf(due)).toBe("Did you finish it?");
+    expect(questionOf(match)).toBe("Is this task finished?");
+    expect(names(match)).toEqual(["Yes, finished", "Not yet", "Wrong task"]);
+    expect(questionOf(fresh)).toBe("Add this to your tasks?");
+    expect(names(fresh)).toEqual([
+      "Add it, done",
+      "Add it, still to do",
+      "One of my tasks",
+      "Leave it out",
+    ]);
+    expect(questionOf(due)).toBe("Is this task finished?");
     expect(names(due)).toEqual([
-      "I did it",
+      "Yes, finished",
       "Move to today",
       "Another day",
       "Leave it",
@@ -62,7 +68,8 @@ describe("the answers to a question", () => {
   });
 
   it("ask for the task or the day where one press can't know it", () => {
-    expect(choice(match, "Not this task").gives).toBe("link");
+    expect(choice(match, "Wrong task").gives).toBe("wrong");
+    expect(choice(fresh, "One of my tasks").gives).toBe("link");
     expect(choice(due, "Another day").gives).toBe("date");
   });
 });
@@ -70,7 +77,7 @@ describe("the answers to a question", () => {
 describe("the answer a row has", () => {
   it("is one of them, whichever day it goes to", () => {
     expect(on(match)).toEqual([]);
-    expect(on({ ...match, pick: "wrong" })).toEqual(["Not this task"]);
+    expect(on({ ...match, pick: "wrong" })).toEqual(["Wrong task"]);
     expect(on({ ...due, pick: "move", to: "today" })).toEqual([
       "Move to today",
     ]);
@@ -83,9 +90,10 @@ describe("the answer a row has", () => {
 
   it("drops the mark on the likely one", () => {
     const row = { ...match, likely: "done" as const };
-    expect(choice(row, "Done").likely).toBe(true);
-    expect(choice(row, "Still open").likely).toBe(false);
-    expect(choice({ ...row, pick: "still_open" }, "Done").likely).toBe(false);
+    expect(choice(row, "Yes, finished").likely).toBe(true);
+    expect(choice(row, "Not yet").likely).toBe(false);
+    const answered = { ...row, pick: "still_open" as const };
+    expect(choice(answered, "Yes, finished").likely).toBe(false);
   });
 });
 
@@ -97,14 +105,17 @@ describe("an answer that can't be given", () => {
 
   it("is the tick alone while Jira holds the status", () => {
     const lock = "Jira decides its status.";
-    expect(off({ ...match, lock })).toEqual(["Done"]);
-    expect(off({ ...due, lock })).toEqual(["I did it"]);
-    expect(choice({ ...match, lock }, "Done").off).toBe(lock);
+    expect(off({ ...match, lock })).toEqual(["Yes, finished"]);
+    expect(off({ ...due, lock })).toEqual(["Yes, finished"]);
+    expect(choice({ ...match, lock }, "Yes, finished").off).toBe(lock);
   });
 
   it("is every one that needs the right to edit when it is held", () => {
     const held = "You can look at this project.";
-    expect(off({ ...fresh, held })).toEqual(["Yes, done", "Yes, still open"]);
+    expect(off({ ...fresh, held })).toEqual([
+      "Add it, done",
+      "Add it, still to do",
+    ]);
     expect(off({ ...due, held })).toEqual(["Move to today", "Another day"]);
   });
 
@@ -153,7 +164,18 @@ describe("the ones that look clear", () => {
   });
 });
 
-describe("a task that was due and got done", () => {
+describe("a card that has more to ask", () => {
+  it("stays open for the day when there is more to do", () => {
+    const answer = (pick: "still_open" | "add_open" | "add_done") => ({
+      pick,
+      to: null,
+      ticks: [],
+    });
+    expect(asksMore(match, answer("still_open"))).toBe(true);
+    expect(asksMore(fresh, answer("add_open"))).toBe(true);
+    expect(asksMore(fresh, answer("add_done"))).toBe(false);
+  });
+
   it("stays open while its checklist may have something to tick", () => {
     const done = { pick: "done" as const, to: null, ticks: [] };
     const left = [{ id: "a", title: "Test", likely: false }];

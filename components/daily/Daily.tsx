@@ -3,7 +3,6 @@
 import {
   useEffect,
   useLayoutEffect,
-  useOptimistic,
   useRef,
   useState,
   useTransition,
@@ -30,17 +29,23 @@ import { isOnPage, type ImprovementsData } from "@/lib/improvements/view";
 import { planSaid, restSaid, reviewTitle } from "@/lib/daily-review/said";
 import { isAsking, tasksShown } from "@/lib/daily-review/screen";
 import type { ReviewView } from "@/lib/daily-review/view";
+import type { Task as FullTask } from "@/lib/schemas";
 import { Improvements } from "./Improvements";
 import { More } from "./More";
 import { News } from "./News";
 import { Review, receiptRows, reviewHref } from "./Review";
-import { taskHref } from "./ReviewCard";
+import { TaskLink, TaskWindow } from "./TaskWindow";
+import { Tick } from "./Tick";
 import { useImprovements } from "./use-improvements";
 import { useReview } from "./use-review";
 import "./daily.css";
 
 type Props = {
   report: DailyReport;
+  /** In full, the tasks the page names. */
+  tasks: FullTask[];
+  /** The task the address asked for when the page was made. */
+  looked: string | null;
   meetings: { id: string; title: string; time: string }[];
   /** Null when it could not be read, "off" when there is none. */
   review: ReviewView | null | "off";
@@ -82,39 +87,6 @@ function Section({
   );
 }
 
-function Tick({
-  value,
-  label,
-  onChange,
-  lock,
-}: {
-  value: boolean;
-  label: string;
-  onChange: (done: boolean) => Promise<void>;
-  lock?: string | null;
-}) {
-  const [pending, start] = useTransition();
-  const [checked, set] = useOptimistic(value);
-  return (
-    <button
-      type="button"
-      className="paper-check"
-      aria-label={label}
-      aria-pressed={checked}
-      title={lock ?? label}
-      disabled={pending || !!lock}
-      onClick={() =>
-        start(async () => {
-          set(!value);
-          await onChange(!value);
-        })
-      }
-    >
-      <span>{checked && <Check className="size-3 animate-pumma-pop" />}</span>
-    </button>
-  );
-}
-
 function TaskLine({
   task,
   day,
@@ -142,23 +114,25 @@ function TaskLine({
           }}
         />
       )}
-      <Link
+      <TaskLink
         className={
           "flex-1 py-2 font-medium hover:underline " +
           (done ? "text-muted line-through" : "")
         }
-        href={taskHref(task.id, day.life)}
+        id={task.id}
+        life={day.life}
       >
         {task.title}
-      </Link>
+      </TaskLink>
       {move && on && (
         <span className="paper-label text-muted">
           {on === addDaysToIsoDate(day.today, -1, "UTC")
             ? "Yesterday"
-            : new Date(on + "T12:00Z").toLocaleDateString(
-                "en-US",
-                { month: "short", day: "numeric", timeZone: "UTC" },
-              )}
+            : new Date(on + "T12:00Z").toLocaleDateString("en-US", {
+                month: "short",
+                day: "numeric",
+                timeZone: "UTC",
+              })}
         </span>
       )}
       {move ? (
@@ -390,10 +364,10 @@ function Yesterday({
       <More
         limit={3}
         items={listed.map((t) => (
-          <Link className="paper-row" key={t.id} href={taskHref(t.id, life)}>
+          <TaskLink className="paper-row" key={t.id} id={t.id} life={life}>
             <Check className="size-4 shrink-0 text-habits" />
             {t.title}
-          </Link>
+          </TaskLink>
         ))}
       />
       {review && review.receipt.length > 0 && (
@@ -440,7 +414,15 @@ function Yesterday({
   );
 }
 
-export function Daily({
+export function Daily({ tasks, looked, ...paper }: Props) {
+  return (
+    <TaskWindow tasks={tasks} looked={looked}>
+      <Paper {...paper} />
+    </TaskWindow>
+  );
+}
+
+function Paper({
   report,
   meetings,
   review,
@@ -450,7 +432,7 @@ export function Daily({
   life,
   cookieName,
   auto,
-}: Props) {
+}: Omit<Props, "tasks" | "looked">) {
   const router = useRouter();
   const [automatic, setAutomatic] = useState(auto);
   const { today, yesterday } = report;

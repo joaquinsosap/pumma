@@ -58,6 +58,7 @@ export {
 
 export {
   ArrowDown,
+  ArrowLeftRight,
   Bell,
   BellOff,
   ArrowUp,
@@ -66,6 +67,7 @@ export {
   GripVertical,
   CalendarPlus,
   CheckSquare,
+  Clock,
   Download,
   Eye,
   EyeOff,
@@ -78,6 +80,7 @@ export {
   Link2,
   Video,
   LogOut,
+  MessageCircle,
   Minus,
   Moon,
   MoreHorizontal,

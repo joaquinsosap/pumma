@@ -100,7 +100,9 @@ export function useDeck(
       if (e.timeStamp - answeredAt.current < ECHO_MS) return;
       answeredAt.current = e.timeStamp;
       save();
-      if (!stays) next(id, e.detail === 0);
+      // Held by its name: by itself the one that waits first is open, and this one has its answer now.
+      if (stays) ask(id);
+      else next(id, e.detail === 0);
     },
   };
 }

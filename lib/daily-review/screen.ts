@@ -72,6 +72,16 @@ export const tasksShown = (v: ReviewView): Set<string> =>
     ...v.tracked.map((t) => t.id),
   ]);
 
+/** Every task the review names, so each of them can open over it. */
+export const tasksNamed = (v: ReviewView): Set<string> =>
+  new Set([
+    ...tasksShown(v),
+    ...allRows(v)
+      .flatMap((r) => [...r.cards, ...(r.maybe ? [r.maybe] : [])])
+      .map((c) => c.id),
+    ...v.receipt.flatMap((r) => r.taskId ?? []),
+  ]);
+
 const counted = (v: ReviewView): ReviewView => ({
   ...v,
   open: leftOf(askedRows(v)),
@@ -159,6 +169,22 @@ export const asksChecks = (row: ViewRow) =>
 /** Open work can be put on a day. Not on the one it is on already. */
 export const offersDay = (row: ViewRow) => takesDay(row.pick);
 
+/** What was shared from a phone, open ones first and then the latest. */
+export const latestShared = (
+  tasks: ShellTask[],
+  not: string | null,
+  limit = 40,
+): ShellTask[] =>
+  tasks
+    .filter((t) => t.id !== not && t.shared?.edit !== false)
+    .sort(
+      (a, b) =>
+        Number(a.status === "done") - Number(b.status === "done") ||
+        (b.createdAt ?? "").localeCompare(a.createdAt ?? "") ||
+        b.title.localeCompare(a.title),
+    )
+    .slice(0, limit);
+
 /** The words that can tell two titles apart. The shortest ones mostly hold a sentence together. */
 const wordsOf = (line: string) =>
   new Set(
@@ -184,10 +210,10 @@ export function likelyTasks(
   const inProject = (t: ShellTask) =>
     work.projectId !== null && t.projectId === work.projectId;
   const projectFirst = (found: ShellTask[]) =>
-    [
-      ...found.filter(inProject),
-      ...found.filter((t) => !inProject(t)),
-    ].slice(0, limit);
+    [...found.filter(inProject), ...found.filter((t) => !inProject(t))].slice(
+      0,
+      limit,
+    );
 
   if (query.trim()) {
     const byId = new Map(pool.map((t) => [t.id, t]));

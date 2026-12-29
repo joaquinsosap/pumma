@@ -5,12 +5,12 @@ import { Edition } from "@/components/daily/Edition";
 export default async function DailyPage({
   searchParams,
 }: {
-  searchParams: Promise<{ life?: string; review?: string }>;
+  searchParams: Promise<{ life?: string; review?: string; task?: string }>;
 }) {
-  const [data, cookie, { review }] = await Promise.all([
+  const [data, cookie, { review, task }] = await Promise.all([
     loadAgendaPageData(searchParams),
     dailyCookie(),
     searchParams,
   ]);
-  return <Edition data={data} cookie={cookie} asked={review} />;
+  return <Edition data={data} cookie={cookie} asked={review} task={task} />;
 }

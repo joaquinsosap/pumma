@@ -5,7 +5,7 @@ import { Check } from "@/components/icons";
 import { choicesOf } from "@/lib/daily-review/choices";
 import { willDo } from "@/lib/daily-review/said";
 import type { ViewRow } from "@/lib/daily-review/view";
-import { LETTERS } from "@/lib/improvements/rules";
+import { Look } from "./ReviewCard";
 
 /** One project's part of the day, or what was due. */
 export type Lane = {
@@ -20,7 +20,7 @@ export type Lane = {
 /** With more than this the blocks get small. */
 const TIGHT = 26;
 
-/** The day at a glance, a block for each thing. A question mark waits, a letter is the answer it has, a tick needs nothing. */
+/** The day at a glance, a block for each thing. A question mark waits, a picture is the answer it has, a tick needs nothing. */
 export function Strip({
   lanes,
   date,
@@ -55,19 +55,19 @@ export function Strip({
         >
           <div>
             {lane.asked.map((row) => {
-              const at = choicesOf(row, today).findIndex((c) => c.on);
+              const on = choicesOf(row, today).find((c) => c.on);
               return (
                 <button
                   key={row.id}
                   type="button"
                   className="paper-block"
-                  data-on={at >= 0 || undefined}
+                  data-on={on !== undefined || undefined}
                   aria-current={open === row.id || undefined}
                   title={row.title}
-                  aria-label={`${row.title}, ${at < 0 ? "not answered" : willDo(row, date, today)}`}
+                  aria-label={`${row.title}, ${!on ? "not answered" : willDo(row, date, today)}`}
                   onClick={(e) => onOpen(row.id, e)}
                 >
-                  {at < 0 ? "?" : LETTERS[at]}
+                  {on ? <Look look={on.look} className="size-4" /> : "?"}
                 </button>
               );
             })}

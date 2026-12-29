@@ -254,7 +254,11 @@ describe("work nobody has to answer", () => {
         review: aReview({ draft, rows: [{ ...row, ...over }] }),
         tasks: [card],
       }).missing[0]?.maybe;
-    expect(maybe()).toEqual({ id: card.id, title: card.title, done: true });
+    expect(maybe()).toMatchObject({
+      id: card.id,
+      title: card.title,
+      done: true,
+    });
     expect(maybe({ edited: true })).toBeNull();
   });
 });

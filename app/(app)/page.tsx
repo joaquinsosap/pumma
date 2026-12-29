@@ -10,7 +10,12 @@ import { HomeHabitsGoals } from "@/components/home/HomeHabitsGoals";
 import { displayName } from "@/lib/user-display";
 
 type Props = {
-  searchParams: Promise<{ life?: string; day?: string; edition?: string }>;
+  searchParams: Promise<{
+    life?: string;
+    day?: string;
+    edition?: string;
+    task?: string;
+  }>;
 };
 
 export default async function HomePage({ searchParams }: Props) {
@@ -25,7 +30,7 @@ export default async function HomePage({ searchParams }: Props) {
     params.edition === "daily" ||
     showEdition(data.today, cookie.last, params, ready)
   ) {
-    return <Edition data={data} cookie={cookie} />;
+    return <Edition data={data} cookie={cookie} task={params.task} />;
   }
   const weekStart = data.settings?.weekStart ?? "mon";
 

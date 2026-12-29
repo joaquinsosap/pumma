@@ -415,16 +415,6 @@ button.paper-block[data-on][aria-current] {
   background: none;
   box-shadow: inset 0 0 0 1.5px var(--lane);
 }
-.paper-from > .paper-dot {
-  margin-right: -7px;
-}
-.paper-from > .paper-where {
-  gap: 2px 14px;
-  margin: 0;
-  font: inherit;
-  letter-spacing: 0;
-  text-transform: none;
-}
 .paper-told {
   display: grid;
   gap: 6px;
@@ -437,17 +427,11 @@ button.paper-block[data-on][aria-current] {
 /* What needs no answer. */
 .paper-did {
   display: grid;
-  grid-template-columns: 9px minmax(0, 1fr) auto;
+  grid-template-columns: minmax(0, 1fr) auto;
   gap: 0 12px;
   padding: 11px 0;
   border-top: 1px solid var(--row-divider);
   line-height: 1.4;
-}
-.paper-did > .paper-dot {
-  margin-top: 6px;
-}
-.paper-did b {
-  font-weight: 600;
 }
 /* Stays in sight for as long as the review is. */
 .paper-apply > .paper-go {
@@ -506,27 +490,9 @@ button.paper-block[data-on][aria-current] {
   letter-spacing: 0;
   text-transform: none;
 }
-/* A task some work was on. */
-.paper-card {
-  display: flex;
-  align-items: center;
-  gap: 7px;
-  min-height: 28px;
-  font-size: 13px;
-}
-.paper-card:hover {
-  text-decoration: underline;
-}
 .paper-parts {
   padding-left: 16px;
   list-style: disc;
-  font-size: 13px;
-}
-.paper-maybe {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: 6px 12px;
   font-size: 13px;
 }
 .paper-choice {
@@ -840,6 +806,243 @@ button.paper-q-line:hover > span {
 @media (hover: hover) {
   .paper-deck[data-keys] .paper-keys {
     display: block;
+  }
+}
+
+/* One of the person's tasks. All of it opens the task. */
+.paper-tile {
+  position: relative;
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  margin-top: 10px;
+  padding: 12px;
+  border-radius: 11px;
+  background: var(--floating);
+  box-shadow:
+    inset 4px 0 0 var(--pc, var(--faint)),
+    inset 0 0 0 1px var(--rim);
+  line-height: 1.35;
+  transition:
+    box-shadow 0.18s,
+    translate 0.18s;
+}
+.paper-tile:has(.paper-tile-name:hover) {
+  box-shadow:
+    inset 4px 0 0 var(--pc, var(--faint)),
+    inset 0 0 0 1.5px var(--primary);
+  translate: 0 -1px;
+}
+.paper-tile-name {
+  font-size: 15.5px;
+  font-weight: 600;
+  overflow-wrap: anywhere;
+}
+.paper-tile-name::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  border-radius: inherit;
+}
+.paper-tile-name:focus-visible {
+  outline: none;
+}
+.paper-tile-name:focus-visible::after {
+  outline: 2px solid var(--primary);
+  outline-offset: 2px;
+  border-radius: 11px;
+}
+/* These two are pressed for themselves. */
+.paper-tile > .paper-check,
+.paper-tile-link {
+  position: relative;
+  z-index: 1;
+}
+.paper-tile-box {
+  display: grid;
+  place-items: center;
+  width: 20px;
+  height: 20px;
+  flex-shrink: 0;
+  border-radius: 6px;
+  box-shadow: inset 0 0 0 1.6px var(--faint);
+  color: var(--on-primary);
+}
+.paper-tile[data-done] > .paper-tile-box {
+  background: var(--habits);
+  box-shadow: none;
+}
+.paper-tile-about {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 3px 12px;
+  margin-top: 4px;
+  color: var(--muted);
+  font-size: 12.5px;
+}
+.paper-tile-open {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  flex-shrink: 0;
+  padding: 7px 11px;
+  border-radius: 8px;
+  background: var(--primary);
+  color: var(--on-primary);
+  font-size: 13px;
+  font-weight: 600;
+}
+.paper-pips {
+  display: flex;
+  gap: 3px;
+}
+.paper-pips i {
+  width: 13px;
+  height: 5px;
+  border-radius: 3px;
+  background: var(--rim);
+}
+.paper-pips i[data-on] {
+  background: var(--habits);
+}
+
+/* The review's card */
+.paper-q-card h3.paper-asks {
+  margin: 16px 0 9px;
+}
+.paper-from b {
+  color: var(--ink);
+  font-weight: 600;
+}
+.paper-from {
+  flex-wrap: nowrap;
+  gap: 7px;
+  overflow-wrap: anywhere;
+}
+.paper-answers {
+  display: grid;
+  gap: 8px;
+  grid-template-columns: repeat(auto-fit, minmax(118px, 1fr));
+}
+.paper-answer {
+  position: relative;
+  grid-template-columns: minmax(0, 1fr);
+  place-items: center;
+  align-content: center;
+  gap: 6px;
+  min-height: 88px;
+  padding: 11px 8px;
+  text-align: center;
+}
+.paper-answer > svg {
+  color: var(--c);
+}
+.paper-answer b {
+  line-height: 1.25;
+}
+.paper-opt.paper-answer em {
+  grid-column: 1;
+  margin: 0;
+  color: var(--ink);
+  font-size: 12.5px;
+}
+.paper-answer:hover:enabled {
+  box-shadow: inset 0 0 0 1.5px var(--c);
+}
+.paper-answer[data-hint] {
+  box-shadow: inset 0 0 0 1.5px color-mix(in oklab, var(--c) 60%, transparent);
+}
+.paper-answer[aria-pressed="true"] {
+  background: color-mix(in oklab, var(--c) 15%, var(--floating));
+  box-shadow: inset 0 0 0 2.5px var(--c);
+}
+.paper-answers[data-slim] .paper-answer {
+  grid-auto-flow: column;
+  grid-template-columns: auto;
+  justify-content: center;
+  min-height: 52px;
+}
+.paper-answers[data-slim] svg {
+  width: 20px;
+  height: 20px;
+}
+.paper-key {
+  display: none;
+  position: absolute;
+  top: 7px;
+  left: 9px;
+  color: var(--faint);
+  font: 600 12px/1 var(--font-mono);
+}
+@media (hover: hover) {
+  .paper-deck[data-keys] .paper-key {
+    display: block;
+  }
+}
+.paper-aside {
+  margin-top: 11px;
+  padding: 12px;
+  border-radius: 12px;
+  background: var(--hover);
+}
+.paper-aside > b {
+  display: block;
+  margin-bottom: 8px;
+  font-weight: 600;
+}
+.paper-days {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  margin-top: 12px;
+}
+.paper-days > b {
+  margin-right: 2px;
+  font-weight: 600;
+}
+.paper-fields {
+  display: grid;
+  gap: 9px;
+  margin-bottom: 11px;
+}
+.paper-name {
+  width: 100%;
+  min-height: 44px;
+  border: 1px solid var(--rim);
+  border-radius: 10px;
+  padding: 9px 12px;
+  background: var(--floating);
+  color: var(--ink);
+  font-size: 15.5px;
+  font-weight: 600;
+  outline: none;
+}
+.paper-name:focus {
+  border-color: var(--primary);
+}
+.paper-project {
+  max-width: 100%;
+  min-height: 34px;
+  padding: 5px 10px;
+  font-size: 13px;
+  font-weight: 600;
+}
+.paper-saved {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  color: var(--habit-ink);
+  font-weight: 600;
+}
+
+@media (max-width: 767px) {
+  .paper-q-card .paper-answers {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+  .paper-answer:last-child:nth-child(odd) {
+    grid-column: 1 / -1;
   }
 }
 

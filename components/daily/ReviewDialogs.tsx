@@ -1,21 +1,17 @@
 "use client";
 
 import { useId, useMemo, useState, useTransition, type ReactNode } from "react";
-import { X } from "@/components/icons";
+import { Smartphone } from "@/components/icons";
 import { useShellLists } from "@/components/find/QuickFind";
-import { AddTagButton, useTagSearch } from "@/components/tags/TagSearchBox";
+import { SiteChip } from "@/components/tasks/SiteChip";
 import { DialogTitle } from "@/components/ui/dialog";
 import { writes } from "@/lib/daily-review/answer";
-import { knownFiling } from "@/lib/daily-review/filing";
 import { alsoKnow, shortDay, willDo } from "@/lib/daily-review/said";
-import { likelyTasks } from "@/lib/daily-review/screen";
+import { latestShared, likelyTasks } from "@/lib/daily-review/screen";
 import type { ViewRow } from "@/lib/daily-review/view";
-import { isLifeTag } from "@/lib/life-area-sync";
-import { tagBg } from "@/lib/parse";
-import { isViewOnly } from "@/lib/sharing/rules";
-import { paint } from "@/lib/themes";
 import { addDaysToIsoDate } from "@/lib/timezone";
 import { cn } from "@/lib/utils";
+import { ProjectPick, TagPick } from "./Filing";
 
 const label = "mb-1.5 block text-[13px] font-semibold text-ink";
 const field =
@@ -92,56 +88,27 @@ export type Work = {
   tagIds: string[];
 };
 
-/** Names a piece of work, its project and its tags. Only tags that exist: a new one would be saved before anybody said yes. */
+/** Names a piece of work, its project and its tags. */
 export function NameWork({
   title: heading,
   start,
-  place = false,
   home,
   onSave,
   onClose,
 }: {
   title: string;
   start: Work;
-  /** Opened to pick its project, so that is where it starts. */
-  place?: boolean;
   /** Its project as the row shows it, when that one is not in the list the page has. */
   home: ViewRow["project"];
   onSave: (work: Work) => Promise<boolean>;
   onClose: () => void;
 }) {
   const id = useId();
-  const { projects, tags } = useShellLists();
   const [saving, save] = useTransition();
   const [title, setTitle] = useState(start.title);
-  const [projectId, setProject] = useState(start.projectId);
-  const [tagIds, setTags] = useState(start.tagIds);
-  const [adding, setAdding] = useState(false);
-
-  const plain = tags.filter((t) => !isLifeTag(t.name) && !t.isProjectPrimary);
-  const on = plain.filter((t) => tagIds.includes(t.id));
-  const known = projects.filter((p) => !isViewOnly(p) || p.id === projectId);
-  const away = projectId !== null && !known.some((p) => p.id === projectId);
-
-  const file = (next: { projectId: string | null; tagIds: string[] }) => {
-    const filed = knownFiling(next, { projects, tags });
-    // A project on the other side of life is not in the list, and stays.
-    setProject(next.projectId === projectId ? projectId : filed.projectId);
-    setTags(filed.tagIds);
-  };
-  const box = useTagSearch({
-    open: adding,
-    tags,
-    candidates: plain.filter((t) => !tagIds.includes(t.id)),
-    projectId,
-    projects,
-    onPick: (tag) =>
-      file({
-        // A project's tag files the work there.
-        projectId: tag.projectId ?? projectId,
-        tagIds: [...tagIds, tag.id],
-      }),
-    onClose: () => setAdding(false),
+  const [filed, file] = useState({
+    projectId: start.projectId,
+    tagIds: start.tagIds,
   });
 
   return (
@@ -151,7 +118,7 @@ export function NameWork({
         const words = title.trim();
         if (!words || saving) return;
         save(async () => {
-          if (await onSave({ title: words, projectId, tagIds })) onClose();
+          if (await onSave({ title: words, ...filed })) onClose();
         });
       }}
     >
@@ -163,7 +130,7 @@ export function NameWork({
           </label>
           <input
             id={`${id}-title`}
-            autoFocus={!place}
+            autoFocus
             required
             maxLength={200}
             value={title}
@@ -177,62 +144,18 @@ export function NameWork({
           <label htmlFor={`${id}-project`} className={label}>
             Project
           </label>
-          <select
+          <ProjectPick
             id={`${id}-project`}
-            autoFocus={place}
-            value={projectId ?? ""}
+            value={filed}
+            home={home}
             disabled={saving}
-            onChange={(e) =>
-              file({
-                projectId: e.target.value || null,
-                // The tags of the project it leaves stay behind.
-                tagIds: tagIds.filter(
-                  (t) => !tags.find((tag) => tag.id === t)?.projectId,
-                ),
-              })
-            }
-            className={cn(field, "truncate")}
-          >
-            <option value="">No project</option>
-            {away && (
-              <option value={projectId}>
-                {home?.title ?? "A project that is gone"}
-              </option>
-            )}
-            {known.map((p) => (
-              <option key={p.id} value={p.id}>
-                {p.title}
-              </option>
-            ))}
-          </select>
+            onChange={file}
+            className={field}
+          />
         </div>
         <div>
           <span className={label}>Tags</span>
-          <div className="flex flex-wrap items-center gap-1.5">
-            {on.map((tag) => (
-              <button
-                key={tag.id}
-                type="button"
-                disabled={saving}
-                title={`Take ${tag.name} off`}
-                onClick={() => setTags(tagIds.filter((t) => t !== tag.id))}
-                className="flex max-w-full items-center gap-1.5 rounded-lg px-2 py-1 font-mono text-[11px] font-bold disabled:opacity-60"
-                style={{
-                  color: paint(tag.color),
-                  background: tagBg(tag.color),
-                }}
-              >
-                <span className="truncate">{tag.name}</span>
-                <X className="size-2.5 shrink-0 opacity-60" />
-              </button>
-            ))}
-            {adding ? (
-              box.input
-            ) : (
-              <AddTagButton disabled={saving} onClick={() => setAdding(true)} />
-            )}
-          </div>
-          {adding && box.list}
+          <TagPick value={filed} disabled={saving} onChange={file} />
         </div>
       </div>
       <Foot>
@@ -268,6 +191,8 @@ export function FindTask({
   const [saving, save] = useTransition();
   const [query, setQuery] = useState("");
   const [active, setActive] = useState(0);
+  const [onlyShared, setOnlyShared] = useState(false);
+  const shared = useMemo(() => tasks.filter((t) => t.sourceUrl), [tasks]);
   const names = useMemo(
     () => ({
       tagNames: new Map(tags.map((t) => [t.id, t.name])),
@@ -277,13 +202,25 @@ export function FindTask({
   );
   const found = useMemo(
     () =>
-      likelyTasks(
-        tasks,
-        { title: row.work, projectId: row.projectId, not: row.taskId },
-        query,
-        names,
-      ),
-    [tasks, row.work, row.projectId, row.taskId, query, names],
+      // Most of them are named by the hour they were shared, so no word leads to one: the latest come first.
+      onlyShared && !query.trim()
+        ? latestShared(shared, row.taskId)
+        : likelyTasks(
+            onlyShared ? shared : tasks,
+            { title: row.work, projectId: row.projectId, not: row.taskId },
+            query,
+            names,
+          ),
+    [
+      tasks,
+      shared,
+      onlyShared,
+      row.work,
+      row.projectId,
+      row.taskId,
+      query,
+      names,
+    ],
   );
   const at = Math.min(active, found.length - 1);
   const link = (taskId: string) => {
@@ -325,6 +262,20 @@ export function FindTask({
           aria-activedescendant={found.length ? `${id}-${at}` : undefined}
           className={field}
         />
+        {shared.length > 0 && (
+          <button
+            type="button"
+            className="paper-choice mt-2 flex items-center gap-2"
+            aria-pressed={onlyShared}
+            onClick={() => {
+              setOnlyShared(!onlyShared);
+              setActive(0);
+            }}
+          >
+            <Smartphone className="size-3.5" />
+            Reels and links I shared
+          </button>
+        )}
         <div
           id={id}
           role="listbox"
@@ -356,6 +307,7 @@ export function FindTask({
                     "No project"}
                 </span>
               </span>
+              <SiteChip url={t.sourceUrl} />
               <span className="shrink-0 text-[12px] text-muted">
                 {t.status === "done"
                   ? "Done"
@@ -437,16 +389,7 @@ function Change({
 }
 
 /** The project and tags of a row, in the paper's small print. */
-export function Where({
-  row,
-  onPlace,
-  children,
-}: {
-  row: ViewRow;
-  /** Asks for the project instead of saying it has none. */
-  onPlace?: () => void;
-  children?: ReactNode;
-}) {
+export function Where({ row }: { row: ViewRow }) {
   const named = [
     ...row.tags.map((t) => (
       <span key={t.id} className="text-[var(--project-ink)]">
@@ -455,16 +398,7 @@ export function Where({
     )),
     ...(row.ticket ? [<span key="ticket">{row.ticket}</span>] : []),
   ];
-  const project = onPlace ? (
-    <button
-      key="project"
-      type="button"
-      className="paper-link"
-      onClick={onPlace}
-    >
-      Which project?
-    </button>
-  ) : (
+  const project = (
     <span key="project">{row.project?.title ?? "No project"}</span>
   );
   const parts = [project, ...named];
@@ -478,7 +412,6 @@ export function Where({
           </span>
         ))}
       </span>
-      {children}
     </div>
   );
 }
