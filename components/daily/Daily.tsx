@@ -26,12 +26,12 @@ import { isoDateInTz, addDaysToIsoDate } from "@/lib/timezone";
 import { noteHref } from "@/lib/note-href";
 import type { DailyReport } from "@/lib/daily";
 import { isOnPage, type ImprovementsData } from "@/lib/improvements/view";
-import { planSaid, restSaid, reviewTitle } from "@/lib/daily-review/said";
+import { PIECED, planTable, reviewTitle } from "@/lib/daily-review/said";
 import { isAsking, tasksShown } from "@/lib/daily-review/screen";
-import type { ReviewView } from "@/lib/daily-review/view";
+import type { ReviewView, ViewRow } from "@/lib/daily-review/view";
 import type { Task as FullTask } from "@/lib/schemas";
 import { Improvements } from "./Improvements";
-import { More } from "./More";
+import { More, Opens, lineKeys } from "./More";
 import { News } from "./News";
 import { Review, receiptRows, reviewHref } from "./Review";
 import { TaskLink, TaskWindow } from "./TaskWindow";
@@ -318,16 +318,135 @@ function Plan({
   );
 }
 
+/** Something done, as a link to its task. */
+function DoneTask({
+  id,
+  title,
+  life,
+}: {
+  id: string;
+  title: string;
+  life: LifeView;
+}) {
+  return (
+    <TaskLink className="paper-row" id={id} life={life}>
+      <Check className="size-4 shrink-0 text-habits" />
+      {title}
+    </TaskLink>
+  );
+}
+
+/** Work the review had nothing to ask about. */
+const workRows = (rows: ViewRow[], life: LifeView) =>
+  rows.map((row) =>
+    row.cards.length ? (
+      <DoneTask
+        key={row.id}
+        id={row.cards[0].id}
+        title={row.title}
+        life={life}
+      />
+    ) : (
+      <div className="paper-row" key={row.id}>
+        <Check className="size-4 shrink-0 text-habits" />
+        {row.title}
+      </div>
+    ),
+  );
+
+/** The day in a table: a line for each thing it counts, and the names under it. */
+function DayTable({
+  report: r,
+  review,
+  life,
+}: {
+  report: DailyReport;
+  review: ReviewView | null;
+  life: LifeView;
+}) {
+  const plan = review && planTable(review.plan);
+  const receipt = review?.receipt ?? [];
+  const known = review?.known ?? [];
+  const small = review?.small ?? [];
+  return (
+    <div onKeyDown={lineKeys}>
+      <Opens
+        name="Tasks completed"
+        value={r.completed.length}
+        items={r.completed.map((t) => (
+          <DoneTask key={t.id} id={t.id} title={t.title} life={life} />
+        ))}
+      />
+      {plan && (
+        <Opens
+          name="Done from the plan"
+          note={plan.held}
+          value={plan.value}
+          items={[
+            ...plan.rows.map((row) => (
+              <div className="paper-row" key={row.name}>
+                <span className="flex-1">{row.name}</span>
+                <span className="font-mono">{row.count}</span>
+              </div>
+            )),
+            !review.plan.whole && (
+              <p className="paper-row text-[13px] text-muted" key="pieced">
+                {PIECED}
+              </p>
+            ),
+          ]}
+        />
+      )}
+      {r.yesterdayTotal > 0 && (
+        <Opens
+          name="Daily habits"
+          value={`${r.yesterdayTotal - r.missed.length} of ${r.yesterdayTotal}`}
+          items={r.missed.map((name, n) => (
+            <div className="paper-row" key={n}>
+              <span className="flex-1">{name}</span>
+              <span className="text-[12px] text-muted">Missed</span>
+            </div>
+          ))}
+        />
+      )}
+      {receipt.length > 0 && (
+        <Opens
+          name="Changed by your review"
+          value={receipt.length}
+          items={receiptRows(receipt, life)}
+        />
+      )}
+      {known.length > 0 && (
+        <Opens
+          name="Work already on your tasks"
+          value={known.length}
+          items={workRows(known, life)}
+        />
+      )}
+      {small.length > 0 && (
+        <Opens
+          name="Small things"
+          value={small.length}
+          items={workRows(small, life)}
+        />
+      )}
+    </div>
+  );
+}
+
 function Yesterday({
   report: r,
   listed,
+  isReviewOpen,
   review,
   link,
   life,
 }: {
   report: DailyReport;
-  /** What to name here. The count is of everything done. */
+  /** What to name here while a review is open. The count is of everything done. */
   listed: DailyReport["completed"];
+  /** A review is open beside this. */
+  isReviewOpen: boolean;
   /** Yesterday's review once nothing is left to ask, to say what came of it. */
   review: ReviewView | null;
   /** Whether it can be opened from here. */
@@ -336,8 +455,6 @@ function Yesterday({
 }) {
   const max = Math.max(1, ...r.week.map((w) => w.count));
   const total = r.week.reduce((sum, d) => sum + d.count, 0);
-  const plan = review && planSaid(review.plan);
-  const rest = review && restSaid(review);
   return (
     <Section
       title="Yesterday"
@@ -349,37 +466,32 @@ function Yesterday({
         )
       }
     >
-      <p className="mb-1 text-muted">
-        {r.completed.length} {r.completed.length === 1 ? "task" : "tasks"}{" "}
-        completed
-      </p>
-      {plan && <p className="mb-1 text-muted">{plan}</p>}
-      {rest && <p className="mb-1 text-muted">{rest}</p>}
-      {r.yesterdayTotal > 0 && (
-        <p className="text-muted">
-          {r.yesterdayTotal - r.missed.length} of {r.yesterdayTotal} daily
-          habits logged
-        </p>
-      )}
-      <More
-        limit={3}
-        items={listed.map((t) => (
-          <TaskLink className="paper-row" key={t.id} id={t.id} life={life}>
-            <Check className="size-4 shrink-0 text-habits" />
-            {t.title}
-          </TaskLink>
-        ))}
-      />
-      {review && review.receipt.length > 0 && (
-        <div className="mt-3">
-          <h3>Changed by your review · {review.receipt.length}</h3>
-          <More limit={3} items={receiptRows(review.receipt, life)} />
-        </div>
-      )}
-      {r.missed.length > 0 && (
-        <p className="mt-2 text-[13px] text-muted">
-          <b>Missed</b> · {r.missed.join(", ")}
-        </p>
+      {isReviewOpen ? (
+        <>
+          <p className="mb-1 text-muted">
+            {r.completed.length} {r.completed.length === 1 ? "task" : "tasks"}{" "}
+            completed
+          </p>
+          {r.yesterdayTotal > 0 && (
+            <p className="text-muted">
+              {r.yesterdayTotal - r.missed.length} of {r.yesterdayTotal} daily
+              habits logged
+            </p>
+          )}
+          <More
+            limit={3}
+            items={listed.map((t) => (
+              <DoneTask key={t.id} id={t.id} title={t.title} life={life} />
+            ))}
+          />
+          {r.missed.length > 0 && (
+            <p className="mt-2 text-[13px] text-muted">
+              <b>Missed</b> · {r.missed.join(", ")}
+            </p>
+          )}
+        </>
+      ) : (
+        <DayTable report={r} review={review} life={life} />
       )}
       <div className="mt-4 border-t border-border pt-3">
         <div className="paper-label text-muted">Last 7 days · {total} done</div>
@@ -724,6 +836,7 @@ function Paper({
             <Yesterday
               report={r}
               listed={apart(r.completed).filter((t) => !changed.has(t.id))}
+              isReviewOpen={asking}
               review={folded}
               link={view !== null && !(isYesterdays && asking)}
               life={life}

@@ -1,5 +1,10 @@
 import { describe, expect, it } from "vitest";
-import { answerSaid, pressSaid } from "@/lib/improvements/said";
+import {
+  answerSaid,
+  outSaid,
+  pressSaid,
+  tonightSaid,
+} from "@/lib/improvements/said";
 import { improvement } from "./improvement-fixture";
 
 const said = (over: Parameters<typeof improvement>[0]) =>
@@ -39,5 +44,22 @@ describe("what came of a press", () => {
     expect(
       pressSaid(improvement({ options: [] }), { ...press, option: 0 }),
     ).toMatch(/^It goes/);
+  });
+});
+
+describe("the few words beside a list that is closed", () => {
+  it("counts what is out and what waits for a release", () => {
+    expect(outSaid(["live", "next", "live"])).toBe(
+      "2 live · 1 in your next release",
+    );
+    expect(outSaid([null])).toBe("");
+  });
+
+  it("says what is out of the ordinary tonight, and nothing on a plain night", () => {
+    const plain = { building: 0, held: 0, isMissed: false };
+    expect(tonightSaid(plain)).toBe("");
+    expect(tonightSaid({ building: 1, held: 2, isMissed: true })).toBe(
+      "Nothing was built last night · 1 being built now · 2 held back",
+    );
   });
 });

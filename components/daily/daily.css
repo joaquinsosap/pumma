@@ -156,6 +156,66 @@ a.paper-row:hover {
   grid-template-rows: 1fr;
   opacity: 1;
 }
+/* A line of a small table. What it counts opens under it. */
+.paper-line {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  width: 100%;
+  min-height: 42px;
+  padding: 5px 0;
+  border-top: 1px solid var(--row-divider);
+  text-align: left;
+  font-size: 14px;
+  line-height: 1.35;
+}
+.paper-line > span {
+  flex: 1;
+  min-width: 0;
+  font-weight: 500;
+  transition: color 0.2s;
+}
+.paper-line small {
+  display: block;
+  color: var(--muted);
+  font-size: 13px;
+  font-weight: 400;
+}
+.paper-line > b {
+  flex-shrink: 0;
+  font-size: 15px;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+}
+.paper-line > :is(svg, i) {
+  width: 14px;
+  height: 14px;
+  flex-shrink: 0;
+  color: var(--muted);
+  transition: rotate 0.2s;
+}
+.paper-line[aria-expanded="true"] > svg {
+  rotate: 180deg;
+}
+button.paper-line:hover > span {
+  color: var(--primary);
+}
+button.paper-line:focus-visible {
+  outline-offset: 3px;
+  border-radius: 4px;
+}
+.paper-inside {
+  margin-bottom: 10px;
+  padding: 2px 12px;
+  border-radius: 10px;
+  background: var(--well);
+}
+.paper-inside > :first-child {
+  border-top: 0;
+}
+.paper-inside > p:first-child {
+  padding-top: 8px;
+}
 .paper-bar {
   transform-origin: bottom;
   animation: paperGrow 0.55s var(--motion-ease);

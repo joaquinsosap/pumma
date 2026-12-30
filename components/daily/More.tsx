@@ -1,6 +1,6 @@
 "use client";
 
-import { useState, type ReactNode } from "react";
+import { useState, type KeyboardEvent, type ReactNode } from "react";
 import { ChevronDown } from "@/components/icons";
 
 /** Opens and closes by its height. */
@@ -14,6 +14,80 @@ export function Unfold({
   return (
     <div className="paper-more" inert={!open} data-expanded={open}>
       <div className="min-h-0 overflow-hidden">{children}</div>
+    </div>
+  );
+}
+
+/** The capture bar takes a space and Tab. On these lines a space presses, and Tab goes to the next one. */
+export const lineKeys = (e: KeyboardEvent<HTMLElement>) => {
+  if (e.metaKey || e.ctrlKey || e.altKey) return;
+  if (!(e.target instanceof HTMLElement)) return;
+  if (e.key === "Tab" && e.target.matches(":focus-visible")) {
+    e.stopPropagation();
+  }
+  if (e.key === " " && e.target.matches("button")) {
+    e.preventDefault();
+    if (!e.repeat) e.target.click();
+  }
+};
+
+/** A line of a small table: what it is on the left, how much of it on the right. */
+export function Line({
+  name,
+  note,
+  value,
+  open,
+  onOpen,
+}: {
+  name: string;
+  /** A few words under the name. */
+  note?: string | null;
+  value: ReactNode;
+  open?: boolean;
+  /** Left out where there is nothing more to it. */
+  onOpen?: () => void;
+}) {
+  // The spaces are for a screen reader, which reads the line as one name.
+  const cells = (
+    <>
+      <span>
+        {name} {note && <small>{note}</small>}
+      </span>{" "}
+      <b>{value}</b>
+      {onOpen ? <ChevronDown /> : <i />}
+    </>
+  );
+  if (!onOpen) return <div className="paper-line">{cells}</div>;
+  return (
+    <button
+      type="button"
+      className="paper-line"
+      aria-expanded={open}
+      onClick={onOpen}
+    >
+      {cells}
+    </button>
+  );
+}
+
+/** A line with what it counts under it, one press away. */
+export function Opens({
+  items,
+  ...line
+}: {
+  name: string;
+  note?: string | null;
+  value: ReactNode;
+  items: ReactNode[];
+}) {
+  const [open, set] = useState(false);
+  if (!items.length) return <Line {...line} />;
+  return (
+    <div>
+      <Line {...line} open={open} onOpen={() => set(!open)} />
+      <Unfold open={open}>
+        <div className="paper-inside">{items}</div>
+      </Unfold>
     </div>
   );
 }

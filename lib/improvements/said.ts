@@ -48,6 +48,37 @@ export function pressSaid(
   }
 }
 
+const some = (parts: [number, string][]) =>
+  parts
+    .filter(([n]) => n > 0)
+    .map(([n, what]) => `${n} ${what}`)
+    .join(" · ");
+
+/** How many of what was built are out, for the line that stands for them. */
+export const outSaid = (releases: ("live" | "next" | null)[]) => {
+  const is = (r: "live" | "next") => releases.filter((x) => x === r).length;
+  return some([
+    [is("live"), "live"],
+    [is("next"), "in your next release"],
+  ]);
+};
+
+/** What somebody should know about tonight's list without opening it. */
+export const tonightSaid = (list: {
+  building: number;
+  held: number;
+  isMissed: boolean;
+}) =>
+  [
+    list.isMissed ? "Nothing was built last night" : "",
+    some([
+      [list.building, "being built now"],
+      [list.held, "held back"],
+    ]),
+  ]
+    .filter(Boolean)
+    .join(" · ");
+
 /** How something built stands, for the line beside it. */
 export const releaseSaid = {
   live: "Live",

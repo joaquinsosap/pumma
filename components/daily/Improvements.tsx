@@ -23,7 +23,13 @@ import {
   DialogTitle,
 } from "@/components/ui/dialog";
 import { LETTERS, isBuilding, type Press } from "@/lib/improvements/rules";
-import { answerSaid, releaseSaid, sizeSaid } from "@/lib/improvements/said";
+import {
+  answerSaid,
+  outSaid,
+  releaseSaid,
+  sizeSaid,
+  tonightSaid,
+} from "@/lib/improvements/said";
 import {
   cardsByProject,
   projectOf,
@@ -49,7 +55,7 @@ import {
   useDeck,
   type DeckState,
 } from "./Deck";
-import { More } from "./More";
+import { Line, More, lineKeys } from "./More";
 import type { ImprovementsState } from "./use-improvements";
 
 /** Wider than this it is a strip of the page, and goes over the answers instead of beside them. */
@@ -695,6 +701,58 @@ function For({
   );
 }
 
+const RUN = "Tonight’s run builds your picks first, then plans new ones.";
+
+/** A list under its name. With nothing left to pick it is one line of a table, and opens. */
+function Group({
+  title,
+  note,
+  count,
+  isShort,
+  isTight = false,
+  children,
+}: {
+  title: string;
+  /** A few words under the name while it is one line. */
+  note?: string;
+  count: number;
+  isShort: boolean;
+  /** What follows sits right under the name. */
+  isTight?: boolean;
+  children: ReactNode;
+}) {
+  const [isOpen, open] = useState(false);
+  // One tree for both looks, so words somebody is typing in it outlive the last pick.
+  return (
+    <div className={isShort ? undefined : "mt-4"}>
+      <h3 className={isShort || isTight ? undefined : "mb-2"}>
+        {isShort ? (
+          <Line
+            name={title}
+            note={note}
+            value={count}
+            open={isOpen}
+            onOpen={() => open(!isOpen)}
+          />
+        ) : (
+          title
+        )}
+      </h3>
+      <div
+        className={isShort ? "paper-more" : "contents"}
+        data-expanded={isOpen}
+        inert={isShort && !isOpen}
+      >
+        <div className={isShort ? "min-h-0 overflow-hidden" : "contents"}>
+          <div className={isShort ? "paper-inside" : "contents"}>
+            {children}
+          </div>
+        </div>
+      </div>
+    </div>
+  );
+}
+
 /** What a helper offers to build: what came out, what to pick next, and what gets built tonight. */
 export function Improvements({
   data,
@@ -733,22 +791,30 @@ export function Improvements({
   const on: On = { press, enlarge };
   const picks = built.filter((i) => i.asked);
   const fixes = built.filter((i) => !i.asked);
+  // Nothing is left to answer, so it reads at a glance.
+  const isShort = !waiting.length;
   const isMissed = wasMissed({ items, lastRead: data.lastRead }, data.now);
   const came = (title: string, list: Improvement[]) =>
     list.length > 0 && (
-      <div className="mt-4">
-        <h3 className="mb-2">{title}</h3>
-        <More
-          items={list.map((i) => (
-            <Built
-              key={i.id}
-              i={i}
-              project={nameOf(i)}
-              running={data.running}
-              on={on}
-            />
-          ))}
-        />
+      <div onKeyDown={isShort ? lineKeys : undefined}>
+        <Group
+          title={title}
+          note={outSaid(list.map((i) => releaseOf(i, data.running)))}
+          count={list.length}
+          isShort={isShort}
+        >
+          <More
+            items={list.map((i) => (
+              <Built
+                key={i.id}
+                i={i}
+                project={nameOf(i)}
+                running={data.running}
+                on={on}
+              />
+            ))}
+          />
+        </Group>
       </div>
     );
   const answered = (list: Improvement[]) =>
@@ -779,11 +845,8 @@ export function Improvements({
               : ""}
         </span>
       </div>
-      {(waiting.length > 0 || tonight.length > 0) && (
-        <p className="text-[13px] text-muted">
-          {waiting.length > 0 && "Press the one you want. "}
-          Tonight’s run builds your picks first, then plans new ones.
-        </p>
+      {!isShort && (
+        <p className="text-[13px] text-muted">Press the one you want. {RUN}</p>
       )}
       {came("Built from your picks", picks)}
       <Deck deck={deck}>
@@ -830,9 +893,19 @@ export function Improvements({
           </Fragment>
         ))}
         {tonight.length > 0 && (
-          <div className="mt-4">
-            <h3>Gets built tonight</h3>
+          <Group
+            title="Gets built tonight"
+            note={tonightSaid({
+              building: tonight.filter((i) => isBuilding(i, data.now)).length,
+              held: tonight.filter((i) => i.note).length,
+              isMissed,
+            })}
+            count={tonight.length}
+            isShort={isShort}
+            isTight
+          >
             <p className="mb-2 text-[13px] text-muted">
+              {isShort && `${RUN} `}
               In this order. You can change your mind until it starts.
             </p>
             {isMissed && (
@@ -842,13 +915,12 @@ export function Improvements({
               </p>
             )}
             {answered(tonight)}
-          </div>
+          </Group>
         )}
         {refused.length > 0 && (
-          <div className="mt-4">
-            <h3 className="mb-2">Turned down</h3>
+          <Group title="Turned down" count={refused.length} isShort={isShort}>
             {answered(refused)}
-          </div>
+          </Group>
         )}
       </Deck>
       {came("Fixed without asking", fixes)}

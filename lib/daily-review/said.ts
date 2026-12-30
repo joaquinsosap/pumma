@@ -137,6 +137,10 @@ export function applied({
   return { text: said.join(" "), well: false };
 }
 
+/** Said with a plan nobody wrote down that morning. */
+export const PIECED =
+  "Pieced together from the dates on your tasks, so something may be missing.";
+
 /** How the day went against its plan. Null when it had none. */
 export function planSaid(plan: ReviewView["plan"]): string | null {
   const { planned, later } = plan;
@@ -156,9 +160,32 @@ export function planSaid(plan: ReviewView["plan"]): string | null {
     .filter(([n]) => n > 0)
     .map(([n, what]) => `${n} ${what}`);
   const line = `${set}: ${parts.join(", ")}.`;
-  return plan.whole
-    ? line
-    : `${line} Pieced together from the dates on your tasks, so something may be missing.`;
+  return plan.whole ? line : `${line} ${PIECED}`;
+}
+
+/** The same in a table: how much of it got done, what it held, and what became of the rest. Null when the day had no plan. */
+export function planTable(plan: ReviewView["plan"]): {
+  value: string;
+  held: string;
+  rows: { name: string; count: number }[];
+} | null {
+  const { planned, later, done } = plan;
+  if (!planned && !later) return null;
+  const rows = [
+    { name: "Planned", count: planned },
+    { name: "Added during the day", count: later },
+    { name: "Done", count: done },
+    ...[
+      { name: "Moved", count: plan.moved },
+      { name: "Deleted", count: plan.gone },
+      { name: "Still open", count: plan.open },
+    ].filter((r) => r.count > 0),
+  ];
+  return {
+    value: `${done} of ${planned + later}`,
+    held: `${planned || "Nothing"} planned · ${later} added`,
+    rows,
+  };
 }
 
 const inPart = { partial: "in part", none: "missing", full: "" };
@@ -169,21 +196,6 @@ export function gapsSaid(coverage: ReviewView["coverage"]): string | null {
   if (!gaps.length) return null;
   const parts = gaps.map((c) => `${c.source} ${inPart[c.state]}`);
   return `The work notes don’t cover the whole day: ${parts.join(", ")}.`;
-}
-
-/** What was done and needs no answer, for the page once the review is folded away. */
-export function restSaid(
-  v: Pick<ReviewView, "known" | "small">,
-): string | null {
-  const said = [
-    v.known.length
-      ? `${v.known.length} ${v.known.length === 1 ? "piece" : "pieces"} of work on your tasks already`
-      : "",
-    v.small.length
-      ? `${v.small.length} small ${v.small.length === 1 ? "thing" : "things"}`
-      : "",
-  ].filter(Boolean);
-  return said.length ? `Also ${listed(said)}.` : null;
 }
 
 /** The task that holds a day's errands. */

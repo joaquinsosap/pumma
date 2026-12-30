@@ -7,7 +7,7 @@ import {
   listed,
   looseSaid,
   planSaid,
-  restSaid,
+  planTable,
   reviewTitle,
   willDo,
 } from "@/lib/daily-review/said";
@@ -219,13 +219,41 @@ describe("what the work notes leave out", () => {
   });
 });
 
-describe("the review once it is folded away", () => {
-  const row = aViewRow();
-  it("still says what was done that asked nothing", () => {
-    expect(restSaid({ known: [row, row], small: [row] })).toBe(
-      "Also 2 pieces of work on your tasks already and 1 small thing.",
-    );
-    expect(restSaid({ known: [], small: [] })).toBeNull();
+describe("the plan as a table, once the review is folded away", () => {
+  const plan: ReviewView["plan"] = {
+    planned: 0,
+    later: 4,
+    done: 3,
+    moved: 0,
+    gone: 0,
+    open: 1,
+    whole: false,
+  };
+  const names = (p: typeof plan) => planTable(p)?.rows.map((r) => r.name);
+
+  it("counts what got done out of all that was on it", () => {
+    expect(planTable(plan)).toMatchObject({
+      value: "3 of 4",
+      held: "Nothing planned · 4 added",
+    });
+    expect(planTable({ ...plan, planned: 2 })?.value).toBe("3 of 6");
+  });
+
+  it("names what became of the rest, and only where there is any", () => {
+    expect(names(plan)).toEqual([
+      "Planned",
+      "Added during the day",
+      "Done",
+      "Still open",
+    ]);
+    expect(names({ ...plan, moved: 1, gone: 1, open: 0 })?.slice(3)).toEqual([
+      "Moved",
+      "Deleted",
+    ]);
+  });
+
+  it("is not there for a day with no plan", () => {
+    expect(planTable({ ...plan, later: 0 })).toBeNull();
   });
 });
 
