@@ -27,7 +27,7 @@ async function read(feed: (typeof feeds)[number]) {
   return headline(feed, xml);
 }
 
-// Cache only public titles. Concurrent first visits share the same reads.
+// Only public story data. The Daily joins it to the reader's work in the browser.
 let cache: { until: number; items: Promise<Headline[]> } | undefined;
 export async function GET(req: Request) {
   const who = await apiUserId(req);

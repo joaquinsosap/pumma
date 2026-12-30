@@ -1,10 +1,67 @@
 "use client";
 
 import { useEffect, useState } from "react";
+import Link from "next/link";
 import { ArrowUpRight } from "@/components/icons";
 import type { Headline } from "@/lib/daily-news";
+import type { Tie, Ties } from "@/lib/news-work";
+import { hrefWithLife, type LifeView } from "@/lib/life-area";
+import { noteHref } from "@/lib/note-href";
+import { TaskLink } from "./TaskWindow";
 
-export function News({ timezone }: { timezone: string }) {
+function WorkLink({ tie, life }: { tie: Tie; life: LifeView }) {
+  const { kind, id, title } = tie;
+  if (kind === "task")
+    return (
+      <TaskLink id={id} life={life}>
+        {title}
+      </TaskLink>
+    );
+  const path =
+    kind === "note" ? noteHref(id) : "/projects/" + encodeURIComponent(id);
+  return (
+    <Link href={hrefWithLife(path, life)} prefetch={false}>
+      {title}
+    </Link>
+  );
+}
+
+/** How it matters: to what they work on when there is something, or to anybody. */
+function Why({
+  story,
+  ties,
+  life,
+}: {
+  story: Headline;
+  ties: Ties;
+  life: LifeView;
+}) {
+  // Prefer the specific subject over a broader platform in the same title.
+  const tie = story.topics.map((topic) => ties[topic]).find(Boolean);
+  if (!tie)
+    return (
+      <p className="paper-why">
+        <b>In general</b> {story.is} {story.means}
+      </p>
+    );
+  return (
+    <p className="paper-why" data-yours>
+      <b>For you</b> {tie.lead} <WorkLink tie={tie} life={life} />
+      {/[.!?]$/.test(tie.title) ? " " : ". "}
+      {story.means}
+    </p>
+  );
+}
+
+export function News({
+  timezone,
+  life,
+  ties,
+}: {
+  timezone: string;
+  life: LifeView;
+  ties: Ties;
+}) {
   const [stories, setStories] = useState<Headline[] | null>(null);
   const [attempt, retry] = useState(0);
   useEffect(() => {
@@ -29,32 +86,35 @@ export function News({ timezone }: { timezone: string }) {
           {[1, 2, 3].map((n) => (
             <div
               key={n}
-              className="h-12 animate-pulse rounded-lg bg-skeleton"
+              className="h-36 animate-pulse rounded-lg bg-skeleton"
             />
           ))}
         </div>
       ) : stories.length ? (
         stories.map((s) => (
-          <a
-            key={s.url}
-            className="paper-row paper-arrival group"
-            href={s.url}
-            target="_blank"
-            rel="noopener noreferrer"
-          >
-            <div className="min-w-0 flex-1">
-              <span className="paper-label text-primary">
-                {s.source} ·{" "}
-                {new Date(s.date).toLocaleDateString("en-US", {
-                  month: "short",
-                  day: "numeric",
-                  timeZone: timezone,
-                })}
-              </span>
-              <div className="mt-1 font-semibold leading-snug">{s.title}</div>
-            </div>
-            <ArrowUpRight className="size-4 shrink-0 text-muted transition-transform group-hover:translate-x-0.5 group-hover:-translate-y-0.5" />
-          </a>
+          <article key={s.url} className="paper-story paper-arrival">
+            <span className="paper-label text-primary">
+              {s.source} ·{" "}
+              {new Date(s.date).toLocaleDateString("en-US", {
+                month: "short",
+                day: "numeric",
+                timeZone: timezone,
+              })}
+            </span>
+            <h3>
+              <a
+                className="group"
+                href={s.url}
+                target="_blank"
+                rel="noopener noreferrer"
+              >
+                <span>{s.title}</span>
+                <ArrowUpRight className="mt-0.5 size-4 shrink-0 text-muted transition-transform group-hover:translate-x-0.5 group-hover:-translate-y-0.5" />
+              </a>
+            </h3>
+            <p>{s.brief}</p>
+            <Why story={s} ties={ties} life={life} />
+          </article>
         ))
       ) : (
         <div role="status" className="py-2 text-muted">

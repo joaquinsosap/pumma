@@ -7,6 +7,7 @@ import { loadImprovements } from "@/lib/improvements/load-server";
 import { meetingsOnDay } from "@/lib/meetings";
 import { listTasks } from "@/lib/sharing/access";
 import type { AgendaData } from "@/lib/data";
+import { tiesTo } from "@/lib/news-work";
 import { Daily } from "./Daily";
 
 export async function Edition({
@@ -57,6 +58,7 @@ export async function Edition({
       review={review}
       asked={date === asked}
       improvements={improvements}
+      ties={tiesTo(data)}
       life={lifeView}
       timezone={timezone}
       cookieName={cookie.name}

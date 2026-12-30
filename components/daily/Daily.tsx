@@ -25,6 +25,7 @@ import { hrefWithLife, type LifeView } from "@/lib/life-area";
 import { isoDateInTz, addDaysToIsoDate } from "@/lib/timezone";
 import { noteHref } from "@/lib/note-href";
 import type { DailyReport } from "@/lib/daily";
+import type { Ties } from "@/lib/news-work";
 import { isOnPage, type ImprovementsData } from "@/lib/improvements/view";
 import { PIECED, planTable, reviewTitle } from "@/lib/daily-review/said";
 import { isAsking, tasksShown } from "@/lib/daily-review/screen";
@@ -53,6 +54,8 @@ type Props = {
   asked: boolean;
   /** Null with nothing to show. */
   improvements: ImprovementsData | null;
+  /** What the news can be tied to. */
+  ties: Ties;
   life: LifeView;
   timezone: string;
   cookieName: string;
@@ -540,6 +543,7 @@ function Paper({
   review,
   asked,
   improvements,
+  ties,
   timezone,
   life,
   cookieName,
@@ -841,7 +845,7 @@ function Paper({
               link={view !== null && !(isYesterdays && asking)}
               life={life}
             />
-            <News key={today} timezone={timezone} />
+            <News key={today} timezone={timezone} life={life} ties={ties} />
             {r.notes.length > 0 && (
               <Section
                 title="Recent & pinned"

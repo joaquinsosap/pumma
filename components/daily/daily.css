@@ -95,6 +95,54 @@
 a.paper-row:hover {
   color: var(--primary);
 }
+/* A story of the wire: what it is called, what it says, why it matters. */
+.paper-story {
+  padding: 12px 0 14px;
+  border-top: 1px solid var(--row-divider);
+  line-height: 1.45;
+}
+.paper-story h3 > a {
+  display: flex;
+  justify-content: space-between;
+  gap: 10px;
+  padding: 5px 0;
+  text-wrap: pretty;
+  transition: color 0.2s;
+}
+.paper-story h3 > a:hover {
+  color: var(--primary);
+}
+.paper-story p {
+  max-width: 68ch;
+  font-size: 13px;
+}
+.paper-why {
+  margin-top: 8px;
+  color: var(--muted);
+}
+.paper-why > b {
+  margin-right: 3px;
+  color: var(--ink);
+  font-weight: 600;
+}
+.paper-why[data-yours] {
+  padding: 8px 11px 9px;
+  border-radius: 9px;
+  background: color-mix(in oklab, var(--primary) 9%, transparent);
+  color: var(--ink);
+}
+.paper-why[data-yours] > b {
+  color: color-mix(in oklab, var(--primary) 34%, var(--ink));
+}
+.paper-why a {
+  font-weight: 600;
+  text-decoration: underline;
+  text-decoration-color: color-mix(in oklab, currentColor 40%, transparent);
+  text-underline-offset: 3px;
+}
+.paper-why a:hover {
+  color: var(--primary);
+}
 .paper-link,
 .paper-move {
   font-weight: 600;
